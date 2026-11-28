@@ -9,5 +9,5 @@
 { ... }:
 
 {
-  system.nixos.tags = [ "add-qdiskinfo" ];
+  system.nixos.tags = [ "vaio-lte-qmi" ];
 }

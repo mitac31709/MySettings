@@ -1769,6 +1769,12 @@ let
     }
     {
       section = "ネット・BT・WARP";
+      label = "LTE モデム状態（SIM/電波）";
+      run = "mmcli -L && mmcli -m 0";
+      mode = "term";
+    }
+    {
+      section = "ネット・BT・WARP";
       label = "warp-cli connect";
       run = "warp-cli --accept-tos connect";
       mode = "exec";
