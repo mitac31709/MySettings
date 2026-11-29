@@ -66,25 +66,27 @@ in
     "vm.vfs_cache_pressure" = 50;
   };
 
-  # Sustained performance under Intel laptop thermal limits.
-  services.thermald.enable = true;
+  services = {
+    # Sustained performance under Intel laptop thermal limits.
+    thermald.enable = true;
 
-  # Expose battery / power-supply state over org.freedesktop.UPower for
-  # WirePlumber, Bluetooth battery reporting, and desktop portals.
-  services.upower.enable = true;
+    # Expose battery / power-supply state over org.freedesktop.UPower for
+    # WirePlumber, Bluetooth battery reporting, and desktop portals.
+    upower.enable = true;
 
-  # auto-cpufreq manages governors/turbo; conflicts with power-profiles-daemon.
-  services.power-profiles-daemon.enable = false;
-  services.auto-cpufreq = {
-    enable = true;
-    settings = {
-      charger = {
-        governor = "performance";
-        turbo = "auto";
-      };
-      battery = {
-        governor = "powersave";
-        turbo = "auto";
+    # auto-cpufreq manages governors/turbo; conflicts with power-profiles-daemon.
+    power-profiles-daemon.enable = false;
+    auto-cpufreq = {
+      enable = true;
+      settings = {
+        charger = {
+          governor = "performance";
+          turbo = "auto";
+        };
+        battery = {
+          governor = "powersave";
+          turbo = "auto";
+        };
       };
     };
   };

@@ -43,46 +43,50 @@ let
   '';
 in
 {
-  home.activation.ensureSshDir = lib.mkIf hasAnySshSecret (
-    lib.hm.dag.entryBefore [ "checkLinkTargets" ] ''
-      ${pkgs.coreutils}/bin/install -d -m 700 "${config.home.homeDirectory}/.ssh"
-    ''
-  );
+  home = {
+    activation = {
+      ensureSshDir = lib.mkIf hasAnySshSecret (
+        lib.hm.dag.entryBefore [ "checkLinkTargets" ] ''
+          ${pkgs.coreutils}/bin/install -d -m 700 "${config.home.homeDirectory}/.ssh"
+        ''
+      );
 
-  home.activation.ensureAndroidDir = lib.mkIf hasAdbKeySecret (
-    lib.hm.dag.entryBefore [ "checkLinkTargets" ] ''
-      ${pkgs.coreutils}/bin/install -d -m 750 "${config.home.homeDirectory}/.android"
-    ''
-  );
+      ensureAndroidDir = lib.mkIf hasAdbKeySecret (
+        lib.hm.dag.entryBefore [ "checkLinkTargets" ] ''
+          ${pkgs.coreutils}/bin/install -d -m 750 "${config.home.homeDirectory}/.android"
+        ''
+      );
 
-  home.activation.ensureLanMouseDir = lib.mkIf hasLanMousePemSecret (
-    lib.hm.dag.entryBefore [ "checkLinkTargets" ] ''
-      ${pkgs.coreutils}/bin/install -d -m 700 "${config.home.homeDirectory}/.config/lan-mouse"
-    ''
-  );
+      ensureLanMouseDir = lib.mkIf hasLanMousePemSecret (
+        lib.hm.dag.entryBefore [ "checkLinkTargets" ] ''
+          ${pkgs.coreutils}/bin/install -d -m 700 "${config.home.homeDirectory}/.config/lan-mouse"
+        ''
+      );
+    };
 
-  home.file = lib.mkMerge [
-    (lib.optionalAttrs hasBuilderSecret {
-      ".ssh/id_wsl_builder".source =
-        config.lib.file.mkOutOfStoreSymlink
-          ageSecrets."id-wsl-builder-user".path;
-    })
-    (lib.optionalAttrs (hasBuilderSecret && builtins.pathExists (secretsDir + "/id-wsl-builder.pub")) {
-      ".ssh/id_wsl_builder.pub".source = secretsDir + "/id-wsl-builder.pub";
-    })
-    (lib.optionalAttrs hasPersonalSshSecret {
-      ".ssh/id_ed25519".source = config.lib.file.mkOutOfStoreSymlink ageSecrets."id-ed25519".path;
-    })
-    (lib.optionalAttrs (hasPersonalSshSecret && builtins.pathExists (secretsDir + "/id-ed25519.pub")) {
-      ".ssh/id_ed25519.pub".source = secretsDir + "/id-ed25519.pub";
-    })
-    (lib.optionalAttrs hasAdbKeySecret {
-      ".android/adbkey".source = config.lib.file.mkOutOfStoreSymlink ageSecrets."adbkey".path;
-    })
-    (lib.optionalAttrs (hasAdbKeySecret && builtins.pathExists (secretsDir + "/adbkey.pub")) {
-      ".android/adbkey.pub".source = secretsDir + "/adbkey.pub";
-    })
-  ];
+    file = lib.mkMerge [
+      (lib.optionalAttrs hasBuilderSecret {
+        ".ssh/id_wsl_builder".source =
+          config.lib.file.mkOutOfStoreSymlink
+            ageSecrets."id-wsl-builder-user".path;
+      })
+      (lib.optionalAttrs (hasBuilderSecret && builtins.pathExists (secretsDir + "/id-wsl-builder.pub")) {
+        ".ssh/id_wsl_builder.pub".source = secretsDir + "/id-wsl-builder.pub";
+      })
+      (lib.optionalAttrs hasPersonalSshSecret {
+        ".ssh/id_ed25519".source = config.lib.file.mkOutOfStoreSymlink ageSecrets."id-ed25519".path;
+      })
+      (lib.optionalAttrs (hasPersonalSshSecret && builtins.pathExists (secretsDir + "/id-ed25519.pub")) {
+        ".ssh/id_ed25519.pub".source = secretsDir + "/id-ed25519.pub";
+      })
+      (lib.optionalAttrs hasAdbKeySecret {
+        ".android/adbkey".source = config.lib.file.mkOutOfStoreSymlink ageSecrets."adbkey".path;
+      })
+      (lib.optionalAttrs (hasAdbKeySecret && builtins.pathExists (secretsDir + "/adbkey.pub")) {
+        ".android/adbkey.pub".source = secretsDir + "/adbkey.pub";
+      })
+    ];
+  };
 
   xdg.configFile = lib.mkMerge [
     (lib.optionalAttrs hasGhHostsSecret {

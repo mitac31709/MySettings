@@ -305,76 +305,78 @@ in
     jquakeHyprAlert
   ];
 
-  # Graphical session autostart.
-  systemd.user.services.jquake = {
-    Unit = {
-      Description = "JQuake earthquake monitor (background)";
-      After = [
-        "graphical-session.target"
-        "stalonetray-jquake.service"
-      ];
-      Wants = [ "stalonetray-jquake.service" ];
-      BindsTo = [ "graphical-session.target" ];
-      StartLimitIntervalSec = 30;
-      StartLimitBurst = 3;
+  systemd.user.services = {
+    # Graphical session autostart.
+    jquake = {
+      Unit = {
+        Description = "JQuake earthquake monitor (background)";
+        After = [
+          "graphical-session.target"
+          "stalonetray-jquake.service"
+        ];
+        Wants = [ "stalonetray-jquake.service" ];
+        BindsTo = [ "graphical-session.target" ];
+        StartLimitIntervalSec = 30;
+        StartLimitBurst = 3;
+      };
+      Service = {
+        Type = "simple";
+        ExecStart = "${jquakeAutostart}/bin/jquake-autostart";
+        Restart = "on-failure";
+        RestartSec = 5;
+        Environment = [
+          "_JAVA_AWT_WM_NONREPARENTING=1"
+        ];
+      };
+      Install = {
+        WantedBy = [ "graphical-session.target" ];
+      };
     };
-    Service = {
-      Type = "simple";
-      ExecStart = "${jquakeAutostart}/bin/jquake-autostart";
-      Restart = "on-failure";
-      RestartSec = 5;
-      Environment = [
-        "_JAVA_AWT_WM_NONREPARENTING=1"
-      ];
-    };
-    Install = {
-      WantedBy = [ "graphical-session.target" ];
-    };
-  };
 
-  # Offscreen XEmbed tray host for JQuake.
-  systemd.user.services.stalonetray-jquake = {
-    Unit = {
-      Description = "Offscreen XEmbed tray for JQuake (Hyprland/XWayland)";
-      After = [ "graphical-session.target" ];
-      BindsTo = [ "graphical-session.target" ];
-      ConditionEnvironment = "XDG_CURRENT_DESKTOP=Hyprland";
-      StartLimitIntervalSec = 30;
-      StartLimitBurst = 3;
+    # Offscreen XEmbed tray host for JQuake.
+    stalonetray-jquake = {
+      Unit = {
+        Description = "Offscreen XEmbed tray for JQuake (Hyprland/XWayland)";
+        After = [ "graphical-session.target" ];
+        BindsTo = [ "graphical-session.target" ];
+        ConditionEnvironment = "XDG_CURRENT_DESKTOP=Hyprland";
+        StartLimitIntervalSec = 30;
+        StartLimitBurst = 3;
+      };
+      Service = {
+        Type = "simple";
+        ExecStart = "${stalonetrayBin} --background '${p.bg}' --geometry 1x1+-2000+-2000 --max-geometry 1x1 --slot-size 16 --icon-size 16 --scrollbars none --sticky --window-type utility --window-strut none --kludges force_icons_size,fix_window_pos";
+        ExecStartPost = "${hideStalonetray}";
+        Restart = "on-failure";
+        RestartSec = 3;
+      };
+      Install = {
+        WantedBy = [ "graphical-session.target" ];
+      };
     };
-    Service = {
-      Type = "simple";
-      ExecStart = "${stalonetrayBin} --background '${p.bg}' --geometry 1x1+-2000+-2000 --max-geometry 1x1 --slot-size 16 --icon-size 16 --scrollbars none --sticky --window-type utility --window-strut none --kludges force_icons_size,fix_window_pos";
-      ExecStartPost = "${hideStalonetray}";
-      Restart = "on-failure";
-      RestartSec = 3;
-    };
-    Install = {
-      WantedBy = [ "graphical-session.target" ];
-    };
-  };
 
-  # Hyprland: maximize (keeping top bar visible) + unlock on alert window events.
-  systemd.user.services.jquake-hypr-alert = {
-    Unit = {
-      Description = "Raise JQuake maximized over hyprlock on alert";
-      After = [
-        "graphical-session.target"
-        "jquake.service"
-      ];
-      BindsTo = [ "graphical-session.target" ];
-      ConditionEnvironment = "XDG_CURRENT_DESKTOP=Hyprland";
-      StartLimitIntervalSec = 30;
-      StartLimitBurst = 3;
-    };
-    Service = {
-      Type = "simple";
-      ExecStart = "${jquakeHyprAlert}/bin/jquake-hypr-alert";
-      Restart = "on-failure";
-      RestartSec = 3;
-    };
-    Install = {
-      WantedBy = [ "graphical-session.target" ];
+    # Hyprland: maximize (keeping top bar visible) + unlock on alert window events.
+    jquake-hypr-alert = {
+      Unit = {
+        Description = "Raise JQuake maximized over hyprlock on alert";
+        After = [
+          "graphical-session.target"
+          "jquake.service"
+        ];
+        BindsTo = [ "graphical-session.target" ];
+        ConditionEnvironment = "XDG_CURRENT_DESKTOP=Hyprland";
+        StartLimitIntervalSec = 30;
+        StartLimitBurst = 3;
+      };
+      Service = {
+        Type = "simple";
+        ExecStart = "${jquakeHyprAlert}/bin/jquake-hypr-alert";
+        Restart = "on-failure";
+        RestartSec = 3;
+      };
+      Install = {
+        WantedBy = [ "graphical-session.target" ];
+      };
     };
   };
 

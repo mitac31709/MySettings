@@ -16,7 +16,7 @@ let
   cursorSizeStr = toString theme.cursor.size;
 
   greeterLanMouseConfig = (pkgs.formats.toml { }).generate "greeter-lan-mouse.toml" {
-    port = lanMouse.port;
+    inherit (lanMouse) port;
     release_bind = lanMouse.releaseBind;
     authorized_fingerprints = lanMouse.authorizedFingerprints;
   };

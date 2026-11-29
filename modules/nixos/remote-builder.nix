@@ -27,34 +27,36 @@ in
       }
   '';
 
-  nix.distributedBuilds = true;
-  nix.settings = {
-    builders-use-substitutes = true;
-    # Fail over to local builds quickly when WSL is asleep / offline.
-    connect-timeout = 5;
-  };
+  nix = {
+    distributedBuilds = true;
+    settings = {
+      builders-use-substitutes = true;
+      # Fail over to local builds quickly when WSL is asleep / offline.
+      connect-timeout = 5;
+    };
 
-  nix.buildMachines =
-    if rootBuilderKey != null then
-      [
-        {
-          hostName = "wsl-builder";
-          sshUser = "mitac";
-          sshKey = rootBuilderKey;
-          system = "x86_64-linux";
-          # WSL is not NixOS; ssh-ng often breaks on non-interactive PATH.
-          protocol = "ssh";
-          maxJobs = 8;
-          speedFactor = 2;
-          # Omit kvm: nested virt in WSL is hit-or-miss.
-          supportedFeatures = [
-            "big-parallel"
-            "nixos-test"
-          ];
-          # ssh-keyscan -p 2222 -t ed25519 galleria-mitac
-          publicHostKey = "AAAAC3NzaC1lZDI1NTE5AAAAID+Dgx7oDIHOa5CPTkDbeGqIjGsCf2evYSI/pRIjz7H0";
-        }
-      ]
-    else
-      [ ];
+    buildMachines =
+      if rootBuilderKey != null then
+        [
+          {
+            hostName = "wsl-builder";
+            sshUser = "mitac";
+            sshKey = rootBuilderKey;
+            system = "x86_64-linux";
+            # WSL is not NixOS; ssh-ng often breaks on non-interactive PATH.
+            protocol = "ssh";
+            maxJobs = 8;
+            speedFactor = 2;
+            # Omit kvm: nested virt in WSL is hit-or-miss.
+            supportedFeatures = [
+              "big-parallel"
+              "nixos-test"
+            ];
+            # ssh-keyscan -p 2222 -t ed25519 galleria-mitac
+            publicHostKey = "AAAAC3NzaC1lZDI1NTE5AAAAID+Dgx7oDIHOa5CPTkDbeGqIjGsCf2evYSI/pRIjz7H0";
+          }
+        ]
+      else
+        [ ];
+  };
 }

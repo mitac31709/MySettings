@@ -286,55 +286,59 @@ in
     })
   ];
 
-  # Keep /etc/agenix strictly root-only even before the first key is written.
-  systemd.tmpfiles.rules = [
-    "d /etc/agenix 0700 root root -"
-  ];
-
-  systemd.services.nm-agenix-profiles = lib.mkIf (hasSecretFile "nm-connections.age") {
-    description = "Load agenix-encrypted NetworkManager profiles";
-    wantedBy = [ "multi-user.target" ];
-    after = [ "NetworkManager.service" ];
-    wants = [ "NetworkManager.service" ];
-    before = [ "network-online.target" ];
-    restartTriggers = [
-      (builtins.hashFile "sha256" (secretsDir + "/nm-connections.age"))
+  systemd = {
+    # Keep /etc/agenix strictly root-only even before the first key is written.
+    tmpfiles.rules = [
+      "d /etc/agenix 0700 root root -"
     ];
-    serviceConfig = {
-      Type = "oneshot";
-      RemainAfterExit = true;
-      ExecStart = "${nmProfilesScript}";
-    };
-  };
 
-  # Automatically sync imperative Wi-Fi additions/edits (nmcli / nmtui) back
-  # into secrets/nm-connections.age without needing interactive unlock.
-  systemd.services.nm-agenix-sync = {
-    description = "Sync local NetworkManager Wi-Fi profiles into secrets/nm-connections.age";
-    wantedBy = [ "multi-user.target" ];
-    after = [
-      "NetworkManager.service"
-      "nm-agenix-profiles.service"
-    ];
-    unitConfig = {
-      ConditionPathExists = "/home/${user}/MySettings/secrets/master-pubkey.txt";
-      ConditionDirectoryNotEmpty = "/etc/NetworkManager/system-connections";
-    };
-    serviceConfig = {
-      Type = "oneshot";
-      ExecStart = "${nmSyncScript}/bin/nm-agenix-sync --secrets-dir /home/${user}/MySettings/secrets --master-key /etc/agenix/master.key --skip-if-locked";
-    };
-  };
+    services = {
+      nm-agenix-profiles = lib.mkIf (hasSecretFile "nm-connections.age") {
+        description = "Load agenix-encrypted NetworkManager profiles";
+        wantedBy = [ "multi-user.target" ];
+        after = [ "NetworkManager.service" ];
+        wants = [ "NetworkManager.service" ];
+        before = [ "network-online.target" ];
+        restartTriggers = [
+          (builtins.hashFile "sha256" (secretsDir + "/nm-connections.age"))
+        ];
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          ExecStart = "${nmProfilesScript}";
+        };
+      };
 
-  systemd.paths.nm-agenix-sync = {
-    description = "Watch NetworkManager profiles and sync Wi-Fi changes into secrets/nm-connections.age";
-    wantedBy = [ "multi-user.target" ];
-    unitConfig = {
-      ConditionPathExists = "/home/${user}/MySettings/secrets/master-pubkey.txt";
+      # Automatically sync imperative Wi-Fi additions/edits (nmcli / nmtui) back
+      # into secrets/nm-connections.age without needing interactive unlock.
+      nm-agenix-sync = {
+        description = "Sync local NetworkManager Wi-Fi profiles into secrets/nm-connections.age";
+        wantedBy = [ "multi-user.target" ];
+        after = [
+          "NetworkManager.service"
+          "nm-agenix-profiles.service"
+        ];
+        unitConfig = {
+          ConditionPathExists = "/home/${user}/MySettings/secrets/master-pubkey.txt";
+          ConditionDirectoryNotEmpty = "/etc/NetworkManager/system-connections";
+        };
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = "${nmSyncScript}/bin/nm-agenix-sync --secrets-dir /home/${user}/MySettings/secrets --master-key /etc/agenix/master.key --skip-if-locked";
+        };
+      };
     };
-    pathConfig = {
-      PathChanged = "/etc/NetworkManager/system-connections";
-      Unit = "nm-agenix-sync.service";
+
+    paths.nm-agenix-sync = {
+      description = "Watch NetworkManager profiles and sync Wi-Fi changes into secrets/nm-connections.age";
+      wantedBy = [ "multi-user.target" ];
+      unitConfig = {
+        ConditionPathExists = "/home/${user}/MySettings/secrets/master-pubkey.txt";
+      };
+      pathConfig = {
+        PathChanged = "/etc/NetworkManager/system-connections";
+        Unit = "nm-agenix-sync.service";
+      };
     };
   };
 

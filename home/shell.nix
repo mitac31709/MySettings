@@ -11,7 +11,7 @@ let
   # not only inside the checkout. The flake-update* commands are store paths.
   repoPath = config.mitac.repoPath;
   defaultHost = config.mitac.flakeHost;
-  hiraginoDir = (import ../lib/machine.nix).hiraginoDir;
+  inherit (import ../lib/machine.nix) hiraginoDir;
 in
 {
   programs.bash = {

@@ -155,7 +155,7 @@
                       version = orcaIdeVersion;
                     };
                     # 1.8.4 + Hyprland/XWayland AWT / sounds / no-update-prompt wrapper.
-                    jquake = final.callPackage ./pkgs/jquake { jquake = prev.jquake; };
+                    jquake = final.callPackage ./pkgs/jquake { inherit (prev) jquake; };
                     # Google Antigravity CLI (`agy`; binary from antigravity-public).
                     antigravity = final.callPackage ./pkgs/antigravity { };
                     # Honor -no-imdkit and -password on Wayland text-input-v3 so

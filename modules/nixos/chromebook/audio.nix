@@ -112,11 +112,13 @@ in
     powerOnBoot = true;
   };
 
-  # Session + system env so PulseAudio and early tools both see UCM.
-  environment.sessionVariables.ALSA_CONFIG_UCM2 = ucm2;
-  environment.variables.ALSA_CONFIG_UCM2 = ucm2;
+  environment = {
+    # Session + system env so PulseAudio and early tools both see UCM.
+    sessionVariables.ALSA_CONFIG_UCM2 = ucm2;
+    variables.ALSA_CONFIG_UCM2 = ucm2;
 
-  environment.systemPackages = [ chromebook-speaker-levels ];
+    systemPackages = [ chromebook-speaker-levels ];
+  };
 
   # Apply UCM BootSequence (rt5682 / max98373 mixer state) once the card exists.
   # Without this, speakers can come up muted or on the wrong route until something

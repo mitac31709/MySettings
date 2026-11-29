@@ -147,20 +147,22 @@ let
   snipOverlayPkg = pkgs.callPackage ../pkgs/snip-overlay { };
   snipThemeJson = pkgs.writeText "snip-overlay-theme.json" (
     builtins.toJSON {
-      bg = p.bg;
-      surface = p.surface;
-      surfaceAlt = p.surfaceAlt;
-      surfaceHover = p.surfaceHover;
-      border = p.border;
-      borderStrong = p.borderStrong;
-      fg = p.fg;
-      fgSecondary = p.fgSecondary;
-      fgMuted = p.fgMuted;
-      accent = p.accent;
-      accentAlt = p.accentAlt;
-      accentSoft = p.accentSoft;
-      danger = p.danger;
-      dangerSoft = p.dangerSoft;
+      inherit (p)
+        bg
+        surface
+        surfaceAlt
+        surfaceHover
+        border
+        borderStrong
+        fg
+        fgSecondary
+        fgMuted
+        accent
+        accentAlt
+        accentSoft
+        danger
+        dangerSoft
+        ;
       radiusPopup = theme.radius.popup;
       radiusControl = theme.radius.control;
     }
@@ -2271,7 +2273,7 @@ let
         run = e.run or null;
         mode = e.mode or null;
         keys = e.keys or null;
-        label = e.label;
+        inherit (e) label;
       }) cheatsheetEntries
     )
   );

@@ -9,7 +9,7 @@ let
   machine = import ../../lib/machine.nix;
   theme = import ../../lib/theme.nix;
   p = theme.palette;
-  hiraginoDir = machine.hiraginoDir;
+  inherit (machine) hiraginoDir;
   # Pure eval cannot read an absolute path outside the flake: pathExists is
   # false, so `nix flake check` and machines without the fonts still evaluate.
   # rebuild adds --impure when the directory exists. pathExists is then real,

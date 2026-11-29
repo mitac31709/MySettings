@@ -311,33 +311,37 @@ let
   };
 in
 {
-  home.packages = [ opsAdvisorCollect ];
+  home = {
+    packages = [ opsAdvisorCollect ];
 
-  home.file = skillFiles // {
-    # Hermes Agent & Antigravity CLI native plugin directories from the pinned flake input.
-    ".local/share/hermes/plugins/ponytail" = {
-      source = inputs.ponytail;
-      force = true;
+    file = skillFiles // {
+      # Hermes Agent & Antigravity CLI native plugin directories from the pinned flake input.
+      ".local/share/hermes/plugins/ponytail" = {
+        source = inputs.ponytail;
+        force = true;
+      };
+      ".gemini/config/plugins/ponytail" = {
+        source = inputs.ponytail;
+        force = true;
+      };
     };
-    ".gemini/config/plugins/ponytail" = {
-      source = inputs.ponytail;
-      force = true;
+
+    activation = {
+      # Replace pre-existing real directories (from earlier imperative `npx skills` /
+      # `git clone` installs) before Home Manager's link check so `.backup` copies
+      # don't linger inside plugin/skill scan directories.
+      cleanupImperativeAgentSkills = lib.hm.dag.entryBefore [ "checkLinkTargets" ] ''
+        for rel in ${lib.concatMapStringsSep " " lib.escapeShellArg managedDirs}; do
+          target="$HOME/$rel"
+          if [ -d "$target" ] && [ ! -L "$target" ]; then
+            $DRY_RUN_CMD rm -rf "$target"
+          fi
+        done
+      '';
+
+      syncAgentSkillsConfig = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+        ${syncScript}/bin/agent-skills-sync-declared-config || true
+      '';
     };
   };
-
-  # Replace pre-existing real directories (from earlier imperative `npx skills` /
-  # `git clone` installs) before Home Manager's link check so `.backup` copies
-  # don't linger inside plugin/skill scan directories.
-  home.activation.cleanupImperativeAgentSkills = lib.hm.dag.entryBefore [ "checkLinkTargets" ] ''
-    for rel in ${lib.concatMapStringsSep " " lib.escapeShellArg managedDirs}; do
-      target="$HOME/$rel"
-      if [ -d "$target" ] && [ ! -L "$target" ]; then
-        $DRY_RUN_CMD rm -rf "$target"
-      fi
-    done
-  '';
-
-  home.activation.syncAgentSkillsConfig = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-    ${syncScript}/bin/agent-skills-sync-declared-config || true
-  '';
 }

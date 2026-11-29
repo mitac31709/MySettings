@@ -1207,68 +1207,72 @@ in
     #   RESTIC_REPOSITORY=rclone:gdrive:restic/vaio-home backup snapshots
   };
 
-  # Systemd's default PATH for this unit does not include profile bins; restic
-  # needs rclone on PATH. Start the progress notifier
-  # alongside this oneshot (partOf stops it when the backup ends).
-  systemd.services.restic-backups-home = {
-    path = [
-      pkgs.rclone
-      pkgs.openssh
-      pkgs.systemd
-      pkgs.gnugrep
-      pkgs.gnused
-      pkgs.coreutils
+  systemd = {
+    services = {
+      # Systemd's default PATH for this unit does not include profile bins; restic
+      # needs rclone on PATH. Start the progress notifier
+      # alongside this oneshot (partOf stops it when the backup ends).
+      restic-backups-home = {
+        path = [
+          pkgs.rclone
+          pkgs.openssh
+          pkgs.systemd
+          pkgs.gnugrep
+          pkgs.gnused
+          pkgs.coreutils
+        ];
+        wants = [ "restic-backups-home-progress.service" ];
+        after = [ "restic-backups-home-progress.service" ];
+        # "+" = run as root even though the unit User= is mitac (system trees are 0600/0700).
+        serviceConfig = {
+          ExecStartPre = [ "+${stageSystemState}" ];
+          ExecStopPost = [ "+${clearSystemStaging}" ];
+        };
+      };
+
+      # Runs as root so journalctl can read the system unit; notify-send still
+      # targets mitac's session bus (see resticNotify).
+      restic-backups-home-progress = {
+        description = "Desktop progress notifications for restic home backup";
+        partOf = [ backupUnit ];
+        serviceConfig = {
+          Type = "simple";
+          ExecStart = "${progressNotifyScript}";
+        };
+      };
+
+      # One-shot boot-time restore applier for `backup full-restore`.
+      # Only runs when /var/lib/mitac-restore/pending.json exists; completes before
+      # home-manager-mitac.service and greetd so no user apps or DBs are open and
+      # Home Manager symlinks are reconciled immediately afterward.
+      mitac-restore-apply = {
+        description = "Apply staged /home and system state restore before desktop login";
+        wantedBy = [ "multi-user.target" ];
+        after = [ "local-fs.target" ];
+        before = [
+          "home-manager-${user}.service"
+          "greetd.service"
+          "display-manager.service"
+          "bluetooth.service"
+          "cloudflare-warp.service"
+        ];
+        restartIfChanged = false;
+        stopIfChanged = false;
+        unitConfig = {
+          ConditionPathExists = "/var/lib/mitac-restore/pending.json";
+        };
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+          StandardOutput = "journal+console";
+          StandardError = "journal+console";
+          ExecStart = lib.getExe restoreApplyScript;
+        };
+      };
+    };
+
+    tmpfiles.rules = [
+      "d /var/lib/mitac-restore 0755 root root -"
     ];
-    wants = [ "restic-backups-home-progress.service" ];
-    after = [ "restic-backups-home-progress.service" ];
-    # "+" = run as root even though the unit User= is mitac (system trees are 0600/0700).
-    serviceConfig = {
-      ExecStartPre = [ "+${stageSystemState}" ];
-      ExecStopPost = [ "+${clearSystemStaging}" ];
-    };
-  };
-
-  # Runs as root so journalctl can read the system unit; notify-send still
-  # targets mitac's session bus (see resticNotify).
-  systemd.services.restic-backups-home-progress = {
-    description = "Desktop progress notifications for restic home backup";
-    partOf = [ backupUnit ];
-    serviceConfig = {
-      Type = "simple";
-      ExecStart = "${progressNotifyScript}";
-    };
-  };
-
-  systemd.tmpfiles.rules = [
-    "d /var/lib/mitac-restore 0755 root root -"
-  ];
-
-  # One-shot boot-time restore applier for `backup full-restore`.
-  # Only runs when /var/lib/mitac-restore/pending.json exists; completes before
-  # home-manager-mitac.service and greetd so no user apps or DBs are open and
-  # Home Manager symlinks are reconciled immediately afterward.
-  systemd.services.mitac-restore-apply = {
-    description = "Apply staged /home and system state restore before desktop login";
-    wantedBy = [ "multi-user.target" ];
-    after = [ "local-fs.target" ];
-    before = [
-      "home-manager-${user}.service"
-      "greetd.service"
-      "display-manager.service"
-      "bluetooth.service"
-      "cloudflare-warp.service"
-    ];
-    restartIfChanged = false;
-    stopIfChanged = false;
-    unitConfig = {
-      ConditionPathExists = "/var/lib/mitac-restore/pending.json";
-    };
-    serviceConfig = {
-      Type = "oneshot";
-      RemainAfterExit = true;
-      StandardOutput = "journal+console";
-      StandardError = "journal+console";
-      ExecStart = lib.getExe restoreApplyScript;
-    };
   };
 }
