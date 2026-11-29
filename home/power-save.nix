@@ -2,7 +2,6 @@
 # System-level CPU profile units (`power-save-cpu-on/off.service`) live in
 # modules/nixos/laptop/power.nix.
 {
-  config,
   lib,
   pkgs,
   osConfig ? null,

@@ -82,7 +82,6 @@
       nixpkgs,
       home-manager,
       agenix,
-      alsa-ucm-conf-cros,
       bootvine,
       ...
     }@inputs:

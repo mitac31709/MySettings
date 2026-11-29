@@ -9,7 +9,7 @@
   makeWrapper,
 }:
 
-stdenvNoCC.mkDerivation (finalAttrs: {
+stdenvNoCC.mkDerivation {
   pname = "agent-run-status";
   version = "0.1.11";
 
@@ -46,4 +46,4 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     mainProgram = "agent-run-status";
     platforms = nodejs.meta.platforms;
   };
-})
+}

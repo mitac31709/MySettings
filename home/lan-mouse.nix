@@ -7,7 +7,6 @@
 # authorized_fingerprints and [[clients]] entries exist while keeping config.toml
 # writable for GUI adjustments.
 {
-  config,
   lib,
   pkgs,
   flakeTarget ? "chromebook",
