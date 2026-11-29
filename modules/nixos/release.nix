@@ -9,5 +9,5 @@
 { ... }:
 
 {
-  system.nixos.tags = [ "vaio-lte-qmi" ];
+  system.nixos.tags = [ "enable-pkexec-wrapper" ];
 }

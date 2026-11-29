@@ -209,6 +209,10 @@ in
   # TLS then fails with "certificate is not yet valid". Keep timesyncd on.
   services.timesyncd.enable = true;
 
+  # Enable the setuid `pkexec` wrapper (`/run/wrappers/bin/pkexec`) so GUI/TUI
+  # tools that elevate via polkit (e.g. QDiskInfo, disktui) can authenticate.
+  security.polkit.enablePkexecWrapper = true;
+
   # Allow wheel users to trigger an immediate NTP resync (via `ntp-sync` /
   # cheatsheet) without granting broader unit control.
   security.polkit.extraConfig = ''
