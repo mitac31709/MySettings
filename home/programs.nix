@@ -22,7 +22,12 @@ let
   lazyPlugins = import ./lazy-plugins.nix { inherit pkgs lib; };
   agentDesktop = pkgs.callPackage ../pkgs/agent-desktop { };
 
-  cursorPkg = theme.cursor.package pkgs;
+  defaultCursorIndexTheme = ''
+    [Icon Theme]
+    Name=Default
+    Comment=Default Cursor Theme
+    Inherits=${theme.cursor.name}
+  '';
   repoCursorsDir = ./cursors;
   localCursorPackages =
     if builtins.pathExists repoCursorsDir then
@@ -282,7 +287,7 @@ in
   # over that directory, so emit the equivalent configuration directly.
   home.pointerCursor = lib.mkIf (theme.cursor.package != null) {
     enable = true;
-    package = cursorPkg;
+    package = theme.cursor.package pkgs;
     name = theme.cursor.name;
     size = theme.cursor.size;
     gtk.enable = true;
@@ -299,20 +304,10 @@ in
     inherit (theme.cursor) name size;
   };
   xdg.dataFile."icons/default/index.theme" = lib.mkIf (theme.cursor.package == null) {
-    text = ''
-      [Icon Theme]
-      Name=Default
-      Comment=Default Cursor Theme
-      Inherits=${theme.cursor.name}
-    '';
+    text = defaultCursorIndexTheme;
   };
   home.file.".icons/default/index.theme" = lib.mkIf (theme.cursor.package == null) {
-    text = ''
-      [Icon Theme]
-      Name=Default
-      Comment=Default Cursor Theme
-      Inherits=${theme.cursor.name}
-    '';
+    text = defaultCursorIndexTheme;
   };
   xresources.properties = lib.mkIf (theme.cursor.package == null) {
     "Xcursor.theme" = theme.cursor.name;
