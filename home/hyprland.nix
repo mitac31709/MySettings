@@ -1137,32 +1137,6 @@ let
       section = inputSection;
       label = "注: ELECOM を Mac のままにすると Ctrl↔Win が入れ替わる";
     }
-    (lib.optionals (!isChromebook) [
-      {
-        section = inputSection;
-        label = "指紋を登録（fprintd-enroll・数回タッチ／スワイプ）";
-        run = "fprintd-enroll";
-        mode = "term";
-      }
-      {
-        section = inputSection;
-        label = "登録済み指紋を確認 (fprintd-list)";
-        run = "fprintd-list \"$USER\"";
-        mode = "term";
-      }
-      {
-        section = inputSection;
-        label = "指紋認証テスト (fprintd-verify)";
-        run = "fprintd-verify";
-        mode = "term";
-      }
-      {
-        section = inputSection;
-        label = "登録済み指紋を全削除 (fprintd-delete)";
-        run = "fprintd-delete \"$USER\"";
-        mode = "show";
-      }
-    ])
     # Yazi / Neovim
     {
       section = "Yazi / Neovim";
@@ -3062,12 +3036,7 @@ in
       };
       auth = {
         pam.enabled = true;
-        fingerprint = {
-          enabled = !isChromebook;
-          ready_message = "󰈷 指紋認証でロック解除可能";
-          present_message = "󰈷 指紋を読み取り中…";
-          retry_delay = 250;
-        };
+        fingerprint.enabled = false;
       };
       background = [
         {
@@ -3161,22 +3130,6 @@ in
           position = "0, 18";
           halign = "center";
           valign = "bottom";
-        }
-      ]
-      ++ lib.optionals (!isChromebook) [
-        {
-          monitor = "";
-          text = "$FPRINTPROMPT";
-          color = "rgb(${p.accentHex})";
-          font_size = 14;
-          font_family = "Adwaita Sans";
-          position = "0, -104";
-          halign = "center";
-          valign = "center";
-          shadow_passes = 1;
-          shadow_size = 2;
-          shadow_color = "rgb(${p.bgHex})";
-          shadow_boost = 0.35;
         }
       ];
       input-field = [

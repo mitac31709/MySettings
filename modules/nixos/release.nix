@@ -9,5 +9,5 @@
 { ... }:
 
 {
-  system.nixos.tags = [ "fprintd-resident" ];
+  system.nixos.tags = [ "disable-fingerprint" ];
 }
