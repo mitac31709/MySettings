@@ -9,5 +9,5 @@
 { ... }:
 
 {
-  system.nixos.tags = [ "enable-pkexec-wrapper" ];
+  system.nixos.tags = [ "fprintd-resident" ];
 }

@@ -3,6 +3,7 @@
 # (and autosuspend.hwdb so libfprint's installCheckPhase passes), matching
 # PLD Linux's vaio-sx.patch (ELAN_NOT_ROTATED, adapted for 1.94.100 bitmasks).
 {
+  config,
   pkgs,
   ...
 }:
@@ -37,6 +38,21 @@
     # unlock gnome-keyring, hyprlock uses native D-Bus auth.fingerprint, and
     # cmd-polkit (rofi-polkit) only handles password requests.
     enablePam = false;
+  };
+
+  # Keep fprintd resident so hyprlock's synchronous GetDefaultDevice D-Bus call
+  # on PrepareForSleep (resume) does not block its main input loop waiting for a
+  # cold start (~450-600 ms). Idle memory is ~2.4 MB private / ~4.4 MB cgroup
+  # and the ELAN USB sensor still enters runtime autosuspend after 2 s.
+  systemd.services.fprintd = {
+    wantedBy = [ "multi-user.target" ];
+    serviceConfig = {
+      ExecStart = [
+        ""
+        "${config.services.fprintd.package}/libexec/fprintd --no-timeout"
+      ];
+      Restart = "on-failure";
+    };
   };
 
   services.udev.packages = [ pkgs.libfprint ];
