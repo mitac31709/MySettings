@@ -231,7 +231,7 @@ def build_rofi_cmd(
         prompt,
     ]
     if env.get("WAYLAND_DISPLAY"):
-        # top: Meltype/Fcitx5 candidates stay above the prompt (overlay hid them).
+        # top: stays above windows without obscuring other top-level overlays.
         cmd.extend(["-wayland-layer", "top", "-global-kb"])
     if mesg:
         cmd.extend(["-markup", "-mesg", mesg])
@@ -270,7 +270,7 @@ def run_rofi_password(
         error=error,
         theme_path=theme_path,
     )
-    cmd.append("-password")
+    cmd.extend(["-password", "-no-imdkit"])
     res = subprocess.run(
         cmd,
         input="",

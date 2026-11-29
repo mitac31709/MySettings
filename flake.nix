@@ -159,6 +159,13 @@
                     jquake = final.callPackage ./pkgs/jquake { jquake = prev.jquake; };
                     # Google Antigravity CLI (`agy`; binary from antigravity-public).
                     antigravity = final.callPackage ./pkgs/antigravity { };
+                    # Honor -no-imdkit and -password on Wayland text-input-v3 so
+                    # password prompts bypass Fcitx5/Meltype (upstream PR #2372).
+                    rofi-unwrapped = prev.rofi-unwrapped.overrideAttrs (old: {
+                      patches = (old.patches or [ ]) ++ [
+                        ./pkgs/rofi-prompt/rofi-wayland-no-imdkit.patch
+                      ];
+                    });
                     # Unified Rofi prompt helpers (Askpass, Pinentry, Polkit).
                     rofi-prompt = final.callPackage ./pkgs/rofi-prompt { };
                     # Wake-on-LAN SSH relay client (`wake-pc`) & desktop entry.

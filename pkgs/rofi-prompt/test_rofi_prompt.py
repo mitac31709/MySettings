@@ -106,6 +106,23 @@ class DisplayEnvTests(unittest.TestCase):
         self.assertEqual(cmd[cmd.index("-wayland-layer") + 1], "top")
         self.assertIn("-global-kb", cmd)
 
+    def test_run_rofi_password_disables_ime(self) -> None:
+        fake_res = subprocess.CompletedProcess(
+            args=["rofi"], returncode=0, stdout="s3cr3t\n", stderr=""
+        )
+        with mock.patch.object(
+            rofi_prompt.subprocess, "run", return_value=fake_res
+        ) as run_mock:
+            secret = rofi_prompt.run_rofi_password(
+                title="Auth",
+                message="Enter password",
+                env={"WAYLAND_DISPLAY": "wayland-1"},
+            )
+        self.assertEqual(secret, "s3cr3t")
+        cmd = run_mock.call_args.args[0]
+        self.assertIn("-password", cmd)
+        self.assertIn("-no-imdkit", cmd)
+
 
 class PinentryTests(unittest.TestCase):
     def test_getpin_preserves_spaces_and_clears_error(self) -> None:

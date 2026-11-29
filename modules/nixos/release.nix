@@ -9,5 +9,5 @@
 { ... }:
 
 {
-  system.nixos.tags = [ "disable-fingerprint" ];
+  system.nixos.tags = [ "password-prompt-no-ime" ];
 }
