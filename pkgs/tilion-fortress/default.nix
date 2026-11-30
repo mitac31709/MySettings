@@ -237,25 +237,10 @@ let
     # Resolve the Nix-packaged Fortress launcher first on linux-x64 while keeping
     # `--user-data-dir` writable under `~/.cache/tillion-fortress/profile`.
     postInstall = ''
-      ${python313}/bin/python3 - "$out/${python313.sitePackages}/tillion_fortress/__init__.py" "${fortressBrowser}/lib/tilion-fortress/tilion" <<'PY'
-      import sys
-      from pathlib import Path
-
-      init_py = Path(sys.argv[1])
-      nix_launcher = sys.argv[2]
-      text = init_py.read_text(encoding="utf-8")
-      anchor = "    asset, kind, launcher_name = _ASSETS[plat]\n"
-      inject = (
-          "    asset, kind, launcher_name = _ASSETS[plat]\n"
-          "    env_launcher = os.environ.get(\"FORTRESS_LAUNCHER_PATH\")\n"
-          "    if env_launcher and plat == \"linux-x64\" and Path(env_launcher).is_file():\n"
-          "        return Path(env_launcher)\n"
-          f"    if plat == \"linux-x64\" and Path({nix_launcher!r}).is_file():\n"
-          f"        return Path({nix_launcher!r})\n"
-      )
-      assert anchor in text, "expected anchor in tillion_fortress/__init__.py"
-      init_py.write_text(text.replace(anchor, inject, 1), encoding="utf-8")
-      PY
+      substituteInPlace "$out/${python313.sitePackages}/tillion_fortress/__init__.py" \
+        --replace-fail \
+          $'    asset, kind, launcher_name = _ASSETS[plat]\n' \
+          $'    asset, kind, launcher_name = _ASSETS[plat]\n    env_launcher = os.environ.get("FORTRESS_LAUNCHER_PATH")\n    if env_launcher and plat == "linux-x64" and Path(env_launcher).is_file():\n        return Path(env_launcher)\n    if plat == "linux-x64" and Path("${fortressBrowser}/lib/tilion-fortress/tilion").is_file():\n        return Path("${fortressBrowser}/lib/tilion-fortress/tilion")\n'
     '';
 
     doCheck = false;
