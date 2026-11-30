@@ -77,14 +77,13 @@ confirm() {
 ensure_live_tools() {
   local -a missing_pkgs=() missing_cmds=()
   local cmd
-  for cmd in age age-keygen rbw jq python3 nix-instantiate; do
+  for cmd in age age-keygen rbw jq nix-instantiate; do
     if ! command -v "$cmd" >/dev/null 2>&1; then
       missing_cmds+=("$cmd")
       case $cmd in
         age|age-keygen) missing_pkgs+=(nixpkgs#age) ;;
         rbw) missing_pkgs+=(nixpkgs#rbw) ;;
         jq) missing_pkgs+=(nixpkgs#jq) ;;
-        python3) missing_pkgs+=(nixpkgs#python3) ;;
       esac
     fi
   done
@@ -611,103 +610,25 @@ cmd_import_gh() {
     "$login" "$token" "$login" | encrypt_stdin_to_age "gh-hosts.yml.age"
 }
 
+resolve_nm_agenix() {
+  if [[ -n ${NM_AGENIX_BIN:-} && -x $NM_AGENIX_BIN ]]; then
+    printf '%s\n' "$NM_AGENIX_BIN"
+    return 0
+  fi
+  if command -v nm-agenix >/dev/null 2>&1; then
+    command -v nm-agenix
+    return 0
+  fi
+  die "nm-agenix が見つかりません（\`rebuild\` 後に利用可能になります、または NM_AGENIX_BIN を指定してください）。"
+}
+
 cmd_import_wifi() {
   require_pubkeys >/dev/null
-  local tmp_bundle
+  local nm_bin tmp_bundle
+  nm_bin=$(resolve_nm_agenix)
   tmp_bundle=$(make_tmp_secret_file)
-  run_sudo python3 - "$tmp_bundle" <<'PY'
-import configparser
-import os
-import pathlib
-import sys
-
-out_path = pathlib.Path(sys.argv[1])
-src_dir = pathlib.Path("/etc/NetworkManager/system-connections")
-if not src_dir.is_dir():
-    print("エラー: /etc/NetworkManager/system-connections がありません。", file=sys.stderr)
-    sys.exit(1)
-
-entries = []
-for p in sorted(src_dir.glob("*.nmconnection")):
-    raw = p.read_text(encoding="utf-8", errors="replace")
-    cp = configparser.ConfigParser(interpolation=None)
-    cp.optionxform = str
-    try:
-        cp.read_string(raw)
-    except configparser.Error:
-        continue
-    ctype = cp.get("connection", "type", fallback="?")
-    cid = cp.get("connection", "id", fallback=p.stem)
-    ssid = cp.get("wifi", "ssid", fallback="")
-    km = cp.get("wifi-security", "key-mgmt", fallback="open/none")
-    entries.append((p, cid, ctype, ssid, km, raw))
-
-if not entries:
-    print("保存済み .nmconnection が見つかりませんでした。", file=sys.stderr)
-    sys.exit(1)
-
-print("暗号化対象のネットワークプロファイルを選択してください（秘密値は表示しません）:")
-for idx, (p, cid, ctype, ssid, km, _) in enumerate(entries, start=1):
-    extra = f"ssid={ssid}, {km}" if ssid else km
-    print(f"  {idx:2d}) {cid} [{ctype}; {extra}] ({p.name})")
-
-print("入力例: all / wifi / 1,3,5 / q(中止)")
-# Script is fed on stdin via heredoc (`python3 - <<'PY'`), so input() would
-# hit EOF. Read the interactive choice from the controlling terminal instead.
-sys.stdout.write("選択 [wifi]: ")
-sys.stdout.flush()
-try:
-    with open("/dev/tty", encoding="utf-8") as tty:
-        choice = tty.readline()
-except OSError as exc:
-    print(f"エラー: 端末から選択を読めません: {exc}", file=sys.stderr)
-    sys.exit(1)
-if choice == "":
-    print("エラー: 選択入力が空です（非対話実行では番号を渡せません）。", file=sys.stderr)
-    sys.exit(1)
-choice = choice.strip() or "wifi"
-if choice.lower() in {"q", "quit"}:
-    sys.exit(2)
-
-selected = []
-if choice.lower() == "all":
-    selected = entries
-elif choice.lower() == "wifi":
-    # NM keyfile may use legacy "802-11-wireless" or short "wifi".
-    selected = [e for e in entries if e[2] in {"wifi", "802-11-wireless"}]
-else:
-    idxs = set()
-    for part in choice.split(","):
-        part = part.strip()
-        if not part.isdigit():
-            print(f"エラー: 不正な番号です: {part}", file=sys.stderr)
-            sys.exit(1)
-        i = int(part)
-        if i < 1 or i > len(entries):
-            print(f"エラー: 範囲外の番号です: {i}", file=sys.stderr)
-            sys.exit(1)
-        idxs.add(i)
-    selected = [entries[i - 1] for i in sorted(idxs)]
-
-if not selected:
-    print("選択されたプロファイルが 0 件でした。", file=sys.stderr)
-    sys.exit(1)
-
-bundle_parts = []
-for p, cid, ctype, ssid, km, raw in selected:
-    lines = []
-    for line in raw.splitlines(keepends=True):
-        if line.lstrip().startswith(("interface-name=", "mac-address=")):
-            continue
-        lines.append(line)
-    body = "".join(lines).strip()
-    bundle_parts.append(f"# === {p.name} ===\n{body}\n")
-
-out_path.write_text("\n".join(bundle_parts), encoding="utf-8")
-os.chmod(out_path, 0o600)
-print(f"{len(selected)} 件のプロファイルをバンドルしました（interface-name/mac-address 除去済み）。")
-PY
-  local rc=$?
+  local rc=0
+  run_sudo "$nm_bin" import-wifi --out "$tmp_bundle" || rc=$?
   if (( rc == 2 )); then
     say "Wi-Fi 取り込みをスキップしました。"
     return 0
@@ -832,9 +753,9 @@ cmd_import_opencode() {
 
 cmd_sync_wifi() {
   require_pubkeys >/dev/null
-  local sync_py="${REPO_ROOT}/scripts/nm-agenix-sync.py"
-  [[ -f $sync_py ]] || die "同期スクリプトが見つかりません: $sync_py"
-  run_sudo python3 "$sync_py" \
+  local nm_bin
+  nm_bin=$(resolve_nm_agenix)
+  run_sudo "$nm_bin" sync \
     --secrets-dir "$SECRETS_DIR" \
     --master-key "$HOST_KEY_PATH" \
     "$@"

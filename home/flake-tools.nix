@@ -74,7 +74,7 @@ let
     pkgs.gnused
     pkgs.jq
     pkgs.nix
-    pkgs.python3
+    pkgs.nm-agenix
     pkgs.rbw
   ] ../scripts/secrets-tool.sh;
 in

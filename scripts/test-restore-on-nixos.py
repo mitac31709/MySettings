@@ -3006,7 +3006,7 @@ class AgenixRestoreAndSecretsTest(unittest.TestCase):
             'cmd=${1:-}\n'
             'shift || true\n'
             'case "$cmd" in\n'
-            '  mkdir|chmod|cp|test|cat|find|python3)\n'
+            '  mkdir|chmod|cp|test|cat|find|python3|nm-agenix|*/nm-agenix)\n'
             '    exec "$cmd" "$@"\n'
             '    ;;\n'
             '  chown)\n'
@@ -3270,7 +3270,6 @@ class AgenixRestoreAndSecretsTest(unittest.TestCase):
         (repo / "scripts").mkdir(parents=True)
         (repo / "flake.nix").write_text("{ outputs = { ... }: {}; }\n", encoding="utf-8")
         shutil.copy2(AGENIX_RULES_SRC, repo / "secrets" / "agenix-rules.nix")
-        shutil.copy2(SECRETS_TOOL.parent / "nm-agenix-sync.py", repo / "scripts" / "nm-agenix-sync.py")
         (repo / "secrets" / "master-pubkey.txt").write_text("# empty placeholder\n", encoding="utf-8")
 
         self.write_rbw_config()
@@ -3329,7 +3328,10 @@ class AgenixRestoreAndSecretsTest(unittest.TestCase):
         )
         gh_shim.chmod(0o700)
 
-        env = self.base_env(FAKE_GH_TOKEN=gh_token)
+        extra_env = {"FAKE_GH_TOKEN": gh_token}
+        if os.environ.get("NM_AGENIX_BIN"):
+            extra_env["NM_AGENIX_BIN"] = os.environ["NM_AGENIX_BIN"]
+        env = self.base_env(**extra_env)
 
         def run_secrets(*args, stdin_text=None):
             return subprocess.run(
