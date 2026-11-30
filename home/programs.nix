@@ -578,7 +578,7 @@ in
     settings = {
       shown_boxes = "net proc cpu mem";
       update_ms = 400;
-      proc_sorting = "cpu-lazy";
+      proc_sorting = "cpu lazy";
       save_config_on_exit = false;
     };
   };
@@ -643,8 +643,6 @@ in
       antigravity
       # ChatGPT desktop (Codex included). App menu: ChatGPT.
       chatgpt
-      # Grok Bot desktop agent. App menu: Grok Bot (`grok-bot`).
-      grok-bot
       # Orca IDE: parallel agentic development desktop app. App menu: Orca (`orca-ide`).
       orca-ide
       # Earthquake map (pkgs/jquake: Hyprland/XWayland AWT fix + sounds cwd + http.agent).

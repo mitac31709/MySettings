@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "native-go-cpp-shell" ];
+  system.nixos.tags = [ "btop-grok-bot-svc" ];
 }

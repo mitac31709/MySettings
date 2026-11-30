@@ -14,6 +14,7 @@
     ./meltype.nix
     ./clipboard.nix
     ./cursor.nix
+    ./grok-bot.nix
     ./t3code.nix
     ./lan-mouse.nix
     ./rquickshare.nix
