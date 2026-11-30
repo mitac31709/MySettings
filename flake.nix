@@ -173,6 +173,10 @@
                     jsonc-merge = final.callPackage ./pkgs/jsonc-merge { };
                     # Flake lock + watched nixpkgs package update checker.
                     flake-update-check-flake = final.callPackage ./pkgs/flake-update-check-flake { };
+                    # Chromebook USB-C power-role policy via Cros EC ioctl.
+                    chromebook-typec-prefer-sink = final.callPackage ./pkgs/chromebook-typec-prefer-sink { };
+                    # Power-button + keyd evdev chord watcher.
+                    power-chords = final.callPackage ./pkgs/power-chords { };
                     # Activity trackers: WhatPulse (+ external pcap daemon) and Screenpipe.
                     whatpulse = final.callPackage ./pkgs/whatpulse { };
                     whatpulse-pcap-service = final.callPackage ./pkgs/whatpulse-pcap-service { };
