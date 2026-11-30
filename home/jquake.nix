@@ -29,35 +29,65 @@ let
   # Clear X11 ShapeInput so the invisible offscreen stalonetray window can never
   # intercept pointer clicks under XWayland.
   clearStalonetrayInput =
-    pkgs.writers.writePython3 "stalonetray-clear-input"
+    pkgs.runCommandCC "stalonetray-clear-input"
       {
-        libraries = [ pkgs.python3Packages.xlib ];
-        doCheck = false;
+        buildInputs = [
+          pkgs.libx11
+          pkgs.libxext
+        ];
       }
       ''
-        import os
-        from Xlib import X, display
-        from Xlib.ext import shape
+        cat >main.cpp <<'CPP'
+        #include <X11/Xlib.h>
+        #include <X11/Xutil.h>
+        #include <X11/extensions/shape.h>
+        #include <cstdlib>
+        #include <cstring>
+        #include <string_view>
 
-        dpy = display.Display(os.environ.get("DISPLAY") or ":0")
-        root = dpy.screen().root
+        namespace {
 
-        def walk(win):
-            yield win
-            try:
-                for child in win.query_tree().children:
-                    yield from walk(child)
-            except Exception:
-                return
+        int ignoreXError(Display*, XErrorEvent*) { return 0; }
 
-        for win in walk(root):
-            try:
-                cls = win.get_wm_class() or ()
-            except Exception:
-                cls = ()
-            if "stalonetray" in cls:
-                win.shape_rectangles(shape.SO.Set, shape.SK.Input, X.Unsorted, 0, 0, [])
-        dpy.sync()
+        void walk(Display* dpy, Window win) {
+          XClassHint hint{};
+          if (XGetClassHint(dpy, win, &hint) != 0) {
+            const bool match =
+                (hint.res_name && std::string_view(hint.res_name) == "stalonetray") ||
+                (hint.res_class && std::string_view(hint.res_class) == "stalonetray");
+            if (hint.res_name) XFree(hint.res_name);
+            if (hint.res_class) XFree(hint.res_class);
+            if (match) {
+              XShapeCombineRectangles(
+                  dpy, win, ShapeInput, 0, 0, nullptr, 0, ShapeSet, Unsorted);
+            }
+          }
+
+          Window rootRet = 0, parentRet = 0;
+          Window* children = nullptr;
+          unsigned int count = 0;
+          if (XQueryTree(dpy, win, &rootRet, &parentRet, &children, &count) != 0) {
+            for (unsigned int i = 0; i < count; ++i) {
+              walk(dpy, children[i]);
+            }
+            if (children) XFree(children);
+          }
+        }
+
+        }  // namespace
+
+        int main() {
+          const char* envDisp = std::getenv("DISPLAY");
+          Display* dpy = XOpenDisplay((envDisp && *envDisp) ? envDisp : ":0");
+          if (!dpy) return 1;
+          XSetErrorHandler(ignoreXError);
+          walk(dpy, DefaultRootWindow(dpy));
+          XSync(dpy, False);
+          XCloseDisplay(dpy);
+          return 0;
+        }
+        CPP
+        "$CXX" -O2 -std=c++20 -Wall -Wextra main.cpp -lX11 -lXext -o "$out"
       '';
 
   hideStalonetray = pkgs.writeShellScript "stalonetray-jquake-hide" ''

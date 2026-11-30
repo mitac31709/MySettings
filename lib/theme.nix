@@ -60,114 +60,154 @@ let
     pill = 7;
   };
 
-  # Procedural 1920x1080 minimal slate-aurora wallpaper (pure Python stdlib,
+  # Procedural 1280x720 minimal slate-aurora wallpaper (C++20 + zlib,
   # deterministic, smooth atmospheric glow + subtle ordered dither to avoid banding).
   mkWallpaper =
     pkgs:
-    pkgs.runCommand "nocturne-slate-wallpaper.png"
+    pkgs.runCommandCC "nocturne-slate-wallpaper.png"
       {
-        nativeBuildInputs = [ pkgs.python3 ];
+        buildInputs = [ pkgs.zlib ];
       }
       ''
-        python3 - "$out" <<'PY'
-        import math
-        import struct
-        import sys
-        import zlib
+        cat >gen.cpp <<'CPP'
+        #include <zlib.h>
+        #include <array>
+        #include <cmath>
+        #include <cstdint>
+        #include <cstdio>
+        #include <fstream>
+        #include <string_view>
+        #include <vector>
 
-        out_path = sys.argv[1]
-        # Render at 960x540 (smooth radial gradients upscale cleanly with zero banding)
-        # or 1920x1080 via fast bytearray row synthesis. 1280x720 gives crisp arcs + fast build.
-        W, H = 1280, 720
+        namespace {
 
-        # Precompute 1D coordinate tables for speed.
-        xs = [x / (W - 1) for x in range(W)]
-        ys = [y / (H - 1) for y in range(H)]
+        void pushBE32(std::vector<uint8_t>& out, uint32_t v) {
+          out.push_back(static_cast<uint8_t>((v >> 24) & 0xFF));
+          out.push_back(static_cast<uint8_t>((v >> 16) & 0xFF));
+          out.push_back(static_cast<uint8_t>((v >> 8) & 0xFF));
+          out.push_back(static_cast<uint8_t>(v & 0xFF));
+        }
 
-        # 4x4 Bayer matrix normalized to [-0.5, 0.5] for subtle anti-banding dither.
-        bayer4 = (
-            (0, 8, 2, 10),
-            (12, 4, 14, 6),
-            (3, 11, 1, 9),
-            (15, 7, 13, 5),
-        )
-        bayer = [[(v / 16.0) - 0.5 for v in row] for row in bayer4]
+        void appendChunk(std::vector<uint8_t>& png,
+                         std::string_view tag,
+                         const uint8_t* data,
+                         size_t len) {
+          pushBE32(png, static_cast<uint32_t>(len));
+          png.insert(png.end(), tag.begin(), tag.end());
+          if (len > 0) png.insert(png.end(), data, data + len);
+          uLong crc = crc32(0L, Z_NULL, 0);
+          crc = crc32(crc, reinterpret_cast<const Bytef*>(tag.data()),
+                      static_cast<uInt>(tag.size()));
+          if (len > 0) {
+            crc = crc32(crc, reinterpret_cast<const Bytef*>(data),
+                        static_cast<uInt>(len));
+          }
+          pushBE32(png, static_cast<uint32_t>(crc));
+        }
 
-        # Base deep slate RGB (13, 17, 23)
-        base_r, base_g, base_b = 11.0, 15.0, 22.0
+        uint8_t clampByte(double v) {
+          if (v < 0.0) return 0;
+          if (v > 255.0) return 255;
+          return static_cast<uint8_t>(static_cast<int>(v));
+        }
 
-        raw = bytearray()
-        inv_w = 1.0 / (W - 1)
-        inv_h = 1.0 / (H - 1)
-        exp = math.exp
-        sin = math.sin
+        }  // namespace
 
-        # Precompute x-dependent terms for three atmospheric light pools.
-        dx1_sq = [(x - 0.18) ** 2 * 1.15 for x in xs]
-        dx2_sq = [(x - 0.84) ** 2 * 1.05 for x in xs]
-        dx3_sq = [(x - 0.52) ** 2 * 0.70 for x in xs]
+        int main(int argc, char** argv) {
+          if (argc != 2) return 2;
 
-        # Subtle architectural horizon ribbon curve.
-        ribbon_y = [0.56 + 0.08 * sin(x * 3.8 + 0.6) - 0.05 * x for x in xs]
-        ribbon2_y = [0.49 + 0.06 * sin(x * 3.2 - 0.8) + 0.04 * x for x in xs]
+          constexpr int W = 1280;
+          constexpr int H = 720;
+          constexpr int bayer4[4][4] = {
+              {0, 8, 2, 10},
+              {12, 4, 14, 6},
+              {3, 11, 1, 9},
+              {15, 7, 13, 5},
+          };
 
-        for y in range(H):
-            ny = ys[y]
-            dy1 = (ny - 0.80) ** 2 * 1.85
-            dy2 = (ny - 0.16) ** 2 * 1.65
-            dy3 = (ny - 0.52) ** 2 * 2.20
-            brow = bayer[y & 3]
+          double bayer[4][4];
+          for (int r = 0; r < 4; ++r)
+            for (int c = 0; c < 4; ++c) bayer[r][c] = (bayer4[r][c] / 16.0) - 0.5;
 
-            # Subtle vertical tonal gradient (slightly darker top-left, lifted bottom-center).
-            vr = base_r + 3.0 * ny
-            vg = base_g + 5.0 * ny
-            vb = base_b + 8.0 * ny
+          std::vector<double> xs(W), dx1Sq(W), dx2Sq(W), dx3Sq(W), ribbonY(W), ribbon2Y(W);
+          for (int x = 0; x < W; ++x) {
+            const double nx = static_cast<double>(x) / (W - 1);
+            xs[x] = nx;
+            dx1Sq[x] = (nx - 0.18) * (nx - 0.18) * 1.15;
+            dx2Sq[x] = (nx - 0.84) * (nx - 0.84) * 1.05;
+            dx3Sq[x] = (nx - 0.52) * (nx - 0.52) * 0.70;
+            ribbonY[x] = 0.56 + 0.08 * std::sin(nx * 3.8 + 0.6) - 0.05 * nx;
+            ribbon2Y[x] = 0.49 + 0.06 * std::sin(nx * 3.2 - 0.8) + 0.04 * nx;
+          }
 
-            row = bytearray(1 + W * 3)
-            row[0] = 0  # PNG filter type: None
-            idx = 1
-            for x in range(W):
-                # Pool 1: glacial teal glow (bottom-left)
-                g1 = exp(-(dx1_sq[x] + dy1) * 4.2)
-                # Pool 2: arctic sky blue glow (top-right)
-                g2 = exp(-(dx2_sq[x] + dy2) * 3.6)
-                # Pool 3: deep slate-cyan mist (center)
-                g3 = exp(-(dx3_sq[x] + dy3) * 3.2)
+          constexpr double baseR = 11.0, baseG = 15.0, baseB = 22.0;
+          std::vector<uint8_t> raw(static_cast<size_t>(H) * (1 + W * 3));
 
-                # Two delicate translucent aurora contour bands
-                dr1 = ny - ribbon_y[x]
-                b1 = exp(-(dr1 * dr1) * 420.0) * (0.35 + 0.65 * (1.0 - abs(xs[x] - 0.48)))
-                dr2 = ny - ribbon2_y[x]
-                b2 = exp(-(dr2 * dr2) * 260.0) * (0.25 + 0.75 * xs[x])
+          size_t idx = 0;
+          for (int y = 0; y < H; ++y) {
+            const double ny = static_cast<double>(y) / (H - 1);
+            const double dy1 = (ny - 0.80) * (ny - 0.80) * 1.85;
+            const double dy2 = (ny - 0.16) * (ny - 0.16) * 1.65;
+            const double dy3 = (ny - 0.52) * (ny - 0.52) * 2.20;
+            const double* brow = bayer[y & 3];
 
-                d = brow[x & 3] * 1.2
+            const double vr = baseR + 3.0 * ny;
+            const double vg = baseG + 5.0 * ny;
+            const double vb = baseB + 8.0 * ny;
 
-                r = vr + g1 * 18.0 + g2 * 16.0 + g3 * 10.0 + b1 * 24.0 + b2 * 14.0 + d
-                g = vg + g1 * 64.0 + g2 * 44.0 + g3 * 28.0 + b1 * 62.0 + b2 * 40.0 + d
-                b = vb + g1 * 68.0 + g2 * 76.0 + g3 * 44.0 + b1 * 66.0 + b2 * 64.0 + d
+            raw[idx++] = 0;  // PNG filter type: None
+            for (int x = 0; x < W; ++x) {
+              const double g1 = std::exp(-(dx1Sq[x] + dy1) * 4.2);
+              const double g2 = std::exp(-(dx2Sq[x] + dy2) * 3.6);
+              const double g3 = std::exp(-(dx3Sq[x] + dy3) * 3.2);
 
-                row[idx] = 0 if r < 0 else (255 if r > 255 else int(r))
-                row[idx + 1] = 0 if g < 0 else (255 if g > 255 else int(g))
-                row[idx + 2] = 0 if b < 0 else (255 if b > 255 else int(b))
-                idx += 3
-            raw.extend(row)
+              const double dr1 = ny - ribbonY[x];
+              const double b1 = std::exp(-(dr1 * dr1) * 420.0) *
+                                (0.35 + 0.65 * (1.0 - std::abs(xs[x] - 0.48)));
+              const double dr2 = ny - ribbon2Y[x];
+              const double b2 = std::exp(-(dr2 * dr2) * 260.0) * (0.25 + 0.75 * xs[x]);
 
-        def chunk(tag: bytes, data: bytes) -> bytes:
-            crc = zlib.crc32(tag)
-            crc = zlib.crc32(data, crc) & 0xFFFFFFFF
-            return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", crc)
+              const double d = brow[x & 3] * 1.2;
 
-        ihdr = struct.pack(">IIBBBBB", W, H, 8, 2, 0, 0, 0)
-        idat = zlib.compress(bytes(raw), level=6)
-        png = (
-            b"\x89PNG\r\n\x1a\n"
-            + chunk(b"IHDR", ihdr)
-            + chunk(b"IDAT", idat)
-            + chunk(b"IEND", b"")
-        )
-        with open(out_path, "wb") as f:
-            f.write(png)
-        PY
+              const double r = vr + g1 * 18.0 + g2 * 16.0 + g3 * 10.0 + b1 * 24.0 + b2 * 14.0 + d;
+              const double g = vg + g1 * 64.0 + g2 * 44.0 + g3 * 28.0 + b1 * 62.0 + b2 * 40.0 + d;
+              const double b = vb + g1 * 68.0 + g2 * 76.0 + g3 * 44.0 + b1 * 66.0 + b2 * 64.0 + d;
+
+              raw[idx++] = clampByte(r);
+              raw[idx++] = clampByte(g);
+              raw[idx++] = clampByte(b);
+            }
+          }
+
+          uLongf compLen = compressBound(static_cast<uLong>(raw.size()));
+          std::vector<uint8_t> idat(compLen);
+          if (compress2(idat.data(), &compLen, raw.data(), static_cast<uLong>(raw.size()), 6) != Z_OK) {
+            return 1;
+          }
+          idat.resize(compLen);
+
+          std::vector<uint8_t> ihdr;
+          pushBE32(ihdr, W);
+          pushBE32(ihdr, H);
+          ihdr.push_back(8);  // bit depth
+          ihdr.push_back(2);  // color type: RGB
+          ihdr.push_back(0);
+          ihdr.push_back(0);
+          ihdr.push_back(0);
+
+          std::vector<uint8_t> png = {0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n'};
+          appendChunk(png, "IHDR", ihdr.data(), ihdr.size());
+          appendChunk(png, "IDAT", idat.data(), idat.size());
+          appendChunk(png, "IEND", nullptr, 0);
+
+          std::ofstream out(argv[1], std::ios::binary);
+          out.write(reinterpret_cast<const char*>(png.data()),
+                    static_cast<std::streamsize>(png.size()));
+          return out.good() ? 0 : 1;
+        }
+        CPP
+        "$CXX" -O2 -std=c++20 -Wall -Wextra gen.cpp -lz -o gen
+        ./gen "$out"
       '';
 
   # Package an unpacked XCursor / Hyprcursor theme folder under home/cursors/<name>/.
