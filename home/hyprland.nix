@@ -1952,6 +1952,18 @@ let
     }
     {
       section = "バックアップ";
+      label = "backup find <名前>（スナップショット内を検索）";
+      run = "backup find <名前>";
+      mode = "show";
+    }
+    {
+      section = "バックアップ";
+      label = "backup dump latest <パス> | less（DL せず標準出力で確認）";
+      run = "backup dump latest /home/mitac/<パス> | less";
+      mode = "show";
+    }
+    {
+      section = "バックアップ";
       label = "backup restore … --target /tmp/restore（必須・危険）";
       run = "backup restore … --target /tmp/restore";
       mode = "show";
