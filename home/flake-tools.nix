@@ -49,7 +49,6 @@ let
     pkgs.gnused
     pkgs.jq
     pkgs.nix
-    pkgs.python3
   ];
 
   flakeUpdateCursor = wrap "flake-update-cursor" [

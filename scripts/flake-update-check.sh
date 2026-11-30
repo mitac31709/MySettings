@@ -78,11 +78,6 @@ gh_curl() {
   fi
 }
 
-py=(python3)
-if ! command -v python3 >/dev/null 2>&1; then
-  py=(nix shell nixpkgs#python3 --command python3)
-fi
-
 # --- UniClipboard (.deb) ---
 uc_cur="$(current_ver uniclipboardVersion)"
 if uc_json="$(gh_curl https://api.github.com/repos/UniClipboard/UniClipboard/releases/latest 2>/dev/null)"; then
@@ -176,7 +171,13 @@ check_npm_global "@deepseek-harness-tui/dsh-tui" $'\uf120' "dsh" "dsh-tui"
 check_npm_global "@deepseek-ai/dsh" $'\uf120' "dshc" "@deepseek-ai/dsh"
 
 # --- Flake inputs (+ nixpkgs / nixpkgs-cursor watched apps) ---
-mapfile -t flake_notes < <("${py[@]}" "$flake_py" "$flake_lock" 2>/dev/null || true)
+if [[ -n "${FLAKE_CHECK_PY:-}" && -x "$flake_py" ]]; then
+  mapfile -t flake_notes < <("$flake_py" "$flake_lock" 2>/dev/null || true)
+elif command -v python3 >/dev/null 2>&1; then
+  mapfile -t flake_notes < <(python3 "$flake_py" "$flake_lock" 2>/dev/null || true)
+else
+  mapfile -t flake_notes < <(nix shell nixpkgs#python3 --command python3 "$flake_py" "$flake_lock" 2>/dev/null || true)
+fi
 
 for line in "${flake_notes[@]+"${flake_notes[@]}"}"; do
   [[ -z "$line" ]] && continue
@@ -204,70 +205,71 @@ else
   done
 fi
 
-export FUC_N="$n"
-export FUC_FETCH_OK="$fetch_ok"
-export FUC_RECORDS="$(
-  if ((n > 0)); then
-    printf '%s\n' "${outdated[@]}"
-  fi
-)"
+fetch_ok_json=false
+((fetch_ok == 1)) && fetch_ok_json=true
 
 json_out="$(
-  "${py[@]}" <<'PY'
-import json, os
-
-n = int(os.environ.get("FUC_N", "0"))
-fetch_ok = os.environ.get("FUC_FETCH_OK", "1") == "1"
-raw = os.environ.get("FUC_RECORDS", "")
-recs = []
-for line in raw.splitlines():
-    parts = line.split("\t", 2)
-    if len(parts) == 3:
-        recs.append(tuple(parts))
-
-# Always keep the refresh glyph visible (waybar / Colorshell bar button).
-header = "\uf021"
-max_icons = 10
-if n == 0 or not recs:
-    if fetch_ok:
-        tip = "更新なし\n左クリックで flake-update / 右クリックで再確認"
-    else:
-        tip = "確認失敗（一部取得不可）\n左クリックで flake-update / 右クリックで再確認"
-    obj = {
-        "text": header,
-        "class": "idle",
-        "tooltip": tip,
-        "count": 0,
-        "fetch_ok": fetch_ok,
-        "items": [],
-    }
-else:
-    bar_glyphs = []
-    seen = set()
-    tips = []
-    for icon, short, tip in recs:
-        glyph = icon if icon else short
-        if glyph not in seen:
-            bar_glyphs.append(glyph)
-            seen.add(glyph)
-        tips.append(f"{icon} {tip}".strip() if icon else tip)
-
-    if len(bar_glyphs) > max_icons:
-        shown = bar_glyphs[:max_icons]
-        shown.append(f"+{len(bar_glyphs) - max_icons}")
-    else:
-        shown = bar_glyphs
-
-    obj = {
-        "text": "\n".join([header, *shown]),
-        "class": "available",
-        "tooltip": "\n".join(tips) + "\n\n左クリックで flake-update / 右クリックで再確認",
-        "count": len(recs),
-        "fetch_ok": fetch_ok,
-        "items": tips,
-    }
-print(json.dumps(obj, ensure_ascii=False))
-PY
+  if ((n > 0)); then
+    printf '%s\n' "${outdated[@]}"
+  fi | jq -cnR \
+    --argjson n "$n" \
+    --argjson fetch_ok "$fetch_ok_json" \
+    '
+      # Always keep the refresh glyph visible (waybar / Colorshell bar button).
+      "\uf021" as $header |
+      10 as $max_icons |
+      [
+        inputs
+        | split("\t")
+        | select(length >= 3)
+        | { icon: .[0], short: .[1], tip: (.[2:] | join("\t")) }
+      ] as $recs |
+      if ($n == 0) or (($recs | length) == 0) then
+        {
+          text: $header,
+          class: "idle",
+          tooltip: (
+            (if $fetch_ok then "更新なし" else "確認失敗（一部取得不可）" end)
+            + "\n左クリックで flake-update / 右クリックで再確認"
+          ),
+          count: 0,
+          fetch_ok: $fetch_ok,
+          items: []
+        }
+      else
+        (
+          reduce $recs[] as $r ([];
+            (if $r.icon != "" then $r.icon else $r.short end) as $g |
+            if index($g) then . else . + [$g] end
+          )
+        ) as $bar_glyphs |
+        (
+          [
+            $recs[]
+            | if .icon != "" then
+                ("\(.icon) \(.tip)" | sub("^\\s+"; "") | sub("\\s+$"; ""))
+              else
+                .tip
+              end
+          ]
+        ) as $tips |
+        (
+          if ($bar_glyphs | length) > $max_icons then
+            $bar_glyphs[:$max_icons] + ["+\(($bar_glyphs | length) - $max_icons)"]
+          else
+            $bar_glyphs
+          end
+        ) as $shown |
+        {
+          text: ([$header] + $shown | join("\n")),
+          class: "available",
+          tooltip: (($tips | join("\n")) + "\n\n左クリックで flake-update / 右クリックで再確認"),
+          count: ($recs | length),
+          fetch_ok: $fetch_ok,
+          items: $tips
+        }
+      end
+    '
 )"
 
 prev_items=""

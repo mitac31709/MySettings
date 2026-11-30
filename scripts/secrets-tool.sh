@@ -607,18 +607,8 @@ cmd_import_gh() {
   fi
   [[ -n $login ]] || die "GitHub ユーザー名を特定できませんでした。"
 
-  python3 - "$login" "$token" <<'PY' | encrypt_stdin_to_age "gh-hosts.yml.age"
-import sys
-login, token = sys.argv[1], sys.argv[2]
-sys.stdout.write(
-    f"github.com:\n"
-    f"    git_protocol: https\n"
-    f"    user: {login}\n"
-    f"    oauth_token: {token}\n"
-    f"    users:\n"
-    f"        {login}:\n"
-)
-PY
+  printf 'github.com:\n    git_protocol: https\n    user: %s\n    oauth_token: %s\n    users:\n        %s:\n' \
+    "$login" "$token" "$login" | encrypt_stdin_to_age "gh-hosts.yml.age"
 }
 
 cmd_import_wifi() {
