@@ -9,7 +9,16 @@
 let
   winCredsPath =
     config.age.secrets."ubuntu-win-credentials".path or "/run/agenix/ubuntu-win-credentials";
-  zstdvpnEnvPath = config.age.secrets."ubuntu-zstdvpn-env".path or "/run/agenix/ubuntu-zstdvpn-env";
+
+  warriorBase = {
+    image = "atdr.meo.ws/archiveteam/warrior-dockerfile:latest";
+    environment = {
+      DOWNLOADER = "mitac";
+      SELECTED_PROJECT = "auto";
+      CONCURRENT_ITEMS = "5";
+    };
+    labels."com.centurylinklabs.watchtower.enable" = "true";
+  };
 
   # Shared PATH for lecture-asr (via publish_hook) and lecture-publish.
   lecturePath = with pkgs; [
@@ -114,6 +123,7 @@ in
 
       ts-ubuntu-at-exit = {
         image = "tailscale/tailscale:latest";
+        ports = [ "8002:8001" ]; # Web UI for archiveteam-warrior-pi sharing this netns.
         capabilities = {
           NET_ADMIN = true;
           NET_RAW = true;
@@ -126,24 +136,11 @@ in
         ];
       };
 
-      uploaderjp-grab = {
-        image = "atdr.meo.ws/archiveteam/uploaderjp-grab:latest";
-        cmd = [
-          "--concurrent"
-          "5"
-          "mitac"
-        ];
-        labels."com.centurylinklabs.watchtower.enable" = "true";
+      archiveteam-warrior = warriorBase // {
+        ports = [ "8001:8001" ];
       };
 
-      uploaderjp-grab-pi = {
-        image = "atdr.meo.ws/archiveteam/uploaderjp-grab:latest";
-        cmd = [
-          "--concurrent"
-          "5"
-          "mitac"
-        ];
-        labels."com.centurylinklabs.watchtower.enable" = "true";
+      archiveteam-warrior-pi = warriorBase // {
         extraOptions = [ "--network=container:ts-ubuntu-at-exit" ];
         dependsOn = [ "ts-ubuntu-at-exit" ];
       };
@@ -159,31 +156,6 @@ in
         ];
         volumes = [ "/var/run/docker.sock:/var/run/docker.sock" ];
         labels."com.centurylinklabs.watchtower.enable" = "true";
-      };
-
-      # TODO: Encrypt SLOWLINK_PSK=... (from ~/slowflow-vpn/psk) into
-      # servers/secrets/ubuntu-zstdvpn-env.age.
-      zstdvpn-server = {
-        image = "alpine:3.20";
-        privileged = true;
-        capabilities.NET_ADMIN = true;
-        devices = [ "/dev/net/tun:/dev/net/tun" ];
-        extraOptions = [ "--network=host" ];
-        volumes = [
-          "/home/mitac/slowflow-vpn/bin/zstdvpn-server:/usr/local/bin/zstdvpn-server:ro"
-          "/home/mitac/slowflow-vpn/scripts/nat-up.sh:/nat-up.sh:ro"
-        ];
-        environmentFiles = [ zstdvpnEnvPath ];
-        cmd = [
-          "sh"
-          "-c"
-          ''
-            apk add --no-cache iptables iproute2 >/dev/null && \
-              /usr/local/bin/zstdvpn-server -listen 0.0.0.0:44123 -psk "$SLOWLINK_PSK" -tls-auto > /tmp/server.log 2>&1 & \
-              sleep 1; sh /nat-up.sh sl0 enp3s0; \
-              tail -f /tmp/server.log
-          ''
-        ];
       };
     };
   };
@@ -356,16 +328,12 @@ in
       };
     };
 
-    # Guard OCI containers that bind host paths, Tailscale IPs, or secret env files.
+    # Guard OCI containers that bind host paths or Tailscale IPs.
     docker-znc = {
       after = [ "tailscaled.service" ];
       unitConfig.ConditionPathExists = "/home/mitac/znc";
     };
     docker-ts-ubuntu-at-exit.unitConfig.ConditionPathExists = "/home/mitac/ts-ubuntu-at-exit/entrypoint.sh";
-    docker-zstdvpn-server.unitConfig.ConditionPathExists = [
-      "/home/mitac/slowflow-vpn/bin/zstdvpn-server"
-      zstdvpnEnvPath
-    ];
   };
 
   systemd.paths.lecture-asr = {

@@ -17,5 +17,4 @@ in
   "rclone-conf.age".publicKeys = masterKeys;
   "gh-hosts.yml.age".publicKeys = masterKeys;
   "ubuntu-win-credentials.age".publicKeys = masterKeys;
-  "ubuntu-zstdvpn-env.age".publicKeys = masterKeys;
 }

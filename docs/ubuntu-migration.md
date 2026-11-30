@@ -30,10 +30,9 @@ GMKtec NucBox G3（Intel N100 / 16GB RAM / Apacer 256GB NVMe）で動いてい�
   - `services.tailscale.useRoutingFeatures = "server"` により IPv4 に加えて IPv6 転送も有効になります（現行 Ubuntu は IPv4 のみ転送）。
 - 移行前に残っている `TODO`（秘密・任意項目のみ）:
   - `/etc/win-credentials` の agenix 暗号化（`servers/secrets/ubuntu-win-credentials.age`）
-  - `zstdvpn-server` 用の `SLOWLINK_PSK`（`~/slowflow-vpn/psk`）の agenix 暗号化（`servers/secrets/ubuntu-zstdvpn-env.age`、`SLOWLINK_PSK=...` 形式）
   - ユニット外の秘密ファイル（`~/.hermes/.env`・`auth.json`、`~/siesta-bot/.env`、`~/.config/lecture-asr/gemini.env`、`publish-transcripts.sh` 用 git/gh 認証等）は退避から復元するか agenix へ移行
   - （任意）NVMe を増設する予定があれば `servers/hosts/ubuntu/disko.nix` の `/dev/nvme0n1` を `/dev/disk/by-id/...` に固定
-  - 公開鍵 4 本（`pi-lecture-upload` の `rrsync` 制限含む）、`hermes-gateway` / `siesta-bot` / `lecture-asr` / `lecture-publish` の実ユニット値、稼働中の単独 `docker run` 6 コンテナ（`oci-containers`、`zstdvpn-server` の実 `Cmd` 含む）は `servers/modules/ubuntu.nix` へ実測値を反映済み（停止中の `archiveteam-warrior` と Minecraft はユニット定義を持たず必要時のみ手動起動）
+  - 公開鍵 4 本（`pi-lecture-upload` の `rrsync` 制限含む）、`hermes-gateway` / `siesta-bot` / `lecture-asr` / `lecture-publish` の実ユニット値、単独 `docker run` 5 コンテナ（`znc` / `ts-ubuntu-at-exit` / `archiveteam-warrior` / `archiveteam-warrior-pi` / `watchtower`）は `servers/modules/ubuntu.nix` へ反映済み（`zstdvpn-server` は廃止、Minecraft は systemd 化せず `jdk21_headless` + `screen` で手動起動）
 
 ---
 
@@ -212,7 +211,7 @@ sudo systemctl start docker vpnserver
 | Tailscale 状態 | `/var/lib/tailscale/` | ノード ID と `100.124.196.22` / `fd7a:115c:a1e0::f101:c484` を維持するため（SSH の `Match LocalAddress` にも必要）。root 所有 |
 | Docker ボリューム | `/var/lib/docker/volumes/`（`ts-ubuntu-at-exit-state`、`immich_model-cache`、各 compose の named volume） | bind mount 分は `/home/mitac` に含まれる。named volume は `docker volume ls` で確認し、Docker 停止中にコピーまたは `tar` で抜く |
 | ローカルビルドの Docker イメージ | `docker save findsenryu4discord-app findsenryu4discord-migrate`（その他ローカルビルドがあれば同様） | `/var/lib/docker/volumes/` には含まれないため、そのまま戻す場合は `docker save` で退避する（または移行後に `docker compose build` で再ビルド） |
-| 各種 `.env`・認証ファイル | `~/.hermes/.env`、`~/.hermes/auth.json`、`~/siesta-bot/.env`、`~/.config/lecture-asr/gemini.env`、`~/slowflow-vpn/psk`、各 compose の `.env` | `/home/mitac` に含まれるが、漏れがないか個別確認する。`~/slowflow-vpn/psk` は agenix（`servers/secrets/ubuntu-zstdvpn-env.age` に `SLOWLINK_PSK=...`）へ暗号化して管理する |
+| 各種 `.env`・認証ファイル | `~/.hermes/.env`、`~/.hermes/auth.json`、`~/siesta-bot/.env`、`~/.config/lecture-asr/gemini.env`、各 compose の `.env` | `/home/mitac` に含まれるが、漏れがないか個別確認する |
 | CIFS 資格情報 | `/etc/win-credentials` | root 所有（0600）。NixOS では agenix（`servers/secrets/ubuntu-win-credentials.age`）へ暗号化して管理する |
 
 ### 2-2. 退避コマンドの例（現行 Ubuntu 上で実行）
@@ -248,7 +247,7 @@ sudo cp -a /etc/win-credentials /tmp/ubuntu-sys-backup/cifs/
 # sudo cp -a /var/lib/docker/volumes/. /tmp/ubuntu-sys-backup/docker-volumes/
 ```
 
-退避した `/etc/win-credentials` と `~/slowflow-vpn/psk` の内容は、手元の NixOS マシンの `MySettings/servers/secrets/` で共通マスター公開鍵（`servers/secrets/master-pubkey.txt`）を使って agenix 暗号化しておきます（平文を git に入れない）:
+退避した `/etc/win-credentials` の内容は、手元の NixOS マシンの `MySettings/servers/secrets/` で共通マスター公開鍵（`servers/secrets/master-pubkey.txt`）を使って agenix 暗号化しておきます（平文を git に入れない）:
 
 ```bash
 cd ~/MySettings/servers/secrets
@@ -257,10 +256,7 @@ cd ~/MySettings/servers/secrets
 sudo agenix -i /etc/agenix/master.key -r ./agenix-rules.nix -e ubuntu-win-credentials.age
 # エディタで username=... / password=... を貼り付けて保存
 
-sudo agenix -i /etc/agenix/master.key -r ./agenix-rules.nix -e ubuntu-zstdvpn-env.age
-# エディタで SLOWLINK_PSK=... を記入して保存
-
-git add ubuntu-win-credentials.age ubuntu-zstdvpn-env.age
+git add ubuntu-win-credentials.age
 ```
 
 > デスクトップ側で `backup reconnect` を実行して `secrets/rclone-conf.age` を更新したときは、必要なら `cp secrets/rclone-conf.age servers/secrets/rclone-conf.age` でサーバー側にも反映してください。
@@ -431,10 +427,10 @@ systemctl start docker
 # ローカルビルドの Docker イメージを読み戻す（または FindSenryu4Discord で docker compose build）
 zstd -dc /path/to/backup/docker-images/findsenryu4discord-images.tar.zst | docker load
 
-# 単独コンテナ 7 つは NixOS の virtualisation.oci-containers で宣言済み（systemd 管理）
-# home / agenix 復元後に起動・確認する
-systemctl start docker-znc docker-ts-ubuntu-at-exit docker-uploaderjp-grab docker-uploaderjp-grab-pi docker-watchtower docker-zstdvpn-server
-systemctl status docker-znc docker-ts-ubuntu-at-exit docker-uploaderjp-grab docker-uploaderjp-grab-pi docker-watchtower docker-zstdvpn-server
+# 単独コンテナ 5 つは NixOS の virtualisation.oci-containers で宣言済み（systemd 管理）
+# home 復元後に起動・確認する
+systemctl start docker-znc docker-ts-ubuntu-at-exit docker-archiveteam-warrior docker-archiveteam-warrior-pi docker-watchtower
+systemctl status docker-znc docker-ts-ubuntu-at-exit docker-archiveteam-warrior docker-archiveteam-warrior-pi docker-watchtower
 
 # compose ファイルがある 2 スタック（~/ntopng, ~/FindSenryu4Discord）は mitac で docker compose 起動
 su - mitac -c 'cd ~/ntopng && docker compose up -d'

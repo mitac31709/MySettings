@@ -35,10 +35,6 @@ in
   // lib.optionalAttrs (hasSecret "ubuntu-win-credentials.age") {
     # CIFS credentials for //192.168.1.33/photos on host ubuntu.
     "ubuntu-win-credentials" = rootSecret "ubuntu-win-credentials.age";
-  }
-  // lib.optionalAttrs (hasSecret "ubuntu-zstdvpn-env.age") {
-    # EnvironmentFile (SLOWLINK_PSK=...) for zstdvpn-server container on host ubuntu.
-    "ubuntu-zstdvpn-env" = rootSecret "ubuntu-zstdvpn-env.age";
   };
 
   systemd.tmpfiles.rules = [
