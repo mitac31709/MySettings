@@ -1,5 +1,6 @@
 # Headless Raspberry Pi 5 server profile (no desktop, no lightdm, no rpi-connect, no CUPS).
 {
+  config,
   lib,
   pkgs,
   flakeTarget ? "raspberrypi",
@@ -80,6 +81,11 @@
     automatic = true;
     dates = "weekly";
     options = "--delete-older-than 14d";
+  };
+
+  environment.shellAliases = {
+    generations = "nixos-rebuild list-generations";
+    rebuild = "sudo nixos-rebuild switch --flake /home/mitac/MySettings/servers#${config.networking.hostName}";
   };
 
   environment.systemPackages = with pkgs; [
