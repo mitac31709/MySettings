@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "vaio-lte-povo" ];
+  system.nixos.tags = [ "restic-mount-fuse" ];
 }

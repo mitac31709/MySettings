@@ -556,6 +556,8 @@ let
       backup snapshots
       backup ls latest
       backup find NAME
+      backup dump latest /home/mitac/<パス> | less  DL せず標準出力で確認
+      backup mount /tmp/restic-mnt   リポジトリを読み取り専用マウント（終了: Ctrl+C）
       backup restore latest --target /tmp/restore
       backup unlock                  古い restic リポジトリロックを解除
 
@@ -1110,6 +1112,17 @@ in
     resticBackupCmd
     resticHomeSetup
   ];
+
+  # NixOS 26.11 ships fuse3 (`fusermount3`) only after fuse2 EOL, while restic's
+  # Go FUSE library (anacrolix/fuse) execs `fusermount`. Provide a setuid wrapper
+  # backed by `fusermount3` so `backup mount` / `restic mount` work out of the box.
+  programs.fuse.enable = true;
+  security.wrappers.fusermount = {
+    group = "root";
+    owner = "root";
+    setuid = true;
+    source = "${lib.getBin pkgs.fuse3}/bin/fusermount3";
+  };
 
   services.restic.backups.home = {
     inherit user repository rcloneConfigFile;
