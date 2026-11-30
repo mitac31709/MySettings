@@ -9,5 +9,5 @@
 { ... }:
 
 {
-  system.nixos.tags = [ "password-prompt-no-ime" ];
+  system.nixos.tags = [ "vaio-lte-povo" ];
 }
