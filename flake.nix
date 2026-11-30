@@ -177,6 +177,8 @@
                     chromebook-typec-prefer-sink = final.callPackage ./pkgs/chromebook-typec-prefer-sink { };
                     # Power-button + keyd evdev chord watcher.
                     power-chords = final.callPackage ./pkgs/power-chords { };
+                    # User-space power-save mode CLI and battery/AC auto-switch watcher.
+                    power-save = final.callPackage ./pkgs/power-save { };
                     # Activity trackers: WhatPulse (+ external pcap daemon) and Screenpipe.
                     whatpulse = final.callPackage ./pkgs/whatpulse { };
                     whatpulse-pcap-service = final.callPackage ./pkgs/whatpulse-pcap-service { };
