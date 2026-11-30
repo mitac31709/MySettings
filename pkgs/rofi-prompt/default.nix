@@ -1,43 +1,30 @@
-# Unified Rofi password and confirmation prompts (Askpass, Pinentry, Polkit).
+# Unified Rofi password and confirmation prompts (Askpass, Pinentry, Polkit) in Go.
 {
   lib,
-  stdenvNoCC,
+  buildGoModule,
   makeWrapper,
-  python3,
   rofi,
   pinentry-curses,
   systemd,
   coreutils,
 }:
 
-stdenvNoCC.mkDerivation {
+buildGoModule {
   pname = "rofi-prompt";
-  version = "0.1.0";
+  version = "0.2.0";
 
   src = ./.;
+  vendorHash = null;
 
   nativeBuildInputs = [ makeWrapper ];
-  nativeCheckInputs = [ python3 ];
 
-  dontBuild = true;
-  doCheck = true;
-
-  checkPhase = ''
-    runHook preCheck
-    python3 -B -m unittest discover -s . -v
-    runHook postCheck
-  '';
-
-  installPhase = ''
-    runHook preInstall
-
-    install -Dm755 rofi_prompt.py "$out/libexec/rofi_prompt.py"
+  postInstall = ''
+    mkdir -p "$out/libexec" "$out/share/rofi-prompt"
+    mv "$out/bin/rofi-prompt" "$out/libexec/rofi-prompt"
     install -Dm644 password.rasi "$out/share/rofi-prompt/password.rasi"
-    substituteInPlace "$out/libexec/rofi_prompt.py" \
-      --replace-fail "#!/usr/bin/env python3" "#!${lib.getExe python3}"
 
     for mode in askpass pinentry polkit; do
-      makeWrapper "$out/libexec/rofi_prompt.py" "$out/bin/rofi-$mode" \
+      makeWrapper "$out/libexec/rofi-prompt" "$out/bin/rofi-$mode" \
         --set ROFI_PROMPT_MODE "$mode" \
         --set ROFI_PROMPT_THEME "$out/share/rofi-prompt/password.rasi" \
         --set ROFI_BIN "${lib.getExe rofi}" \
@@ -51,8 +38,6 @@ stdenvNoCC.mkDerivation {
           ]
         }"
     done
-
-    runHook postInstall
   '';
 
   meta = {
