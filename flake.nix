@@ -183,6 +183,8 @@
                     nm-agenix = final.callPackage ./pkgs/nm-agenix { };
                     # Vivaldi Web Store extension tree repair CLI.
                     vivaldi-extensions-repair = final.callPackage ./pkgs/vivaldi-extensions-repair { };
+                    # On-demand llama.cpp server manager, CLI, and T3 Code ACP stdio server.
+                    local-llm = final.callPackage ./pkgs/local-llm { };
                     # Activity trackers: WhatPulse (+ external pcap daemon) and Screenpipe.
                     whatpulse = final.callPackage ./pkgs/whatpulse { };
                     whatpulse-pcap-service = final.callPackage ./pkgs/whatpulse-pcap-service { };

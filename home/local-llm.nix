@@ -6,11 +6,6 @@
 }:
 
 let
-  localLlmPy = pkgs.writers.writePython3Bin "local-llm-py" {
-    libraries = [ ];
-    doCheck = false;
-  } (builtins.readFile ../scripts/local-llm.py);
-
   localLlm = pkgs.writeShellApplication {
     name = "local-llm";
     runtimeInputs = [
@@ -22,7 +17,7 @@ let
       export SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt
       export LOCAL_LLM_LLAMA_SERVER=${lib.getExe' pkgs.llama-cpp "llama-server"}
       export LOCAL_LLM_LLAMA_CLI=${lib.getExe' pkgs.llama-cpp "llama-cli"}
-      exec ${lib.getExe localLlmPy} "$@"
+      exec ${lib.getExe pkgs.local-llm} "$@"
     '';
   };
 in
