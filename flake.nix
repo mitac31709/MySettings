@@ -181,6 +181,8 @@
                     power-save = final.callPackage ./pkgs/power-save { };
                     # NetworkManager agenix profile deploy/sync/import helper.
                     nm-agenix = final.callPackage ./pkgs/nm-agenix { };
+                    # Vivaldi Web Store extension tree repair CLI.
+                    vivaldi-extensions-repair = final.callPackage ./pkgs/vivaldi-extensions-repair { };
                     # Activity trackers: WhatPulse (+ external pcap daemon) and Screenpipe.
                     whatpulse = final.callPackage ./pkgs/whatpulse { };
                     whatpulse-pcap-service = final.callPackage ./pkgs/whatpulse-pcap-service { };
