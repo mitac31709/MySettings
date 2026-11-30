@@ -14,24 +14,13 @@ let
   repoPath = config.mitac.repoPath;
   agenixPkg = inputs.agenix.packages.${pkgs.stdenv.hostPlatform.system}.default;
 
-  pyBin =
-    name: file:
-    pkgs.writers.writePython3Bin name {
-      libraries = [ ];
-      # These scripts already run on the machine. flake8 (line length and
-      # friends) is not a reason for nixos-rebuild to fail.
-      doCheck = false;
-    } (builtins.readFile file);
-
-  flakeUpdateCheckPy = pyBin "flake-update-check-flake" ../scripts/flake-update-check-flake.py;
-
   wrapWithEnv =
     extraEnv: name: runtimeInputs: script:
     pkgs.writeShellApplication {
       inherit name runtimeInputs;
       text = ''
         export SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt
-        export FLAKE_CHECK_PY=${lib.escapeShellArg (lib.getExe flakeUpdateCheckPy)}
+        export FLAKE_CHECK_BIN=${lib.escapeShellArg (lib.getExe pkgs.flake-update-check-flake)}
         ${extraEnv}
         exec ${pkgs.bash}/bin/bash ${script} ${lib.escapeShellArg repoPath} "$@"
       '';

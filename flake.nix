@@ -171,6 +171,8 @@
                     wol-pc = final.callPackage ./pkgs/wol-pc { };
                     # Atomic JSONC/JSON deep-merge helper for writable app configs.
                     jsonc-merge = final.callPackage ./pkgs/jsonc-merge { };
+                    # Flake lock + watched nixpkgs package update checker.
+                    flake-update-check-flake = final.callPackage ./pkgs/flake-update-check-flake { };
                     # Activity trackers: WhatPulse (+ external pcap daemon) and Screenpipe.
                     whatpulse = final.callPackage ./pkgs/whatpulse { };
                     whatpulse-pcap-service = final.callPackage ./pkgs/whatpulse-pcap-service { };

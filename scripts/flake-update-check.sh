@@ -20,8 +20,8 @@ cd "$root"
 status_file="${XDG_RUNTIME_DIR:-/tmp}/flake-update-status"
 flake_nix="$root/flake.nix"
 flake_lock="$root/flake.lock"
-# FLAKE_CHECK_PY is the store copy. Fallback keeps ./scripts/... working.
-flake_py="${FLAKE_CHECK_PY:-$root/scripts/flake-update-check-flake.py}"
+# FLAKE_CHECK_BIN is the store copy. Fallback keeps ./scripts/... working.
+flake_checker="${FLAKE_CHECK_BIN:-${FLAKE_CHECK_PY:-}}"
 
 # Records: icon<TAB>bar_label<TAB>tooltip_line
 outdated=()
@@ -171,12 +171,13 @@ check_npm_global "@deepseek-harness-tui/dsh-tui" $'\uf120' "dsh" "dsh-tui"
 check_npm_global "@deepseek-ai/dsh" $'\uf120' "dshc" "@deepseek-ai/dsh"
 
 # --- Flake inputs (+ nixpkgs / nixpkgs-cursor watched apps) ---
-if [[ -n "${FLAKE_CHECK_PY:-}" && -x "$flake_py" ]]; then
-  mapfile -t flake_notes < <("$flake_py" "$flake_lock" 2>/dev/null || true)
-elif command -v python3 >/dev/null 2>&1; then
-  mapfile -t flake_notes < <(python3 "$flake_py" "$flake_lock" 2>/dev/null || true)
+if [[ -n "$flake_checker" && -x "$flake_checker" ]]; then
+  mapfile -t flake_notes < <("$flake_checker" "$flake_lock" 2>/dev/null || true)
+elif command -v flake-update-check-flake >/dev/null 2>&1; then
+  mapfile -t flake_notes < <(flake-update-check-flake "$flake_lock" 2>/dev/null || true)
 else
-  mapfile -t flake_notes < <(nix shell nixpkgs#python3 --command python3 "$flake_py" "$flake_lock" 2>/dev/null || true)
+  flake_notes=()
+  fail_fetch "flake-update-check-flake binary not found"
 fi
 
 for line in "${flake_notes[@]+"${flake_notes[@]}"}"; do
