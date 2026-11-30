@@ -1,0 +1,130 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func newTestController(t *testing.T, runner cmdRunner) *controller {
+	t.Helper()
+	tmp := t.TempDir()
+	return &controller{
+		sysPSDir:   filepath.Join(tmp, "power_supply"),
+		configFile: filepath.Join(tmp, "config.json"),
+		stateFile:  filepath.Join(tmp, "state.json"),
+		statusFile: filepath.Join(tmp, "status.json"),
+		lockFile:   filepath.Join(tmp, "lock"),
+		runCmd:     runner,
+		lookPath: func(name string) string {
+			return "/bin/" + name
+		},
+		notify: func(string, string) {},
+		now:    func() time.Time { return time.Unix(1700000000, 0) },
+	}
+}
+
+func writePS(t *testing.T, root, dev, key, val string) {
+	t.Helper()
+	full := filepath.Join(root, dev, key)
+	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(full, []byte(val+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTurnOnAndOffRestoresState(t *testing.T) {
+	var cmds [][]string
+	c := newTestController(t, func(argv []string, _ time.Duration) (int, string, string) {
+		cmds = append(cmds, argv)
+		switch {
+		case len(argv) >= 2 && strings.HasSuffix(argv[0], "brightnessctl") && argv[1] == "get":
+			return 0, "800", ""
+		case len(argv) >= 2 && strings.HasSuffix(argv[0], "brightnessctl") && argv[1] == "max":
+			return 0, "1000", ""
+		case len(argv) >= 2 && strings.HasSuffix(argv[0], "bluetoothctl") && argv[1] == "show":
+			return 0, "Controller xx\n\tPowered: yes", ""
+		case len(argv) >= 2 && strings.HasSuffix(argv[0], "bluetoothctl") && argv[1] == "devices":
+			return 0, "", ""
+		case len(argv) >= 3 && argv[0] == "systemctl" && argv[2] == "show":
+			return 0, "active\ninactive\nactive\ninactive\ninactive\ninactive", ""
+		default:
+			return 0, "", ""
+		}
+	})
+	t.Setenv("HYPRLAND_INSTANCE_SIGNATURE", "")
+
+	on := c.turnOn("manual", false)
+	if !on.Active || !on.Applied.CPU || !on.Applied.Brightness || !on.Applied.Bluetooth || !on.Applied.Services {
+		t.Fatalf("unexpected on payload: %+v", on)
+	}
+	if on.SavedBrightness == nil || *on.SavedBrightness != 800 {
+		t.Fatalf("expected saved brightness 800, got %v", on.SavedBrightness)
+	}
+	if len(on.PausedServices) != 2 {
+		t.Fatalf("expected 2 paused services, got %v", on.PausedServices)
+	}
+
+	off := c.turnOff("manual", false)
+	if off.Active || off.Reason != "off" || off.SavedBrightness != nil || off.BTPoweredOff {
+		t.Fatalf("unexpected off payload: %+v", off)
+	}
+	// Verify brightness restored to 800 and services restarted in reverse order
+	sawRestoreBright := false
+	sawReverseStart := false
+	for _, cmd := range cmds {
+		if len(cmd) == 3 && strings.HasSuffix(cmd[0], "brightnessctl") && cmd[1] == "set" && cmd[2] == "800" {
+			sawRestoreBright = true
+		}
+		if len(cmd) == 6 && cmd[0] == "systemctl" && cmd[2] == "start" &&
+			cmd[4] == "whatpulse.service" && cmd[5] == "activitywatch-watcher-wayland.service" {
+			sawReverseStart = true
+		}
+	}
+	if !sawRestoreBright || !sawReverseStart {
+		t.Fatalf("missing restore commands: bright=%v reverseStart=%v cmds=%v", sawRestoreBright, sawReverseStart, cmds)
+	}
+}
+
+func TestWatchAutoLowBatteryAndManualDismiss(t *testing.T) {
+	c := newTestController(t, func([]string, time.Duration) (int, string, string) {
+		return 0, "", ""
+	})
+	t.Setenv("HYPRLAND_INSTANCE_SIGNATURE", "")
+
+	writePS(t, c.sysPSDir, "BAT0", "type", "Battery")
+	writePS(t, c.sysPSDir, "BAT0", "capacity", "15")
+	writePS(t, c.sysPSDir, "BAT0", "status", "Discharging")
+
+	// Low battery triggers auto ON
+	c.watchTick(nil)
+	if !c.loadState().Active || c.loadState().Reason != "low-battery" {
+		t.Fatalf("expected auto ON on low battery, got %+v", c.loadState())
+	}
+
+	// Manual OFF while still low sets manual_dismiss_low_battery
+	c.turnOff("manual", false)
+	if !c.loadState().ManualDismissLowBattery {
+		t.Fatalf("expected manual_dismiss_low_battery=true")
+	}
+
+	// Subsequent watch tick does not immediately re-enable
+	acFalse := false
+	c.watchTick(&acFalse)
+	if c.loadState().Active {
+		t.Fatalf("should stay OFF after manual dismiss")
+	}
+
+	// Plugging in AC clears dismissal and auto-turns OFF when active
+	writePS(t, c.sysPSDir, "AC", "type", "Mains")
+	writePS(t, c.sysPSDir, "AC", "online", "1")
+	c.turnOn("manual", false)
+	c.watchTick(&acFalse)
+	if c.loadState().Active {
+		t.Fatalf("expected auto OFF on AC plug-in")
+	}
+}

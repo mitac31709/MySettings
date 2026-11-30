@@ -465,10 +465,11 @@ let
       pkgs.jq
       pkgs.pinentry-curses
       pkgs.pinentry-qt
-      pkgs.python3
       pkgs.rbw
       pkgs.rclone
       pkgs.restic
+      pkgs.restore-helper
+      pkgs.sqlite
       pkgs.util-linux
     ];
     text = ''
@@ -1096,7 +1097,8 @@ let
       pkgs.gnugrep
       pkgs.gnused
       pkgs.jq
-      pkgs.python3
+      pkgs.restore-helper
+      pkgs.sqlite
       pkgs.systemd
       pkgs.util-linux
     ];

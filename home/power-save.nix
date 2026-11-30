@@ -11,13 +11,7 @@
 let
   isChromebook = osConfig != null && (osConfig.networking.hostName or "") == "chromebook";
 
-  powerSavePkg = pkgs.writers.writePython3Bin "power-save" {
-    flakeIgnore = [
-      "E501"
-      "W503"
-      "E203"
-    ];
-  } (builtins.readFile ../pkgs/power-save/power-save.py);
+  powerSavePkg = pkgs.power-save;
 in
 {
   mitac.scripts.powerSave = powerSavePkg;

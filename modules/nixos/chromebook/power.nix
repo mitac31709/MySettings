@@ -5,23 +5,11 @@
   ...
 }:
 
-let
-  # PR_SWAP via sysfs often returns EIO (partner keeps us as source). Talk to
-  # the Cros EC: USB_PD_CTRL_ROLE_FORCE_SINK + charge-port override.
-  chromebook-typec-prefer-sink = pkgs.writers.writePython3Bin "chromebook-typec-prefer-sink" {
-    flakeIgnore = [
-      "E501"
-      "W503"
-      "E203"
-    ];
-  } (builtins.readFile ./typec-prefer-sink.py);
-in
 {
-  environment.systemPackages = [ chromebook-typec-prefer-sink ];
+  environment.systemPackages = [ pkgs.chromebook-typec-prefer-sink ];
 
   systemd.services.chromebook-typec-prefer-sink = {
     description = "USB-C power-role policy (sink chargers; source phones/AC)";
-    documentation = [ "file://${./typec-prefer-sink.py}" ];
     # pd_control used to re-enter via typec CHANGE udev in a tight loop.
     unitConfig = {
       ConditionPathExists = "/dev/cros_ec";
@@ -30,21 +18,20 @@ in
     };
     serviceConfig = {
       Type = "oneshot";
-      ExecStart = "${chromebook-typec-prefer-sink}/bin/chromebook-typec-prefer-sink";
+      ExecStart = "${pkgs.chromebook-typec-prefer-sink}/bin/chromebook-typec-prefer-sink";
     };
   };
 
   # Boot: on battery → idle FORCE_SINK (wall chargers); on AC → other ports source.
   systemd.services.chromebook-typec-power-policy-boot = {
     description = "Apply Cros EC USB-C power-role policy at boot";
-    documentation = [ "file://${./typec-prefer-sink.py}" ];
     wantedBy = [ "multi-user.target" ];
     after = [ "systemd-udev-trigger.service" ];
     unitConfig.ConditionPathExists = "/dev/cros_ec";
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
-      ExecStart = "${chromebook-typec-prefer-sink}/bin/chromebook-typec-prefer-sink --boot";
+      ExecStart = "${pkgs.chromebook-typec-prefer-sink}/bin/chromebook-typec-prefer-sink --boot";
     };
   };
 

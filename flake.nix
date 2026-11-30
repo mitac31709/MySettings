@@ -169,6 +169,24 @@
                     rofi-prompt = final.callPackage ./pkgs/rofi-prompt { };
                     # Wake-on-LAN SSH relay client (`wake-pc`) & desktop entry.
                     wol-pc = final.callPackage ./pkgs/wol-pc { };
+                    # Atomic JSONC/JSON deep-merge helper for writable app configs.
+                    jsonc-merge = final.callPackage ./pkgs/jsonc-merge { };
+                    # Flake lock + watched nixpkgs package update checker.
+                    flake-update-check-flake = final.callPackage ./pkgs/flake-update-check-flake { };
+                    # Chromebook USB-C power-role policy via Cros EC ioctl.
+                    chromebook-typec-prefer-sink = final.callPackage ./pkgs/chromebook-typec-prefer-sink { };
+                    # Power-button + keyd evdev chord watcher.
+                    power-chords = final.callPackage ./pkgs/power-chords { };
+                    # User-space power-save mode CLI and battery/AC auto-switch watcher.
+                    power-save = final.callPackage ./pkgs/power-save { };
+                    # NetworkManager agenix profile deploy/sync/import helper.
+                    nm-agenix = final.callPackage ./pkgs/nm-agenix { };
+                    # Vivaldi Web Store extension tree repair CLI.
+                    vivaldi-extensions-repair = final.callPackage ./pkgs/vivaldi-extensions-repair { };
+                    # On-demand llama.cpp server manager, CLI, and T3 Code ACP stdio server.
+                    local-llm = final.callPackage ./pkgs/local-llm { };
+                    # Native Go helper for restore-on-nixos tree moves, CRX extract, and scrubbing.
+                    restore-helper = final.callPackage ./pkgs/restore-helper { };
                     # Activity trackers: WhatPulse (+ external pcap daemon) and Screenpipe.
                     whatpulse = final.callPackage ./pkgs/whatpulse { };
                     whatpulse-pcap-service = final.callPackage ./pkgs/whatpulse-pcap-service { };

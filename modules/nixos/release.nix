@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "restic-mount-fuse" ];
+  system.nixos.tags = [ "native-go-cpp-shell" ];
 }

@@ -6,7 +6,6 @@
   stdenvNoCC,
   fetchFromGitHub,
   makeWrapper,
-  python3,
   bash,
   coreutils,
   curl,
@@ -19,61 +18,37 @@
   wakeonlan,
 }:
 
-stdenvNoCC.mkDerivation {
-  pname = "wol-pc";
-  version = "0-unstable-2025-10-01";
-
-  src = fetchFromGitHub {
-    owner = "mitac-31709";
-    repo = "wol-pc";
-    rev = "347902d845927901bde041f0486db668c0afdbe6";
-    hash = "sha256-jXwkjkucdKPMvjcOxDG+fo2nskOmwvVEE7WFeCRfoWk=";
-  };
-
-  nativeBuildInputs = [
-    makeWrapper
-    python3
-  ];
-
-  dontConfigure = true;
-  dontBuild = true;
-
-  installPhase = ''
-    runHook preInstall
-
-    python3 - wake-pc.sh <<'PY'
-    from pathlib import Path
-    import sys
-
-    p = Path(sys.argv[1])
-    text = p.read_text(encoding="utf-8")
-    old = """SCRIPT_DIR="$(cd "$(dirname "''${BASH_SOURCE[0]}")" && pwd)"
+let
+  oldConfig = ''
+    SCRIPT_DIR="$(cd "$(dirname "''${BASH_SOURCE[0]}")" && pwd)"
     CONFIG_FILE="''${SCRIPT_DIR}/config.env"
 
     if [[ ! -f "$CONFIG_FILE" ]]; then
       if command -v notify-send >/dev/null 2>&1; then
-        notify-send -u critical "WOL エラー" "config.env がありません。\\nconfig.example.env をコピーして設定してください。"
+        notify-send -u critical "WOL エラー" "config.env がありません。\nconfig.example.env をコピーして設定してください。"
       fi
       echo "エラー: $CONFIG_FILE が見つかりません" >&2
       echo "  cp ''${SCRIPT_DIR}/config.example.env ''${CONFIG_FILE}" >&2
       exit 2
-    fi"""
-    new = """CONFIG_FILE="''${WOL_PC_CONFIG:-/run/agenix/wol-pc-env}"
+    fi
+  '';
+
+  newConfig = ''
+    CONFIG_FILE="''${WOL_PC_CONFIG:-/run/agenix/wol-pc-env}"
 
     if [[ -z "$CONFIG_FILE" || ! -r "$CONFIG_FILE" ]]; then
       if command -v notify-send >/dev/null 2>&1; then
-        notify-send -u critical "WOL エラー" "/run/agenix/wol-pc-env が見つかりません。\\nsecrets import-wol && rebuild を実行してください。"
+        notify-send -u critical "WOL エラー" "/run/agenix/wol-pc-env が見つかりません。\nsecrets import-wol && rebuild を実行してください。"
       fi
       echo "エラー: WOL 設定ファイルが見つかりません (/run/agenix/wol-pc-env または WOL_PC_CONFIG)" >&2
       exit 2
-    fi"""
-    if old not in text:
-        raise SystemExit("expected config header block not found in wake-pc.sh")
-    text = text.replace(old, new, 1)
+    fi
+  '';
 
-    old_prompt = """prompt_ssh_password() {
+  oldPrompt = ''
+    prompt_ssh_password() {
       if command -v zenity >/dev/null 2>&1; then
-        zenity --password --title="SSH パスワード" \\
+        zenity --password --title="SSH パスワード" \
           --text="''${SSH_USER}@''${WOL_RELAY_HOST} のパスワードを入力"
         return
       fi
@@ -92,10 +67,13 @@ stdenvNoCC.mkDerivation {
 
       echo "パスワード入力 UI (zenity / kdialog) が見つかりません" >&2
       return 1
-    }"""
-    new_prompt = """prompt_ssh_password() {
+    }
+  '';
+
+  newPrompt = ''
+    prompt_ssh_password() {
       if command -v rofi-askpass >/dev/null 2>&1; then
-        rofi-askpass --title "SSH パスワード" \\
+        rofi-askpass --title "SSH パスワード" \
           "''${SSH_USER}@''${WOL_RELAY_HOST} のパスワードを入力"
         return
       fi
@@ -109,11 +87,33 @@ stdenvNoCC.mkDerivation {
 
       echo "パスワード入力 UI (rofi-askpass) が見つかりません" >&2
       return 1
-    }"""
-    if old_prompt not in text:
-        raise SystemExit("expected prompt_ssh_password block not found in wake-pc.sh")
-    p.write_text(text.replace(old_prompt, new_prompt, 1), encoding="utf-8")
-    PY
+    }
+  '';
+in
+stdenvNoCC.mkDerivation {
+  pname = "wol-pc";
+  version = "0-unstable-2025-10-01";
+
+  src = fetchFromGitHub {
+    owner = "mitac-31709";
+    repo = "wol-pc";
+    rev = "347902d845927901bde041f0486db668c0afdbe6";
+    hash = "sha256-jXwkjkucdKPMvjcOxDG+fo2nskOmwvVEE7WFeCRfoWk=";
+  };
+
+  nativeBuildInputs = [
+    makeWrapper
+  ];
+
+  dontConfigure = true;
+  dontBuild = true;
+
+  installPhase = ''
+    runHook preInstall
+
+    substituteInPlace wake-pc.sh \
+      --replace-fail ${lib.escapeShellArg oldConfig} ${lib.escapeShellArg newConfig} \
+      --replace-fail ${lib.escapeShellArg oldPrompt} ${lib.escapeShellArg newPrompt}
 
     install -Dm755 wake-pc.sh "$out/bin/wake-pc"
     install -Dm755 wake-relay.sh "$out/bin/wake-pc-relay"

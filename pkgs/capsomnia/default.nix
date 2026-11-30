@@ -1,18 +1,14 @@
 # Capsomnia reproduction for NixOS/Hyprland: Caps Lock physical keep-awake switch,
 # closed-lid display dimming/sleep, auto-off timer, hotspot keepalive, GTK4 settings,
-# Rofi menu, and cpsm CLI.
+# Rofi menu, and cpsm CLI (native C++20 implementation).
 {
   lib,
-  stdenvNoCC,
+  stdenv,
+  pkg-config,
   makeWrapper,
-  python3,
   gtk4,
   glib,
-  gobject-introspection,
-  pango,
-  harfbuzz,
-  graphene,
-  gdk-pixbuf,
+  nlohmann_json,
   hyprland,
   hyprlock,
   brightnessctl,
@@ -25,37 +21,55 @@
   coreutils,
 }:
 
-let
-  py = python3.withPackages (ps: [
-    ps.evdev
-    ps.pygobject3
-  ]);
-
-  giTypelibPath = lib.makeSearchPath "lib/girepository-1.0" [
-    gtk4
-    glib.out
-    pango.out
-    harfbuzz.out
-    graphene
-    gdk-pixbuf
-    gobject-introspection
-  ];
-in
-stdenvNoCC.mkDerivation {
+stdenv.mkDerivation {
   pname = "capsomnia";
   version = "4.3.5-nixos.1";
 
   src = ./.;
 
-  nativeBuildInputs = [ makeWrapper ];
-  nativeCheckInputs = [ py ];
+  nativeBuildInputs = [
+    pkg-config
+    makeWrapper
+  ];
 
-  dontBuild = true;
+  buildInputs = [
+    gtk4
+    glib
+    nlohmann_json
+  ];
+
   doCheck = true;
+
+  buildPhase = ''
+    runHook preBuild
+
+    GIO_CFLAGS="$(pkg-config --cflags gio-2.0 gio-unix-2.0)"
+    GIO_LIBS="$(pkg-config --libs gio-2.0 gio-unix-2.0)"
+    GTK_CFLAGS="$(pkg-config --cflags gtk4)"
+    GTK_LIBS="$(pkg-config --libs gtk4)"
+
+    $CXX -std=c++20 -O2 -Wall -Wextra -c capsomnia_core.cpp -o capsomnia_core.o
+    $CXX -std=c++20 -O2 -Wall -Wextra -c capsomnia_helperd_core.cpp -o capsomnia_helperd_core.o
+    $CXX -std=c++20 -O2 -Wall -Wextra $GIO_CFLAGS -c capsomniad_core.cpp -o capsomniad_core.o
+
+    $CXX -std=c++20 -O2 -Wall -Wextra capsomnia_helperd.cpp capsomnia_helperd_core.o capsomnia_core.o \
+      -pthread -o capsomnia-helperd
+    $CXX -std=c++20 -O2 -Wall -Wextra $GIO_CFLAGS capsomniad.cpp capsomniad_core.o capsomnia_core.o \
+      $GIO_LIBS -pthread -o capsomniad
+    $CXX -std=c++20 -O2 -Wall -Wextra cpsm.cpp capsomnia_core.o -pthread -o cpsm
+    $CXX -std=c++20 -O2 -Wall -Wextra capsomnia_menu.cpp capsomnia_core.o -pthread -o capsomnia-menu
+    $CXX -std=c++20 -O2 -Wall -Wextra $GTK_CFLAGS capsomnia_settings.cpp capsomnia_core.o \
+      $GTK_LIBS -pthread -o capsomnia-settings
+
+    $CXX -std=c++20 -O2 -Wall -Wextra $GIO_CFLAGS test_capsomnia.cpp capsomnia_core.o \
+      capsomnia_helperd_core.o capsomniad_core.o $GIO_LIBS -pthread -o test_capsomnia
+
+    runHook postBuild
+  '';
 
   checkPhase = ''
     runHook preCheck
-    GI_TYPELIB_PATH="${giTypelibPath}" ${py.interpreter} -B -m unittest discover -s . -v
+    ./test_capsomnia
     runHook postCheck
   '';
 
@@ -64,31 +78,11 @@ stdenvNoCC.mkDerivation {
 
         mkdir -p "$out/libexec/capsomnia" "$out/bin" "$out/share/applications"
 
-        for f in \
-          capsomnia_core.py \
-          capsomnia_helperd.py \
-          capsomniad.py \
-          cpsm.py \
-          capsomnia_menu.py \
-          capsomnia_settings.py
-        do
-          install -Dm644 "$f" "$out/libexec/capsomnia/$f"
+        for bin in capsomnia-helperd capsomniad cpsm capsomnia-menu capsomnia-settings; do
+          install -Dm755 "$bin" "$out/libexec/capsomnia/$bin"
         done
 
-        for f in \
-          capsomnia_helperd.py \
-          capsomniad.py \
-          cpsm.py \
-          capsomnia_menu.py \
-          capsomnia_settings.py
-        do
-          chmod 755 "$out/libexec/capsomnia/$f"
-          substituteInPlace "$out/libexec/capsomnia/$f" \
-            --replace-fail "#!/usr/bin/env python3" "#!${py.interpreter}"
-        done
-
-        makeWrapper "$out/libexec/capsomnia/capsomnia_helperd.py" "$out/bin/capsomnia-helperd" \
-          --set PYTHONPATH "$out/libexec/capsomnia" \
+        makeWrapper "$out/libexec/capsomnia/capsomnia-helperd" "$out/bin/capsomnia-helperd" \
           --prefix PATH : "${
             lib.makeBinPath [
               systemd
@@ -96,9 +90,7 @@ stdenvNoCC.mkDerivation {
             ]
           }"
 
-        makeWrapper "$out/libexec/capsomnia/capsomniad.py" "$out/bin/capsomniad" \
-          --set PYTHONPATH "$out/libexec/capsomnia" \
-          --prefix GI_TYPELIB_PATH : "${giTypelibPath}" \
+        makeWrapper "$out/libexec/capsomnia/capsomniad" "$out/bin/capsomniad" \
           --prefix PATH : "$out/bin:${
             lib.makeBinPath [
               hyprland
@@ -112,8 +104,7 @@ stdenvNoCC.mkDerivation {
             ]
           }"
 
-        makeWrapper "$out/libexec/capsomnia/cpsm.py" "$out/bin/cpsm" \
-          --set PYTHONPATH "$out/libexec/capsomnia" \
+        makeWrapper "$out/libexec/capsomnia/cpsm" "$out/bin/cpsm" \
           --prefix PATH : "$out/bin:${
             lib.makeBinPath [
               systemd
@@ -121,8 +112,7 @@ stdenvNoCC.mkDerivation {
             ]
           }"
 
-        makeWrapper "$out/libexec/capsomnia/capsomnia_menu.py" "$out/bin/capsomnia-menu" \
-          --set PYTHONPATH "$out/libexec/capsomnia" \
+        makeWrapper "$out/libexec/capsomnia/capsomnia-menu" "$out/bin/capsomnia-menu" \
           --prefix PATH : "$out/bin:${
             lib.makeBinPath [
               rofi
@@ -132,9 +122,7 @@ stdenvNoCC.mkDerivation {
             ]
           }"
 
-        makeWrapper "$out/libexec/capsomnia/capsomnia_settings.py" "$out/bin/capsomnia-settings" \
-          --set PYTHONPATH "$out/libexec/capsomnia" \
-          --prefix GI_TYPELIB_PATH : "${giTypelibPath}" \
+        makeWrapper "$out/libexec/capsomnia/capsomnia-settings" "$out/bin/capsomnia-settings" \
           --prefix PATH : "$out/bin:${
             lib.makeBinPath [
               systemd

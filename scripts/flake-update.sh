@@ -18,9 +18,8 @@ if [[ ! -f "$root/flake.nix" ]]; then
 fi
 cd "$root"
 
-# The Python heredocs use (?:\$\{[^}]*\}|[^}])*? to stay inside one Nix attrset.
-# A plain [^}]*? stops early at the '}' in ${...} interpolation (e.g. the
-# meltype rev or the opencode URL), so no hash/url line is ever matched.
+# replace_nix_attr tracks { } depth inside an attrset block so ${...}
+# interpolations stay balanced and do not close the block early.
 
 read_gh_token() {
   if [[ -n "${GH_TOKEN:-}" ]]; then
@@ -56,11 +55,65 @@ gh_curl() {
   fi
 }
 
-# NixOS often has no python3 on PATH; prefer it when present, else nixpkgs.
-py=(python3)
-if ! command -v python3 >/dev/null 2>&1; then
-  py=(nix shell nixpkgs#python3 --command python3)
-fi
+replace_nix_attr() {
+  local file="$1" block_re="$2" key="$3" val="$4" label="$5"
+  local tmp
+  tmp="$(mktemp "${file}.tmp.XXXXXX")"
+  if ! REPLACE_BLOCK_RE="$block_re" \
+    REPLACE_KEY="$key" \
+    REPLACE_VAL="$val" \
+    REPLACE_LABEL="$label" \
+    awk '
+      BEGIN {
+        block_re = ENVIRON["REPLACE_BLOCK_RE"]
+        key = ENVIRON["REPLACE_KEY"]
+        val = ENVIRON["REPLACE_VAL"]
+        label = ENVIRON["REPLACE_LABEL"]
+        in_block = (block_re == "") ? 1 : 0
+        depth = 0
+        count = 0
+        key_prefix_re = "^[[:space:]]*" key "[[:space:]]*=[[:space:]]*\""
+      }
+      {
+        line = $0
+        if (block_re != "" && !in_block && line ~ block_re) {
+          in_block = 1
+          depth = 0
+        }
+        if (in_block) {
+          if (match(line, key_prefix_re)) {
+            prefix = substr(line, 1, RLENGTH)
+            rest = substr(line, RLENGTH + 1)
+            q = index(rest, "\"")
+            if (q > 0) {
+              line = prefix val substr(rest, q)
+              count++
+            }
+          }
+          if (block_re != "") {
+            raw = $0
+            opens = gsub(/\{/, "{", raw)
+            closes = gsub(/\}/, "}", raw)
+            depth += opens - closes
+            if (depth <= 0) {
+              in_block = 0
+            }
+          }
+        }
+        print line
+      }
+      END {
+        if (count != 1) {
+          printf "flake-update: expected one %s (got %d)\n", label, count > "/dev/stderr"
+          exit 1
+        }
+      }
+    ' "$file" >"$tmp"; then
+    rm -f "$tmp"
+    return 1
+  fi
+  mv "$tmp" "$file"
+}
 
 pkg_attr() {
   sed -n "s/^[[:space:]]*${2}[[:space:]]*=[[:space:]]*\"\\([^\"]*\\)\";.*/\\1/p" "$root/pkgs/$1/default.nix" | head -n1
@@ -104,50 +157,26 @@ fi
 orca_ver="${orca_tag#v}"
 orca_url="https://github.com/stablyai/orca/releases/download/v${orca_ver}/orca-ide_${orca_ver}_amd64.deb"
 
-"${py[@]}" - "$root/flake.nix" "$uc_ver" "$uc_url" "$grok_bot_ver" "$grok_bot_url" "$orca_ver" "$orca_url" <<'PY'
-import pathlib, re, sys
-
-path = pathlib.Path(sys.argv[1])
-uc_ver, uc_url, grok_bot_ver, grok_bot_url, orca_ver, orca_url = sys.argv[2:8]
-text = path.read_text()
-
-replacements = [
-    (r'(uniclipboardVersion\s*=\s*")[^"]*(";)', uc_ver, "uniclipboardVersion"),
-    (
-        r'(uniclipboard-deb\s*=\s*\{(?:\$\{[^}]*\}|[^}])*?url\s*=\s*")[^"]*(")',
-        uc_url,
-        "uniclipboard-deb url",
-    ),
-    (r'(grokBotVersion\s*=\s*")[^"]*(";)', grok_bot_ver, "grokBotVersion"),
-    (
-        r'(grok-bot-deb\s*=\s*\{(?:\$\{[^}]*\}|[^}])*?url\s*=\s*")[^"]*(")',
-        grok_bot_url,
-        "grok-bot-deb url",
-    ),
-    (r'(orcaIdeVersion\s*=\s*")[^"]*(";)', orca_ver, "orcaIdeVersion"),
-    (
-        r'(orca-ide-deb\s*=\s*\{(?:\$\{[^}]*\}|[^}])*?url\s*=\s*")[^"]*(")',
-        orca_url,
-        "orca-ide-deb url",
-    ),
-]
-
-for pattern, value, label in replacements:
-    text, n = re.subn(pattern, rf"\g<1>{value}\2", text, count=1, flags=re.S)
-    if n != 1:
-        sys.exit(f"flake-update: expected one {label} (got {n})")
-
-old = path.read_text()
-if text != old:
-    path.write_text(text)
-    print(f"UniClipboard → {uc_ver}")
-    print(f"Grok Bot → {grok_bot_ver}")
-    print(f"Orca IDE → {orca_ver}")
-else:
-    print(f"UniClipboard already {uc_ver}")
-    print(f"Grok Bot already {grok_bot_ver}")
-    print(f"Orca IDE already {orca_ver}")
-PY
+flake_tmp="$(mktemp "$root/.flake.nix.tmp.XXXXXX")"
+cp "$root/flake.nix" "$flake_tmp"
+if ! (
+  replace_nix_attr "$flake_tmp" "" "uniclipboardVersion" "$uc_ver" "uniclipboardVersion"
+  replace_nix_attr "$flake_tmp" 'uniclipboard-deb[[:space:]]*=[[:space:]]*\{' "url" "$uc_url" "uniclipboard-deb url"
+  replace_nix_attr "$flake_tmp" "" "grokBotVersion" "$grok_bot_ver" "grokBotVersion"
+  replace_nix_attr "$flake_tmp" 'grok-bot-deb[[:space:]]*=[[:space:]]*\{' "url" "$grok_bot_url" "grok-bot-deb url"
+  replace_nix_attr "$flake_tmp" "" "orcaIdeVersion" "$orca_ver" "orcaIdeVersion"
+  replace_nix_attr "$flake_tmp" 'orca-ide-deb[[:space:]]*=[[:space:]]*\{' "url" "$orca_url" "orca-ide-deb url"
+); then
+  rm -f "$flake_tmp"
+  exit 1
+fi
+if ! cmp -s "$root/flake.nix" "$flake_tmp"; then
+  mv "$flake_tmp" "$root/flake.nix"
+  printf 'UniClipboard → %s\nGrok Bot → %s\nOrca IDE → %s\n' "$uc_ver" "$grok_bot_ver" "$orca_ver"
+else
+  rm -f "$flake_tmp"
+  printf 'UniClipboard already %s\nGrok Bot already %s\nOrca IDE already %s\n' "$uc_ver" "$grok_bot_ver" "$orca_ver"
+fi
 
 echo "==> Checking custom pkgs/ (Meltype / Antigravity / wol-pc; JQuake pinned at 1.8.4)"
 
@@ -167,22 +196,18 @@ if [[ "$mel_ver" != "$mel_cur" ]]; then
     echo "flake-update: failed to prefetch Meltype ${mel_ver}" >&2
     exit 1
   fi
-  "${py[@]}" - "$root/pkgs/meltype/default.nix" "$mel_ver" "$mel_src_hash" "$mel_zip_hash" <<'PY'
-import pathlib, re, sys
-p = pathlib.Path(sys.argv[1])
-ver, src_hash, zip_hash = sys.argv[2:5]
-t = p.read_text()
-for pat, val, lbl in [
-    (r'(  version\s*=\s*")[^"]*(";)', ver, "meltype version"),
-    (r'(src\s*=\s*fetchFromGitHub\s*\{(?:\$\{[^}]*\}|[^}])*?hash\s*=\s*")[^"]*(";)', src_hash, "meltype src hash"),
-    (r'(binaryZip\s*=\s*fetchurl\s*\{(?:\$\{[^}]*\}|[^}])*?hash\s*=\s*")[^"]*(";)', zip_hash, "meltype binaryZip hash"),
-]:
-    t, n = re.subn(pat, rf"\g<1>{val}\2", t, count=1, flags=re.S)
-    if n != 1:
-        sys.exit(f"flake-update: expected one {lbl} (got {n})")
-p.write_text(t)
-print(f"Meltype → {ver}")
-PY
+  mel_tmp="$(mktemp "$root/pkgs/meltype/.default.nix.tmp.XXXXXX")"
+  cp "$root/pkgs/meltype/default.nix" "$mel_tmp"
+  if ! (
+    replace_nix_attr "$mel_tmp" "" "version" "$mel_ver" "meltype version"
+    replace_nix_attr "$mel_tmp" 'src[[:space:]]*=[[:space:]]*fetchFromGitHub[[:space:]]*\{' "hash" "$mel_src_hash" "meltype src hash"
+    replace_nix_attr "$mel_tmp" 'binaryZip[[:space:]]*=[[:space:]]*fetchurl[[:space:]]*\{' "hash" "$mel_zip_hash" "meltype binaryZip hash"
+  ); then
+    rm -f "$mel_tmp"
+    exit 1
+  fi
+  mv "$mel_tmp" "$root/pkgs/meltype/default.nix"
+  printf 'Meltype → %s\n' "$mel_ver"
 else
   echo "Meltype already ${mel_ver}"
 fi
@@ -203,22 +228,18 @@ if [[ "$agy_ver" != "$agy_cur" ]]; then
     echo "flake-update: failed to prefetch Antigravity ${agy_ver}" >&2
     exit 1
   fi
-  "${py[@]}" - "$root/pkgs/antigravity/default.nix" "$agy_ver" "$agy_url" "$agy_hash" <<'PY'
-import pathlib, re, sys
-p = pathlib.Path(sys.argv[1])
-ver, url, h = sys.argv[2:5]
-t = p.read_text()
-for pat, val, lbl in [
-    (r'(  version\s*=\s*")[^"]*(";)', ver, "antigravity version"),
-    (r'(src\s*=\s*fetchurl\s*\{(?:\$\{[^}]*\}|[^}])*?url\s*=\s*")[^"]*(";)', url, "antigravity url"),
-    (r'(src\s*=\s*fetchurl\s*\{(?:\$\{[^}]*\}|[^}])*?hash\s*=\s*")[^"]*(";)', h, "antigravity hash"),
-]:
-    t, n = re.subn(pat, rf"\g<1>{val}\2", t, count=1, flags=re.S)
-    if n != 1:
-        sys.exit(f"flake-update: expected one {lbl} (got {n})")
-p.write_text(t)
-print(f"Antigravity → {ver}")
-PY
+  agy_tmp="$(mktemp "$root/pkgs/antigravity/.default.nix.tmp.XXXXXX")"
+  cp "$root/pkgs/antigravity/default.nix" "$agy_tmp"
+  if ! (
+    replace_nix_attr "$agy_tmp" "" "version" "$agy_ver" "antigravity version"
+    replace_nix_attr "$agy_tmp" 'src[[:space:]]*=[[:space:]]*fetchurl[[:space:]]*\{' "url" "$agy_url" "antigravity url"
+    replace_nix_attr "$agy_tmp" 'src[[:space:]]*=[[:space:]]*fetchurl[[:space:]]*\{' "hash" "$agy_hash" "antigravity hash"
+  ); then
+    rm -f "$agy_tmp"
+    exit 1
+  fi
+  mv "$agy_tmp" "$root/pkgs/antigravity/default.nix"
+  printf 'Antigravity → %s\n' "$agy_ver"
 else
   echo "Antigravity already ${agy_ver}"
 fi
@@ -243,22 +264,18 @@ if [[ "$wol_tip" != "$wol_cur" ]]; then
     echo "flake-update: failed to prefetch wol-pc ${wol_tip}" >&2
     exit 1
   fi
-  "${py[@]}" - "$root/pkgs/wol-pc/default.nix" "$wol_ver" "$wol_tip" "$wol_hash" <<'PY'
-import pathlib, re, sys
-p = pathlib.Path(sys.argv[1])
-ver, rev, h = sys.argv[2:5]
-t = p.read_text()
-for pat, val, lbl in [
-    (r'(  version\s*=\s*")[^"]*(";)', ver, "wol-pc version"),
-    (r'(src\s*=\s*fetchFromGitHub\s*\{(?:\$\{[^}]*\}|[^}])*?rev\s*=\s*")[^"]*(";)', rev, "wol-pc rev"),
-    (r'(src\s*=\s*fetchFromGitHub\s*\{(?:\$\{[^}]*\}|[^}])*?hash\s*=\s*")[^"]*(";)', h, "wol-pc hash"),
-]:
-    t, n = re.subn(pat, rf"\g<1>{val}\2", t, count=1, flags=re.S)
-    if n != 1:
-        sys.exit(f"flake-update: expected one {lbl} (got {n})")
-p.write_text(t)
-print(f"wol-pc → {rev[:7]} ({ver})")
-PY
+  wol_tmp="$(mktemp "$root/pkgs/wol-pc/.default.nix.tmp.XXXXXX")"
+  cp "$root/pkgs/wol-pc/default.nix" "$wol_tmp"
+  if ! (
+    replace_nix_attr "$wol_tmp" "" "version" "$wol_ver" "wol-pc version"
+    replace_nix_attr "$wol_tmp" 'src[[:space:]]*=[[:space:]]*fetchFromGitHub[[:space:]]*\{' "rev" "$wol_tip" "wol-pc rev"
+    replace_nix_attr "$wol_tmp" 'src[[:space:]]*=[[:space:]]*fetchFromGitHub[[:space:]]*\{' "hash" "$wol_hash" "wol-pc hash"
+  ); then
+    rm -f "$wol_tmp"
+    exit 1
+  fi
+  mv "$wol_tmp" "$root/pkgs/wol-pc/default.nix"
+  printf 'wol-pc → %s (%s)\n' "${wol_tip:0:7}" "$wol_ver"
 else
   echo "wol-pc already ${wol_tip:0:7}"
 fi

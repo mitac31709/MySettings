@@ -4,46 +4,21 @@
 # pkgs.t3code.version is not 0.1.11.
 {
   lib,
-  stdenvNoCC,
-  nodejs,
-  makeWrapper,
+  buildGoModule,
 }:
 
-stdenvNoCC.mkDerivation {
+buildGoModule {
   pname = "agent-run-status";
   version = "0.1.11";
 
-  src = ./src;
-
-  nativeBuildInputs = [
-    nodejs
-    makeWrapper
-  ];
-
-  dontConfigure = true;
-  dontBuild = true;
-
-  doCheck = true;
-  checkPhase = ''
-    runHook preCheck
-    node --test ./*.test.mjs
-    runHook postCheck
-  '';
-
-  installPhase = ''
-    runHook preInstall
-    mkdir -p "$out/lib/agent-run-status"
-    cp aggregate.mjs rpc.mjs discover.mjs fixtures.mjs bridge.mjs "$out/lib/agent-run-status/"
-    makeWrapper ${lib.getExe nodejs} "$out/bin/agent-run-status" \
-      --add-flags "$out/lib/agent-run-status/bridge.mjs"
-    runHook postInstall
-  '';
+  src = ./.;
+  vendorHash = null;
 
   meta = {
     description = "T3 Code run-status bridge for the Colorshell agent card";
     homepage = "https://github.com/pingdotgg/t3code";
     license = lib.licenses.mit;
     mainProgram = "agent-run-status";
-    platforms = nodejs.meta.platforms;
+    platforms = lib.platforms.linux;
   };
 }
