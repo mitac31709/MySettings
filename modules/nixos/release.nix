@@ -9,5 +9,5 @@
 { ... }:
 
 {
-  system.nixos.tags = [ "add-ubuntu-host" ];
+  system.nixos.tags = [ "cc-click-rqs-minimized" ];
 }

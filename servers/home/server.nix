@@ -1,22 +1,19 @@
-# Minimal headless Home Manager profile for server hosts (e.g. ubuntu).
-# Keeps flake-tools (`secrets`, `flake-update`), agenix user links, bash, git,
-# and gh without pulling in any desktop stack.
+# Self-contained headless Home Manager profile for server hosts (`servers/`).
+# Intentionally shares nothing with desktop `home/` modules.
 {
   config,
   lib,
   pkgs,
+  flakeTarget ? "ubuntu",
+  osConfig ? null,
   ...
 }:
 let
-  repoPath = config.mitac.repoPath;
-  defaultHost = config.mitac.flakeHost;
+  ageSecrets = if osConfig != null then (osConfig.age.secrets or { }) else { };
+  hasGhHostsSecret = ageSecrets ? "gh-hosts.yml";
+  serverFlakeDir = "/home/mitac/MySettings/servers";
 in
 {
-  imports = [
-    ./flake-tools.nix
-    ./secrets.nix
-  ];
-
   home.username = "mitac";
   home.homeDirectory = "/home/mitac";
   home.stateVersion = "26.05";
@@ -28,6 +25,10 @@ in
     "$HOME/bin"
     "$HOME/.local/bin"
   ];
+
+  xdg.configFile = lib.mkIf hasGhHostsSecret {
+    "gh/hosts.yml".source = config.lib.file.mkOutOfStoreSymlink ageSecrets."gh-hosts.yml".path;
+  };
 
   programs.git = {
     enable = true;
@@ -52,8 +53,6 @@ in
       bcat = "bat";
       batcat = "bat";
       generations = "nixos-rebuild list-generations";
-      flake-update = lib.getExe config.mitac.scripts.flakeUpdate;
-      flake-update-cursor = lib.getExe config.mitac.scripts.flakeUpdateCursor;
     };
     initExtra = ''
       # Share history across interactive shells (ported from Ubuntu ~/.bashrc).
@@ -66,9 +65,9 @@ in
       PROMPT_COMMAND="share_history''${PROMPT_COMMAND:+; $PROMPT_COMMAND}"
 
       rebuild() {
-        local defaultTarget=${lib.escapeShellArg defaultHost}
+        local defaultTarget=${lib.escapeShellArg flakeTarget}
         local target="''${1:-$defaultTarget}"
-        local flakeUri=${lib.escapeShellArg repoPath}"#$target"
+        local flakeUri=${lib.escapeShellArg serverFlakeDir}"#$target"
         sudo -v || return $?
         if command -v nom >/dev/null 2>&1; then
           sudo nixos-rebuild switch --flake "$flakeUri" |& nom

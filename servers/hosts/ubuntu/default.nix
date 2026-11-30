@@ -5,10 +5,10 @@
   imports = [
     ./hardware-configuration.nix
     ./disko.nix
-    ../../modules/nixos/common.nix
-    ../../modules/nixos/ubuntu.nix
-    ../../modules/nixos/backup.nix
-    ../../modules/nixos/release.nix
+    ../../modules/base.nix
+    ../../modules/ubuntu.nix
+    ../../modules/backup.nix
+    ../../modules/release.nix
   ];
 
   # Match the NixOS release from the first install on this machine.

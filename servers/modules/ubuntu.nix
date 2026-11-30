@@ -101,14 +101,12 @@ let
   };
 in
 {
-  # Headless server: skip bootvine on the boot console so remote installs stay lean.
-  services.bootvine.enable = false;
 
   # Match live NucBox G3 SSD TRIM and Intel thermal management.
   services.fstrim.enable = true;
   services.thermald.enable = true;
 
-  # Match current Ubuntu server locale (timezone Asia/Tokyo comes from common.nix).
+  # Match current Ubuntu server locale (timezone Asia/Tokyo comes from base.nix).
   i18n.defaultLocale = "en_US.UTF-8";
   i18n.extraLocaleSettings = lib.mkForce { };
 
@@ -171,7 +169,7 @@ in
   };
 
   # All 4 public keys from live ubuntu ~/.ssh/authorized_keys:
-  # - mitac@NixOS comes from ../../secrets/id-wsl-builder.pub (no duplication).
+  # - mitac@NixOS comes from ../secrets/id-wsl-builder.pub (no duplication).
   # - pi-lecture-upload keeps command=rrsync (using pkgs.rrsync on NixOS),
   #   restrict, and from="100.71.240.112" (raspberrypi Tailscale IP).
   # Pin uid = 1000 to match live ubuntu (and znc container user 1000:1000).
@@ -180,7 +178,7 @@ in
     extraGroups = [ "docker" ];
     openssh.authorizedKeys = {
       keyFiles = [
-        ../../secrets/id-wsl-builder.pub
+        ../secrets/id-wsl-builder.pub
       ];
       keys = [
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINA+Viz0A1SfEl0MwqyLjLicGL+8tTGntansBGu/K8RX grokbot-box"
@@ -190,7 +188,7 @@ in
     };
   };
   users.users.root.openssh.authorizedKeys.keyFiles = [
-    ../../secrets/id-wsl-builder.pub
+    ../secrets/id-wsl-builder.pub
   ];
 
   # ---------------------------------------------------------------------------
@@ -201,7 +199,7 @@ in
     # Exit node / routing server; also enables IPv4/IPv6 forwarding (replacing
     # /etc/sysctl.d/99-tailscale.conf; note live Ubuntu had IPv6 forwarding off).
     useRoutingFeatures = "server";
-    # Overrides modules/nixos/common.nix mkDefault; keep --operator=mitac (needed
+    # Overrides servers/modules/base.nix mkDefault; keep --operator=mitac (needed
     # by znc-tailscale-cert for `tailscale cert`) and declare exit node + home
     # LAN subnet route matching live Tailscale prefs.
     extraSetFlags = [
@@ -209,7 +207,7 @@ in
       "--advertise-exit-node"
       "--advertise-routes=192.168.1.0/24"
     ];
-    # Override modules/nixos/secrets.nix mkDefault: restored /var/lib/tailscale
+    # Override servers/modules/secrets.nix mkDefault: restored /var/lib/tailscale
     # already holds the node identity, so do not auto-reauth with an auth key.
     authKeyFile = null;
     extraUpFlags = [ ];
@@ -307,7 +305,7 @@ in
       };
 
       # TODO: Encrypt SLOWLINK_PSK=... (from ~/slowflow-vpn/psk) into
-      # secrets/ubuntu-zstdvpn-env.age (`secrets edit ubuntu-zstdvpn-env`).
+      # servers/secrets/ubuntu-zstdvpn-env.age (`secrets edit ubuntu-zstdvpn-env`).
       # Cmd matches live `docker inspect zstdvpn-server` verbatim.
       zstdvpn-server = {
         image = "alpine:3.20";
@@ -376,7 +374,7 @@ in
     "d /mnt/windows-hdd 0755 root root -"
   ];
 
-  # TODO: Encrypt ubuntu's /etc/win-credentials into secrets/ubuntu-win-credentials.age
+  # TODO: Encrypt ubuntu's /etc/win-credentials into servers/secrets/ubuntu-win-credentials.age
   # (`secrets edit ubuntu-win-credentials`) so agenix decrypts it to
   # /run/agenix/ubuntu-win-credentials. Boot never blocks thanks to nofail + automount.
   fileSystems."/mnt/windows-hdd" = {

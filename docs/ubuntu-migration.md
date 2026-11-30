@@ -1,6 +1,8 @@
 # ubuntu サーバーの NixOS 移行手順
 
-GMKtec NucBox G3（Intel N100 / 16GB RAM / Apacer 256GB NVMe）で動いている Ubuntu 24.04 サーバーを、この flake の `.#ubuntu`（NixOS + disko + btrfs）へ安全に入れ替えるための手順です。
+GMKtec NucBox G3（Intel N100 / 16GB RAM / Apacer 256GB NVMe）で動いている Ubuntu 24.04 サーバーを、独立サブ flake **`./servers#ubuntu`**（`servers/flake.nix` + `servers/flake.lock`）の NixOS + disko + btrfs へ安全に入れ替えるための手順です。
+
+> **デスクトップ環境との分離**: サーバー構成は `servers/` 配下に独立した flake（`servers/flake.nix`・`servers/flake.lock`・`servers/modules/`・`servers/home/`・`servers/secrets/`）として切り離しています。デスクトップ側（`chromebook` / `vaio`）の `flake-update` やモジュール変更は `ubuntu` へ波及せず、逆も同様です。`agenix` のマスター鍵（Bitwarden `agenix-master-key` → `/etc/agenix/master.key`）と暗号化済み `restic`/`rclone` 設定だけ同じ鍵で共有しています。
 
 **最初に必ずフルディスクバックアップを取り、戻せる状態を確保してから進めてください。**
 
@@ -14,7 +16,7 @@ GMKtec NucBox G3（Intel N100 / 16GB RAM / Apacer 256GB NVMe）で動いてい�
   - `nvme0n1p2`: 2 GiB ext4（`/boot`、使用約 202 MiB）
   - `nvme0n1p3`: 235.4 GiB LVM（PV・LV ともに 235.4 GiB いっぱい、`ubuntu-vg/ubuntu-lv`、使用約 75 GiB / 空き 147 GiB）
   - スワップ: `/swapfile` 8 GiB（使用中）+ `/swap.img` 4 GiB（未使用）
-- 新しいディスク構成（`hosts/ubuntu/disko.nix`）:
+- 新しいディスク構成（`servers/hosts/ubuntu/disko.nix`）:
   - GPT、1 GiB vfat ESP（`/boot`）、残りを btrfs（`compress=zstd:1`、`@` / `@home` / `@nix` / `@log` / `@swap` **8 GiB** swapfile。16 GB RAM + Minecraft `-Xmx12G` での OOM 対策として現行 `/swapfile` 8 GiB と同容量を確保）
 - ネットワーク:
   - 有線 LAN `enp3s0`（MAC `e0:51:d8:1e:90:95`）
@@ -27,11 +29,11 @@ GMKtec NucBox G3（Intel N100 / 16GB RAM / Apacer 256GB NVMe）で動いてい�
   - タイムゾーンは現行の `Etc/UTC` から `Asia/Tokyo` へ変更しています。
   - `services.tailscale.useRoutingFeatures = "server"` により IPv4 に加えて IPv6 転送も有効になります（現行 Ubuntu は IPv4 のみ転送）。
 - 移行前に残っている `TODO`（秘密・任意項目のみ）:
-  - `/etc/win-credentials` の agenix 暗号化（`secrets/ubuntu-win-credentials.age`）
-  - `zstdvpn-server` 用の `SLOWLINK_PSK`（`~/slowflow-vpn/psk`）の agenix 暗号化（`secrets/ubuntu-zstdvpn-env.age`、`SLOWLINK_PSK=...` 形式）
+  - `/etc/win-credentials` の agenix 暗号化（`servers/secrets/ubuntu-win-credentials.age`）
+  - `zstdvpn-server` 用の `SLOWLINK_PSK`（`~/slowflow-vpn/psk`）の agenix 暗号化（`servers/secrets/ubuntu-zstdvpn-env.age`、`SLOWLINK_PSK=...` 形式）
   - ユニット外の秘密ファイル（`~/.hermes/.env`・`auth.json`、`~/siesta-bot/.env`、`~/.config/lecture-asr/gemini.env`、`publish-transcripts.sh` 用 git/gh 認証等）は退避から復元するか agenix へ移行
-  - （任意）NVMe を増設する予定があれば `hosts/ubuntu/disko.nix` の `/dev/nvme0n1` を `/dev/disk/by-id/...` に固定
-  - 公開鍵 4 本（`pi-lecture-upload` の `rrsync` 制限含む）、`hermes-gateway` / `siesta-bot` / `lecture-asr` / `lecture-publish` の実ユニット値、Minecraft 6 インスタンスの起動コマンド、単独 `docker run` の 7 コンテナ（`oci-containers`、`zstdvpn-server` の実 `Cmd` 含む）は `modules/nixos/ubuntu.nix` へ実測値を反映済み
+  - （任意）NVMe を増設する予定があれば `servers/hosts/ubuntu/disko.nix` の `/dev/nvme0n1` を `/dev/disk/by-id/...` に固定
+  - 公開鍵 4 本（`pi-lecture-upload` の `rrsync` 制限含む）、`hermes-gateway` / `siesta-bot` / `lecture-asr` / `lecture-publish` の実ユニット値、Minecraft 6 インスタンスの起動コマンド、単独 `docker run` の 7 コンテナ（`oci-containers`、`zstdvpn-server` の実 `Cmd` 含む）は `servers/modules/ubuntu.nix` へ実測値を反映済み
 
 ---
 
@@ -210,12 +212,12 @@ sudo systemctl start docker vpnserver
 | Tailscale 状態 | `/var/lib/tailscale/` | ノード ID と `100.124.196.22` / `fd7a:115c:a1e0::f101:c484` を維持するため（SSH の `Match LocalAddress` にも必要）。root 所有 |
 | Docker ボリューム | `/var/lib/docker/volumes/`（`ts-ubuntu-at-exit-state`、`immich_model-cache`、各 compose の named volume） | bind mount 分は `/home/mitac` に含まれる。named volume は `docker volume ls` で確認し、Docker 停止中にコピーまたは `tar` で抜く |
 | ローカルビルドの Docker イメージ | `docker save findsenryu4discord-app findsenryu4discord-migrate`（その他ローカルビルドがあれば同様） | `/var/lib/docker/volumes/` には含まれないため、そのまま戻す場合は `docker save` で退避する（または移行後に `docker compose build` で再ビルド） |
-| 各種 `.env`・認証ファイル | `~/.hermes/.env`、`~/.hermes/auth.json`、`~/siesta-bot/.env`、`~/.config/lecture-asr/gemini.env`、`~/slowflow-vpn/psk`、各 compose の `.env` | `/home/mitac` に含まれるが、漏れがないか個別確認する。`~/slowflow-vpn/psk` は agenix（`secrets/ubuntu-zstdvpn-env.age` に `SLOWLINK_PSK=...`）へ暗号化して管理する |
-| CIFS 資格情報 | `/etc/win-credentials` | root 所有（0600）。NixOS では agenix（`secrets/ubuntu-win-credentials.age`）へ暗号化して管理する |
+| 各種 `.env`・認証ファイル | `~/.hermes/.env`、`~/.hermes/auth.json`、`~/siesta-bot/.env`、`~/.config/lecture-asr/gemini.env`、`~/slowflow-vpn/psk`、各 compose の `.env` | `/home/mitac` に含まれるが、漏れがないか個別確認する。`~/slowflow-vpn/psk` は agenix（`servers/secrets/ubuntu-zstdvpn-env.age` に `SLOWLINK_PSK=...`）へ暗号化して管理する |
+| CIFS 資格情報 | `/etc/win-credentials` | root 所有（0600）。NixOS では agenix（`servers/secrets/ubuntu-win-credentials.age`）へ暗号化して管理する |
 
 ### 2-2. 退避コマンドの例（現行 Ubuntu 上で実行）
 
-移行前に現行のユニット定義と Minecraft 起動スクリプトも必ず控えておき、`modules/nixos/ubuntu.nix` の `TODO` を埋める材料にします:
+移行前に現行のユニット定義と Minecraft 起動スクリプトも必ず控えておきます:
 
 ```bash
 # ユーザー systemd ユニットの確認（TODO 解消用）
@@ -246,18 +248,22 @@ sudo cp -a /etc/win-credentials /tmp/ubuntu-sys-backup/cifs/
 # sudo cp -a /var/lib/docker/volumes/. /tmp/ubuntu-sys-backup/docker-volumes/
 ```
 
-退避した `/etc/win-credentials` と `~/slowflow-vpn/psk` の内容は、手元の NixOS マシンの `MySettings` で agenix に登録しておきます（平文を git に入れない）:
+退避した `/etc/win-credentials` と `~/slowflow-vpn/psk` の内容は、手元の NixOS マシンの `MySettings/servers/secrets/` で共通マスター公開鍵（`servers/secrets/master-pubkey.txt`）を使って agenix 暗号化しておきます（平文を git に入れない）:
 
 ```bash
-cd ~/MySettings
-secrets edit ubuntu-win-credentials
+cd ~/MySettings/servers/secrets
+
+# 共通マスター公開鍵で暗号化（/etc/agenix/master.key は Bitwarden `agenix-master-key` と同じ）
+sudo agenix -i /etc/agenix/master.key -r ./agenix-rules.nix -e ubuntu-win-credentials.age
 # エディタで username=... / password=... を貼り付けて保存
 
-secrets edit ubuntu-zstdvpn-env
+sudo agenix -i /etc/agenix/master.key -r ./agenix-rules.nix -e ubuntu-zstdvpn-env.age
 # エディタで SLOWLINK_PSK=... を記入して保存
 
-git add secrets/ubuntu-win-credentials.age secrets/ubuntu-zstdvpn-env.age
+git add ubuntu-win-credentials.age ubuntu-zstdvpn-env.age
 ```
+
+> デスクトップ側で `backup reconnect` を実行して `secrets/rclone-conf.age` を更新したときは、必要なら `cp secrets/rclone-conf.age servers/secrets/rclone-conf.age` でサーバー側にも反映してください。
 
 ---
 
@@ -283,7 +289,7 @@ git add secrets/ubuntu-win-credentials.age secrets/ubuntu-zstdvpn-env.age
 - **対策**:
   - できれば **自宅 LAN 内から `192.168.1.50` へ直接実行** する方が安全です（別 IP になっても LAN 内で発見でき、ポート転送に依存しません）。
   - 外からグローバル IP 経由で実行する場合は、途中で止まったときに現地で電源リセット／Clonezilla 復元ができるタイミングで行ってください。
-  - インストール後の NixOS 本体（`modules/nixos/ubuntu.nix`）では `MACAddress = "e0:51:d8:1e:90:95"` + `dhcpV4Config.ClientIdentifier = "mac"` を設定しているため、再起動後は MAC ベースの DHCP 予約と確実に一致します。
+  - インストール後の NixOS 本体（`servers/modules/ubuntu.nix`）では `MACAddress = "e0:51:d8:1e:90:95"` + `dhcpV4Config.ClientIdentifier = "mac"` を設定しているため、再起動後は MAC ベースの DHCP 予約と確実に一致します。
 
 ### 3-2. `--extra-files` で SSH ホスト鍵と agenix マスター鍵を同時配置（推奨）
 
@@ -313,7 +319,7 @@ sudo install -m 400 /etc/agenix/master.key "$temp/etc/agenix/master.key"
 # <PUBLIC_IP> は実際のグローバル IP（または LAN 内実行なら 192.168.1.50）に置き換える
 # 現在の Ubuntu に root 鍵ログインが無い場合は mitac@<PUBLIC_IP> で実行（sudo パスワード確認あり）
 nix run github:nix-community/nixos-anywhere -- \
-  --flake .#ubuntu \
+  --flake ./servers#ubuntu \
   --extra-files "$temp" \
   --target-host mitac@<PUBLIC_IP> \
   --ssh-port 22
@@ -322,13 +328,13 @@ nix run github:nix-community/nixos-anywhere -- \
 - 手元の PC がメモリ 8 GB のノート（Chromebook など）の場合、手元で全部ビルドするとメモリが厳しくなることがあります。その場合は `--build-on remote` を付けると、kexec 後の NucBox G3（16 GB RAM）側でビルドできます:
   ```bash
   nix run github:nix-community/nixos-anywhere -- \
-    --flake .#ubuntu \
+    --flake ./servers#ubuntu \
     --extra-files "$temp" \
     --build-on remote \
     --target-host mitac@<PUBLIC_IP> \
     --ssh-port 22
   ```
-- 完了すると自動で再起動し、新しい NixOS（`.#ubuntu`）が立ち上がります。
+- 完了すると自動で再起動し、新しい NixOS（`./servers#ubuntu`）が立ち上がります。
 
 ---
 
