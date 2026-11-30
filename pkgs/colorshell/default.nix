@@ -6,9 +6,11 @@
 # - 2-2: Background daemons (6 services) bar health pill + Control Center PageServices
 # - 2-3: JQuake live status indicator (systemd units + Hyprland open-window detection)
 # - 2-4: Unified Keep Screen On + Capsomnia (bar KeepAwake pill + Control Center TileKeepAwake & PageKeepAwake)
+# - 2-8: Power-save mode (bar PowerSave pill + Control Center TilePowerSave & PagePowerSave)
 # - 2-5: Startup sound bar indicator (state watcher + menu / toggle / play)
 # - 2-6: Direct bar launchers (Cheatsheet `?`, CPU/Mem -> btop, Network right-click & PageNetwork -> nmtui)
 # - 2-7: T3 Code agent-run pill + card (watches XDG_RUNTIME_DIR/agent-run-status.json)
+# - 2-9: Left vertical side-bar window (Updates / StartupSound / JQuake / Services / Tray)
 {
   baseColorshell,
   glib,
@@ -21,6 +23,7 @@ baseColorshell.overrideAttrs (old: {
     cp ${./src/modules/updates.ts} src/modules/updates.ts
     cp ${./src/modules/cc-nav.ts} src/modules/cc-nav.ts
     cp ${./src/modules/keep-awake.ts} src/modules/keep-awake.ts
+    cp ${./src/modules/power-save.ts} src/modules/power-save.ts
     cp ${./src/modules/restic.ts} src/modules/restic.ts
     cp ${./src/modules/services.ts} src/modules/services.ts
     cp ${./src/modules/jquake.ts} src/modules/jquake.ts
@@ -32,6 +35,7 @@ baseColorshell.overrideAttrs (old: {
     cp ${./src/window/bar/widgets/Clock.tsx} src/window/bar/widgets/Clock.tsx
     cp ${./src/window/bar/widgets/JQuake.tsx} src/window/bar/widgets/JQuake.tsx
     cp ${./src/window/bar/widgets/KeepAwake.tsx} src/window/bar/widgets/KeepAwake.tsx
+    cp ${./src/window/bar/widgets/PowerSave.tsx} src/window/bar/widgets/PowerSave.tsx
     cp ${./src/window/bar/widgets/ResticBackup.tsx} src/window/bar/widgets/ResticBackup.tsx
     cp ${./src/window/bar/widgets/Services.tsx} src/window/bar/widgets/Services.tsx
     cp ${./src/window/bar/widgets/StartupSound.tsx} src/window/bar/widgets/StartupSound.tsx
@@ -41,12 +45,16 @@ baseColorshell.overrideAttrs (old: {
     cp ${./src/window/bar/widgets/AgentRun.tsx} src/window/bar/widgets/AgentRun.tsx
     mkdir -p src/window/agent-run
     cp ${./src/window/agent-run/index.tsx} src/window/agent-run/index.tsx
+    mkdir -p src/window/side-bar
+    cp ${./src/window/side-bar/index.tsx} src/window/side-bar/index.tsx
 
     cp ${./src/window/center-window/index.tsx} src/window/center-window/index.tsx
 
     cp ${./src/window/control-center/widgets/BatteryInfo.tsx} src/window/control-center/widgets/BatteryInfo.tsx
     cp ${./src/window/control-center/widgets/tiles/KeepAwake.tsx} src/window/control-center/widgets/tiles/KeepAwake.tsx
+    cp ${./src/window/control-center/widgets/tiles/PowerSave.tsx} src/window/control-center/widgets/tiles/PowerSave.tsx
     cp ${./src/window/control-center/widgets/pages/KeepAwake.tsx} src/window/control-center/widgets/pages/KeepAwake.tsx
+    cp ${./src/window/control-center/widgets/pages/PowerSave.tsx} src/window/control-center/widgets/pages/PowerSave.tsx
     cp ${./src/window/control-center/widgets/pages/Network.tsx} src/window/control-center/widgets/pages/Network.tsx
     cp ${./src/window/control-center/widgets/pages/Services.tsx} src/window/control-center/widgets/pages/Services.tsx
 
@@ -61,22 +69,42 @@ baseColorshell.overrideAttrs (old: {
 
     substituteInPlace src/windows.ts \
       --replace-fail \
+        'import { Bar } from "./window/bar";' \
+        $'import { Bar } from "./window/bar";\nimport { SideBar } from "./window/side-bar";' \
+      --replace-fail \
         'import { OSD } from "./window/osd";' \
         $'import { OSD } from "./window/osd";\nimport { AgentRunCard } from "./window/agent-run";' \
       --replace-fail \
+        '"bar": Bar,' \
+        $'"bar": Bar,\n    "side-bar": SideBar,' \
+      --replace-fail \
         '"osd": OSD,' \
-        $'"osd": OSD,\n    "agent-run": AgentRunCard,'
+        $'"osd": OSD,\n    "agent-run": AgentRunCard,' \
+      --replace-fail \
+        $'    if(!Windows.getDefault().isOpen("bar"))\n        Windows.getDefault().open("bar");' \
+        $'    if(!Windows.getDefault().isOpen("bar"))\n        Windows.getDefault().open("bar");\n\n    if(!Windows.getDefault().isOpen("side-bar"))\n        Windows.getDefault().open("side-bar");'
+
+    substituteInPlace src/window/bar/widgets/Tray.tsx \
+      --replace-fail \
+        'export const Tray = () => {' \
+        'export const Tray = ({ orientation = Gtk.Orientation.HORIZONTAL }: { orientation?: Gtk.Orientation } = {}) => {' \
+      --replace-fail \
+        'return <Gtk.Box class={"tray transparent"} visible={variableToBoolean(items)} spacing={10}>' \
+        'return <Gtk.Box class={"tray transparent"} orientation={orientation} halign={Gtk.Align.CENTER} visible={variableToBoolean(items)} spacing={orientation === Gtk.Orientation.VERTICAL ? 8 : 10}>'
 
     substituteInPlace src/window/bar/index.tsx \
       --replace-fail \
+        'heightRequest={46}' \
+        'heightRequest={42}' \
+      --replace-fail \
         'import { Tray } from "./widgets/Tray";' \
-        $'import { Tray } from "./widgets/Tray";\nimport { Cheatsheet } from "./widgets/Cheatsheet";\nimport { ResticBackup } from "./widgets/ResticBackup";\nimport { SystemStats } from "./widgets/SystemStats";\nimport { KeepAwake } from "./widgets/KeepAwake";\nimport { Services } from "./widgets/Services";\nimport { JQuake } from "./widgets/JQuake";\nimport { StartupSound } from "./widgets/StartupSound";\nimport { Updates } from "./widgets/Updates";\nimport { AgentRun } from "./widgets/AgentRun";' \
+        $'import { Cheatsheet } from "./widgets/Cheatsheet";\nimport { ResticBackup } from "./widgets/ResticBackup";\nimport { SystemStats } from "./widgets/SystemStats";\nimport { KeepAwake } from "./widgets/KeepAwake";\nimport { PowerSave } from "./widgets/PowerSave";\nimport { AgentRun } from "./widgets/AgentRun";' \
       --replace-fail \
         '<Apps />' \
         $'<Apps />\n                    <Cheatsheet />' \
       --replace-fail \
         '<Tray />' \
-        $'<AgentRun />\n                    <ResticBackup />\n                    <SystemStats />\n                    <KeepAwake />\n                    <Services />\n                    <JQuake />\n                    <StartupSound />\n                    <Updates />\n                    <Tray />'
+        $'<AgentRun />\n                    <ResticBackup />\n                    <SystemStats />\n                    <PowerSave />\n                    <KeepAwake />'
 
     substituteInPlace src/widget/Notification.tsx \
       --replace-fail \
@@ -89,10 +117,10 @@ baseColorshell.overrideAttrs (old: {
     substituteInPlace src/window/control-center/index.tsx \
       --replace-fail \
         'import { Sliders } from "./widgets/Sliders";' \
-        $'import { Sliders } from "./widgets/Sliders";\nimport { BatteryInfo } from "./widgets/BatteryInfo";\nimport { PageKeepAwake } from "./widgets/pages/KeepAwake";\nimport { PageServices } from "./widgets/pages/Services";\nimport { registerControlCenterPages } from "../../modules/cc-nav";' \
+        $'import { Sliders } from "./widgets/Sliders";\nimport { BatteryInfo } from "./widgets/BatteryInfo";\nimport { PageKeepAwake } from "./widgets/pages/KeepAwake";\nimport { PagePowerSave } from "./widgets/pages/PowerSave";\nimport { PageServices } from "./widgets/pages/Services";\nimport { registerControlCenterPages } from "../../modules/cc-nav";' \
       --replace-fail \
         '<PageMicrophone $type="page" />' \
-        $'<PageMicrophone $type="page" />\n                                <PageKeepAwake $type="page" />\n                                <PageServices $type="page" />' \
+        $'<PageMicrophone $type="page" />\n                                <PageKeepAwake $type="page" />\n                                <PagePowerSave $type="page" />\n                                <PageServices $type="page" />' \
       --replace-fail \
         '<Sliders ccWindow={this as ControlCenterWindow} />' \
         $'<Sliders ccWindow={this as ControlCenterWindow} />\n                                    <BatteryInfo />' \
@@ -103,10 +131,10 @@ baseColorshell.overrideAttrs (old: {
     substituteInPlace src/window/control-center/widgets/tiles/index.tsx \
       --replace-fail \
         'import { TileNightLight } from "./NightLight";' \
-        $'import { TileNightLight } from "./NightLight";\nimport { TileKeepAwake } from "./KeepAwake";' \
+        $'import { TileNightLight } from "./NightLight";\nimport { TileKeepAwake } from "./KeepAwake";\nimport { TilePowerSave } from "./PowerSave";' \
       --replace-fail \
         '    TileNightLight' \
-        $'    TileNightLight,\n    TileKeepAwake'
+        $'    TileNightLight,\n    TileKeepAwake,\n    TilePowerSave'
 
     # Fix Chinese strings left in upstream ja_JP locale
     substituteInPlace src/i18n/lang/ja_JP.ts \
@@ -130,11 +158,17 @@ baseColorshell.overrideAttrs (old: {
 
     substituteInPlace src/window/control-center/widgets/Page.tsx \
       --replace-fail \
-        '<Gtk.ScrolledWindow hscrollbarPolicy={Gtk.PolicyType.NEVER} propagateNaturalHeight' \
-        '<Gtk.ScrolledWindow hscrollbarPolicy={Gtk.PolicyType.NEVER} propagateNaturalHeight={false} vexpand' \
+        'id, title, description, headerButtons, bottomButtons, ...props' \
+        'id, title, description, headerButtons, bottomButtons, overlay, ...props' \
+      --replace-fail \
+        $'                <Gtk.ScrolledWindow hscrollbarPolicy={Gtk.PolicyType.NEVER} propagateNaturalHeight\n                  vscrollbarPolicy={Gtk.PolicyType.AUTOMATIC}>\n\n                    <This this={this.#container} class="content" \n                      hexpand={false} orientation={Gtk.Orientation.VERTICAL}\n                      {...props} \n                    />\n                </Gtk.ScrolledWindow>' \
+        $'                <Gtk.Overlay hexpand vexpand $={(self: Gtk.Overlay) => {\n                    if (overlay instanceof Gtk.Widget) {\n                        self.add_overlay(overlay);\n                        self.set_measure_overlay(overlay, false);\n                    }\n                }}>\n                    <Gtk.ScrolledWindow hscrollbarPolicy={Gtk.PolicyType.NEVER} propagateNaturalHeight={false} vexpand\n                      vscrollbarPolicy={Gtk.PolicyType.AUTOMATIC}>\n\n                        <This this={this.#container} class="content" \n                          hexpand={false} orientation={Gtk.Orientation.VERTICAL}\n                          {...props} \n                        />\n                    </Gtk.ScrolledWindow>\n                </Gtk.Overlay>' \
       --replace-fail \
         'spacing={2} valign={Gtk.Align.END} vexpand>' \
-        'spacing={2} valign={Gtk.Align.END} vexpand={false}>'
+        'spacing={2} valign={Gtk.Align.END} vexpand={false}>' \
+      --replace-fail \
+        '        bottomButtons?: Array<Page.Button>;' \
+        $'        bottomButtons?: Array<Page.Button>;\n        overlay?: Gtk.Widget | JSX.Element;'
 
     substituteInPlace src/compositor/interface/hyprland/compositor.ts \
       --replace-fail \
@@ -157,8 +191,20 @@ baseColorshell.overrideAttrs (old: {
     printf '\n' >> data/css/osd.css
     cat ${./css/osd-extra.css} >> data/css/osd.css
 
+    substituteInPlace data/config/hyprland/rules.lua \
+      --replace-fail \
+        'floating-notifications|top-bar)$' \
+        'floating-notifications|top-bar|side-bar)$'
+
+    substituteInPlace data/config/hyprland/rules.conf \
+      --replace-fail \
+        'match:namespace = top-bar|control-center|center-window|runner|floating-notifications' \
+        'match:namespace = top-bar|side-bar|control-center|center-window|runner|floating-notifications'
+
     printf '\n' >> data/css/bar.css
     cat ${./css/bar-extra.css} >> data/css/bar.css
+    printf '\n' >> data/css/bar.css
+    cat ${./css/side-bar-extra.css} >> data/css/bar.css
 
     printf '\n' >> data/css/center-window.css
     cat ${./css/center-window-extra.css} >> data/css/center-window.css

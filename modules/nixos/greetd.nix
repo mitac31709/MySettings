@@ -16,7 +16,7 @@ let
   cursorSizeStr = toString theme.cursor.size;
 
   greeterLanMouseConfig = (pkgs.formats.toml { }).generate "greeter-lan-mouse.toml" {
-    port = lanMouse.port;
+    inherit (lanMouse) port;
     release_bind = lanMouse.releaseBind;
     authorized_fingerprints = lanMouse.authorizedFingerprints;
   };
@@ -164,8 +164,6 @@ let
   '';
 in
 {
-  fonts.packages = [ pkgs.nerd-fonts.jetbrains-mono ];
-
   # Keep the greeter's Hyprland isolated from user@<greeter>.service so it does not
   # start hyprland-session.target / graphical-session.target or D-Bus portals / AT-SPI
   # under the read-only /var/empty greeter user.
@@ -192,8 +190,6 @@ in
   services.gnome.gcr-ssh-agent.enable = false;
   security.pam.services.greetd.enableGnomeKeyring = true;
   security.pam.services.login.enableGnomeKeyring = true;
-  security.pam.services.greetd.fprintAuth = false;
-  security.pam.services.login.fprintAuth = false;
 
   # NumLock on before greetd (and as the default for new VTs).
   # Compositors that reset LED state still need their own session option.

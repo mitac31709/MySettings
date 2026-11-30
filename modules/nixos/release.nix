@@ -6,8 +6,8 @@
 # Bump `system.nixos.tags` when you want a readable label on the next rebuild.
 # Letters/digits/-/_/./: only. No Git tagging required.
 
-{ ... }:
+_:
 
 {
-  system.nixos.tags = [ "cc-click-rqs-minimized" ];
+  system.nixos.tags = [ "vaio-lte-povo" ];
 }

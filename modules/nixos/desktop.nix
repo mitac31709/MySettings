@@ -1,4 +1,4 @@
-# Graphical desktop stack: Hyprland (UWSM) + greetd/ReGreet + console-gui + portals.
+# Graphical desktop stack: Hyprland (UWSM) + Niri + greetd/tuigreet + console-gui + portals.
 {
   config,
   lib,
@@ -6,6 +6,23 @@
   ...
 }:
 
+let
+  pipewireUser = config.services.pipewire.enable && !config.services.pipewire.systemWide;
+  pulseaudioUser = config.services.pulseaudio.enable && !config.services.pulseaudio.systemWide;
+  audioUserUnits = [
+    (lib.mkIf pipewireUser (
+      {
+        pipewire.unitConfig.ConditionUser = "!@system";
+      }
+      // lib.optionalAttrs config.services.pipewire.pulse.enable {
+        pipewire-pulse.unitConfig.ConditionUser = "!@system";
+      }
+    ))
+    (lib.mkIf pulseaudioUser {
+      pulseaudio.unitConfig.ConditionUser = "!@system";
+    })
+  ];
+in
 {
   imports = [
     ./hyprland.nix
@@ -51,40 +68,13 @@
 
   # Audio user daemons default to ConditionUser=!root, so the greetd greeter
   # user (UID 994, HOME=/var/empty) starts them and fails creating state.
-  systemd.user.sockets = lib.mkMerge [
-    (lib.mkIf (config.services.pipewire.enable && !config.services.pipewire.systemWide) (
-      {
-        pipewire.unitConfig.ConditionUser = "!@system";
-      }
-      // lib.optionalAttrs config.services.pipewire.pulse.enable {
-        pipewire-pulse.unitConfig.ConditionUser = "!@system";
-      }
-    ))
-    (lib.mkIf (config.services.pulseaudio.enable && !config.services.pulseaudio.systemWide) {
-      pulseaudio.unitConfig.ConditionUser = "!@system";
-    })
-  ];
-  systemd.user.services = lib.mkMerge [
-    (lib.mkIf (config.services.pipewire.enable && !config.services.pipewire.systemWide) (
-      {
-        pipewire.unitConfig.ConditionUser = "!@system";
-      }
-      // lib.optionalAttrs config.services.pipewire.pulse.enable {
-        pipewire-pulse.unitConfig.ConditionUser = "!@system";
-      }
-    ))
-    (lib.mkIf
-      (
-        config.services.pipewire.enable
-        && config.services.pipewire.wireplumber.enable
-        && !config.services.pipewire.systemWide
-      )
-      {
+  systemd.user.sockets = lib.mkMerge audioUserUnits;
+  systemd.user.services = lib.mkMerge (
+    audioUserUnits
+    ++ [
+      (lib.mkIf (pipewireUser && config.services.pipewire.wireplumber.enable) {
         wireplumber.unitConfig.ConditionUser = "!@system";
-      }
-    )
-    (lib.mkIf (config.services.pulseaudio.enable && !config.services.pulseaudio.systemWide) {
-      pulseaudio.unitConfig.ConditionUser = "!@system";
-    })
-  ];
+      })
+    ]
+  );
 }

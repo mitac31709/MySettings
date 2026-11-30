@@ -60,7 +60,6 @@ let
     netTools
     ++ [
       pkgs.libnotify
-      pkgs.procps
     ]
   ) ../scripts/flake-update-check.sh;
   flakeUpdate =
@@ -75,7 +74,6 @@ let
         netTools
         ++ [
           pkgs.nix-output-monitor
-          pkgs.procps
         ]
       )
       ../scripts/flake-update.sh;
@@ -93,26 +91,28 @@ let
   ] ../scripts/secrets-tool.sh;
 in
 {
-  options.mitac.repoPath = lib.mkOption {
-    type = lib.types.str;
-    default = machine.repoPath;
-    description = ''
-      Working copy of this flake. rebuild and flake-update run Nix against
-      this directory. Change the default in lib/machine.nix.
-    '';
-  };
+  options.mitac = {
+    repoPath = lib.mkOption {
+      type = lib.types.str;
+      default = machine.repoPath;
+      description = ''
+        Working copy of this flake. rebuild and flake-update run Nix against
+        this directory. Change the default in lib/machine.nix.
+      '';
+    };
 
-  options.mitac.flakeHost = lib.mkOption {
-    type = lib.types.str;
-    default = if flakeTarget != null then flakeTarget else machine.flakeHost;
-    description = "nixosConfigurations name appended by rebuild.";
-  };
+    flakeHost = lib.mkOption {
+      type = lib.types.str;
+      default = if flakeTarget != null then flakeTarget else machine.flakeHost;
+      description = "nixosConfigurations name appended by rebuild.";
+    };
 
-  options.mitac.scripts = lib.mkOption {
-    type = lib.types.attrsOf lib.types.package;
-    internal = true;
-    default = { };
-    description = "Checkout scripts packaged into the Nix store.";
+    scripts = lib.mkOption {
+      type = lib.types.attrsOf lib.types.package;
+      internal = true;
+      default = { };
+      description = "Checkout scripts packaged into the Nix store.";
+    };
   };
 
   config = {

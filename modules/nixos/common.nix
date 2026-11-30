@@ -9,7 +9,7 @@ let
   machine = import ../../lib/machine.nix;
   theme = import ../../lib/theme.nix;
   p = theme.palette;
-  hiraginoDir = machine.hiraginoDir;
+  inherit (machine) hiraginoDir;
   # Pure eval cannot read an absolute path outside the flake: pathExists is
   # false, so `nix flake check` and machines without the fonts still evaluate.
   # rebuild adds --impure when the directory exists. pathExists is then real,
@@ -178,6 +178,9 @@ in
     enable = true;
     wifi.backend = "iwd";
   };
+  # Use systemd-resolved so NetworkManager, Tailscale, and Cloudflare WARP
+  # coordinate per-interface DNS via D-Bus instead of fighting over /etc/resolv.conf.
+  services.resolved.enable = true;
 
   # Avoid leaving networking down if activation stops NM then fails mid-switch
   # (seen with switch-to-configuration exit 101).
@@ -205,6 +208,10 @@ in
   # Chromebook RTC can wake in the past (seen as 2024-01-24) until NTP lands;
   # TLS then fails with "certificate is not yet valid". Keep timesyncd on.
   services.timesyncd.enable = true;
+
+  # Enable the setuid `pkexec` wrapper (`/run/wrappers/bin/pkexec`) so GUI/TUI
+  # tools that elevate via polkit (e.g. QDiskInfo, disktui) can authenticate.
+  security.polkit.enablePkexecWrapper = true;
 
   # Allow wheel users to trigger an immediate NTP resync (via `ntp-sync` /
   # cheatsheet) without granting broader unit control.

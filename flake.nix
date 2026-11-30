@@ -1,12 +1,5 @@
 {
-  description = "NixOS configuration for mitac (Hyprland (UWSM) + greetd, Chromebook delbin, VAIO & Raspberry Pi 5)";
-
-  nixConfig = {
-    extra-substituters = [ "https://nixos-raspberrypi.cachix.org" ];
-    extra-trusted-public-keys = [
-      "nixos-raspberrypi.cachix.org-1:4iMO9LXa8BqhU+Rpg6LQKiGa2lsNh/j2oiYLNOQ5sPI="
-    ];
-  };
+  description = "NixOS configuration for mitac (Hyprland (UWSM) + greetd, Chromebook delbin & VAIO)";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -59,15 +52,16 @@
       url = "github:OctoberPrayRain/HyprEndfield";
       flake = false;
     };
+    # Hyprshell v4.11.0-alpha.2 (live window previews in Alt+Tab switcher; nixpkgs ships 4.10.9).
+    hyprshell = {
+      url = "github:H3rmt/hyprshell/v4.11.0-alpha.2";
+      inputs.nixpkgs.follows = "nixpkgs";
+      inputs.home-manager.follows = "home-manager";
+    };
     # Vendor .debs (flake update re-fetches; see scripts/flake-update.sh).
     # Keep URL version in sync with uniclipboardVersion below (flake-update.sh).
     uniclipboard-deb = {
       url = "https://github.com/UniClipboard/UniClipboard/releases/download/v1.6.2/UniClipboard_1.6.2_amd64.deb";
-      flake = false;
-    };
-    # Keep URL version in sync with chatgptVersion below (flake-update.sh).
-    chatgpt-deb = {
-      url = "https://persistent.oaistatic.com/codex-app-prod/linux/deb/pool/main/c/chatgpt/chatgpt_26.1117.41037_amd64.deb";
       flake = false;
     };
     # Keep URL version in sync with grokBotVersion below (flake-update.sh).
@@ -75,9 +69,11 @@
       url = "https://downloads.cursor.com/grokbot/stable/a5927fa2ba82336a29f9343babd28b4c903abbb2/linux/x64/grok-bot_1.2.3_amd64.deb";
       flake = false;
     };
-    # Raspberry Pi 5 vendor kernel, firmware, bootloader, and SD image support.
-    # Do not follow nixpkgs so builds hit nixos-raspberrypi.cachix.org.
-    nixos-raspberrypi.url = "github:nvmd/nixos-raspberrypi/main";
+    # Keep URL version in sync with orcaIdeVersion below (flake-update.sh).
+    orca-ide-deb = {
+      url = "https://github.com/stablyai/orca/releases/download/v1.4.280/orca-ide_1.4.280_amd64.deb";
+      flake = false;
+    };
   };
 
   outputs =
@@ -86,19 +82,17 @@
       nixpkgs,
       home-manager,
       agenix,
-      alsa-ucm-conf-cros,
       bootvine,
-      nixos-raspberrypi,
       ...
     }@inputs:
     let
       system = "x86_64-linux";
       # Must match inputs.uniclipboard-deb URL (updated by scripts/flake-update.sh).
       uniclipboardVersion = "1.6.2";
-      # Must match inputs.chatgpt-deb URL (updated by scripts/flake-update.sh).
-      chatgptVersion = "26.1117.41037";
       # Must match inputs.grok-bot-deb URL (updated by scripts/flake-update.sh).
       grokBotVersion = "1.2.3";
+      # Must match inputs.orca-ide-deb URL (updated by scripts/flake-update.sh).
+      orcaIdeVersion = "1.4.280";
 
       mkHost =
         {
@@ -150,22 +144,27 @@
                     };
                     # Meltype Linux preview as Fcitx5 addon (not in nixpkgs).
                     meltype = final.callPackage ./pkgs/meltype { };
-                    # Official ChatGPT Linux desktop (Codex included); overrides darwin-only nixpkgs attr.
-                    chatgpt = final.callPackage ./pkgs/chatgpt {
-                      src = inputs.chatgpt-deb;
-                      version = chatgptVersion;
-                    };
                     # Official Grok Bot Linux desktop (Cursor / x.ai).
                     grok-bot = final.callPackage ./pkgs/grok-bot {
                       src = inputs.grok-bot-deb;
                       version = grokBotVersion;
                     };
+                    # Orca IDE: parallel agentic development desktop app (stablyai/orca).
+                    orca-ide = final.callPackage ./pkgs/orca-ide {
+                      src = inputs.orca-ide-deb;
+                      version = orcaIdeVersion;
+                    };
                     # 1.8.4 + Hyprland/XWayland AWT / sounds / no-update-prompt wrapper.
-                    jquake = final.callPackage ./pkgs/jquake { jquake = prev.jquake; };
-                    # OpenCode 2 CLI (nixpkgs still ships 1.x; pin npm linux-x64 binary).
-                    opencode = final.callPackage ./pkgs/opencode { };
+                    jquake = final.callPackage ./pkgs/jquake { inherit (prev) jquake; };
                     # Google Antigravity CLI (`agy`; binary from antigravity-public).
                     antigravity = final.callPackage ./pkgs/antigravity { };
+                    # Honor -no-imdkit and -password on Wayland text-input-v3 so
+                    # password prompts bypass Fcitx5/Meltype (upstream PR #2372).
+                    rofi-unwrapped = prev.rofi-unwrapped.overrideAttrs (old: {
+                      patches = (old.patches or [ ]) ++ [
+                        ./pkgs/rofi-prompt/rofi-wayland-no-imdkit.patch
+                      ];
+                    });
                     # Unified Rofi prompt helpers (Askpass, Pinentry, Polkit).
                     rofi-prompt = final.callPackage ./pkgs/rofi-prompt { };
                     # Wake-on-LAN SSH relay client (`wake-pc`) & desktop entry.
@@ -184,6 +183,8 @@
                     hyprendfield = final.callPackage ./pkgs/hyprendfield {
                       src = inputs.hyprendfield;
                     };
+                    # Hyprshell v4.11.0-alpha.2 for live window previews (nixpkgs ships 4.10.9).
+                    hyprshell = inputs.hyprshell.packages.${prev.stdenv.hostPlatform.system}.hyprshell;
                   }
                 )
               ];
@@ -214,47 +215,18 @@
         };
         # Legacy alias so existing `.#mitac` rebuild commands keep working.
         mitac = chromebook;
-        # Raspberry Pi 5 (8GB, aarch64) headless server.
-        raspberrypi = nixos-raspberrypi.lib.nixosSystem {
-          specialArgs = {
-            inherit inputs;
-            flakeTarget = "raspberrypi";
-          };
-          modules = [
-            agenix.nixosModules.default
-            ./hosts/raspberrypi
-          ];
-        };
       };
 
-      packages = {
-        ${system} = {
-          # Colorshell's T3 status bridge. Same sources the hosts install.
-          agent-run-status =
-            let
-              pkgs = import nixpkgs {
-                inherit system;
-                config.allowUnfree = true;
-              };
-            in
-            pkgs.callPackage ./pkgs/agent-run-status { };
-        };
-
-        aarch64-linux = {
-          # Pre-configured flashable SD card image for Raspberry Pi 5.
-          raspberrypi-sd-image =
-            (nixos-raspberrypi.lib.nixosSystem {
-              specialArgs = {
-                inherit inputs;
-                flakeTarget = "raspberrypi";
-              };
-              modules = [
-                agenix.nixosModules.default
-                nixos-raspberrypi.nixosModules.sd-image
-                ./hosts/raspberrypi
-              ];
-            }).config.system.build.sdImage;
-        };
+      packages.${system} = {
+        # Colorshell's T3 status bridge. Same sources the hosts install.
+        agent-run-status =
+          let
+            pkgs = import nixpkgs {
+              inherit system;
+              config.allowUnfree = true;
+            };
+          in
+          pkgs.callPackage ./pkgs/agent-run-status { };
       };
     };
 }

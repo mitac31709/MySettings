@@ -4,7 +4,7 @@
 {
   imports = [
     ./vaio/audio.nix
-    ./vaio/fingerprint.nix
+    ./vaio/lte.nix
     ./vaio/power.nix
   ];
 }

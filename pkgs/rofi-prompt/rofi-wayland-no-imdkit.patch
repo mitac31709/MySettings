@@ -1,0 +1,15 @@
+--- a/source/wayland/display.c
++++ b/source/wayland/display.c
+@@ -1728,8 +1728,10 @@
+   }
+ #endif
+   else if (strcmp(interface, zwp_text_input_manager_v3_interface.name) == 0) {
+-    wayland->text_input_manager = wl_registry_bind(
+-        registry, name, &zwp_text_input_manager_v3_interface, 1);
++    if (config.enable_imdkit && find_arg("-password") < 0) {
++      wayland->text_input_manager = wl_registry_bind(
++          registry, name, &zwp_text_input_manager_v3_interface, 1);
++    }
+   }
+ }
+ 

@@ -22,7 +22,12 @@ let
   lazyPlugins = import ./lazy-plugins.nix { inherit pkgs lib; };
   agentDesktop = pkgs.callPackage ../pkgs/agent-desktop { };
 
-  cursorPkg = theme.cursor.package pkgs;
+  defaultCursorIndexTheme = ''
+    [Icon Theme]
+    Name=Default
+    Comment=Default Cursor Theme
+    Inherits=${theme.cursor.name}
+  '';
   repoCursorsDir = ./cursors;
   localCursorPackages =
     if builtins.pathExists repoCursorsDir then
@@ -265,9 +270,15 @@ in
     };
     gtk3 = {
       colorScheme = "dark";
-      extraConfig.gtk-application-prefer-dark-theme = true;
+      extraConfig = {
+        gtk-application-prefer-dark-theme = true;
+        gtk-error-bell = false;
+      };
     };
-    gtk4.extraConfig.gtk-interface-color-scheme = "dark";
+    gtk4.extraConfig = {
+      gtk-interface-color-scheme = "dark";
+      gtk-error-bell = false;
+    };
   };
 
   # Packaged cursor themes go through home.pointerCursor. Local-only themes
@@ -276,7 +287,7 @@ in
   # over that directory, so emit the equivalent configuration directly.
   home.pointerCursor = lib.mkIf (theme.cursor.package != null) {
     enable = true;
-    package = cursorPkg;
+    package = theme.cursor.package pkgs;
     name = theme.cursor.name;
     size = theme.cursor.size;
     gtk.enable = true;
@@ -293,20 +304,10 @@ in
     inherit (theme.cursor) name size;
   };
   xdg.dataFile."icons/default/index.theme" = lib.mkIf (theme.cursor.package == null) {
-    text = ''
-      [Icon Theme]
-      Name=Default
-      Comment=Default Cursor Theme
-      Inherits=${theme.cursor.name}
-    '';
+    text = defaultCursorIndexTheme;
   };
   home.file.".icons/default/index.theme" = lib.mkIf (theme.cursor.package == null) {
-    text = ''
-      [Icon Theme]
-      Name=Default
-      Comment=Default Cursor Theme
-      Inherits=${theme.cursor.name}
-    '';
+    text = defaultCursorIndexTheme;
   };
   xresources.properties = lib.mkIf (theme.cursor.package == null) {
     "Xcursor.theme" = theme.cursor.name;
@@ -609,7 +610,7 @@ in
       zed-editor
       # Terminal Agent CLI (`cursor-agent`; also aliased as `agent`).
       cursor-cli
-      # OpenCode 2 terminal agent (`opencode`; pkgs/opencode overrides nixpkgs 1.x).
+      # OpenCode terminal agent (`opencode`, nixpkgs).
       opencode
       # Anthropic Claude Code CLI (`claude`).
       claude-code
@@ -644,6 +645,8 @@ in
       chatgpt
       # Grok Bot desktop agent. App menu: Grok Bot (`grok-bot`).
       grok-bot
+      # Orca IDE: parallel agentic development desktop app. App menu: Orca (`orca-ide`).
+      orca-ide
       # Earthquake map (pkgs/jquake: Hyprland/XWayland AWT fix + sounds cwd + http.agent).
       jquake
       onlyoffice-desktopeditors
@@ -658,7 +661,6 @@ in
       # wol-pc (Wake-on-LAN client): packaged via pkgs/wol-pc; reads agenix
       # (/run/agenix/wol-pc-env) or $WOL_PC_CONFIG.
       wol-pc
-      sshpass
       rofi-prompt
       tmux
       ripgrep
@@ -696,6 +698,8 @@ in
       # Qalculate! scientific calculator (Qt GUI `qalculate-qt` + CLI `qalc`).
       qalculate-qt
       libqalculate
+      # CrystalDiskInfo-like S.M.A.R.T. disk health GUI (Qt6, wraps smartctl).
+      qdiskinfo
       # Tilion Fortress: local stealth Chromium engine + `tilion` / `tilion-mcp` CLI (pkgs/tilion-fortress).
       tilion-fortress
     ]

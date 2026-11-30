@@ -1,6 +1,8 @@
 # Raspberry Pi 5（`raspberrypi`）NixOS 移行手順書
 
-現在 Raspberry Pi OS（Debian 12 bookworm）が動いている **Raspberry Pi 5（8GB / 28.8GB SD カード `mmcblk0`）** を、`nvmd/nixos-raspberrypi` ベースの NixOS（`.#raspberrypi`）へ移行するための手順です。
+現在 Raspberry Pi OS（Debian 12 bookworm）が動いている **Raspberry Pi 5（8GB / 28.8GB SD カード `mmcblk0`）** を、独立サブ flake **`./servers#raspberrypi`**（`servers/flake.nix` + `servers/flake.lock`、`nvmd/nixos-raspberrypi` ベース）の NixOS へ移行するための手順です。
+
+> **デスクトップ環境との分離**: サーバー構成は `servers/` 配下に独立した flake（`servers/flake.nix`・`servers/flake.lock`・`servers/hosts/raspberrypi/`・`servers/modules/raspberrypi/`・`servers/secrets/`）として切り離しています。デスクトップ側（`chromebook` / `vaio`）の `flake-update` やモジュール変更は `raspberrypi` へ波及せず、逆も同様です。`agenix` のマスター鍵（Bitwarden `agenix-master-key` → `/etc/agenix/master.key`）だけ同じ鍵で共有しています。
 
 この移行では **今使っている SD カード（28.8GB）を上書き** します。失敗しても元の Raspberry Pi OS に丸ごと戻せるように、**必ず「1. SD カード全体のバックアップ」を一番最初に完了してから** 進めてください。
 
@@ -146,13 +148,13 @@ sudo systemctl start redis-server ntopng lecture-recorder.timer lecture-upload.t
 | 退避対象 | パス / 取得方法（実測サイズ目安） | 移行後の使い道 |
 |---|---|---|
 | ホームフォルダ一式 | `/home/mitac`（約 1.7GB）、`/home/shimesaba`（**約 1.9GB**）、`/home/grokbot`（約 1.3MB） | lecture 関連、Drogon リポジトリ（`sangakusenshu`）、code-server 設定（`~/.config/code-server/config.yaml`）、WoL 中継スクリプト（`~/wol`, `~/wol-pc`）等（不要な `factorio.tar`・`.sdkman`、および認証情報が混入している `/home/shimesaba/.bash_history` は除いて OK） |
-| NetworkManager 接続 | `/etc/NetworkManager/system-connections/` | `Wired connection 1`（有線 802.1x）、`Hazamaru AP-tr`、`eduroam` を `secrets/raspberrypi-nm-connections.age` に暗号化登録 |
+| NetworkManager 接続 | `/etc/NetworkManager/system-connections/` | `Wired connection 1`（有線 802.1x）、`Hazamaru AP-tr`、`eduroam` を `servers/secrets/raspberrypi-nm-connections.age` に暗号化登録 |
 | Tailscale 状態 | `/var/lib/tailscale/` | 同じ Tailscale ノード名・IP（`100.71.240.112`）・exit node 設定を認証キー無しで引き継ぐ |
 | PostgreSQL 17 ダンプ | `sudo -u postgres pg_dumpall -p 5438 > pg17-all.sql`（クラスタ実測 約 39MB） | NixOS の PostgreSQL 17（ポート 5438）へそのままリストア（`/var/lib/postgresql` の生コピーより安全） |
-| usque 設定 | `/etc/usque/`（`config.json`, `up.sh`、約 12KB） | `config.json` は `secrets/raspberrypi-usque-config.age` へ。`up.sh` も配置して `--on-connect` から利用 |
-| hostapd / FreeAP 設定 | `/etc/hostapd/freeap.conf`, `/etc/freeap-notify.env`, `/etc/nftables.d/freeap-usque.nft`, `/var/lib/freeap-notify`（約 964KB） | `freeap.conf` は `secrets/raspberrypi-freeap-hostapd.age` へ、`freeap-notify.env` は `secrets/raspberrypi-freeap-notify-env.age` へ |
+| usque 設定 | `/etc/usque/`（`config.json`, `up.sh`、約 12KB） | `config.json` は `servers/secrets/raspberrypi-usque-config.age` へ。`up.sh` も配置して `--on-connect` から利用 |
+| hostapd / FreeAP 設定 | `/etc/hostapd/freeap.conf`, `/etc/freeap-notify.env`, `/etc/nftables.d/freeap-usque.nft`, `/var/lib/freeap-notify`（約 964KB） | `freeap.conf` は `servers/secrets/raspberrypi-freeap-hostapd.age` へ、`freeap-notify.env` は `servers/secrets/raspberrypi-freeap-notify-env.age` へ |
 | ntopng / Redis データ | `/var/lib/ntopng/`（**約 728MB**）、`/var/lib/redis/`（約 100KB）、`/etc/ntopng/ntopng.conf` | 計測履歴の引き継ぎ（`/var/lib/ntopng` は 728MB あるため退避先の空きに注意） |
-| 追加 CA 証明書 | `/usr/local/share/ca-certificates/burp-ca.crt`（939B） | 継続利用する場合、`modules/nixos/raspberrypi/default.nix` の `security.pki.certificateFiles` に追加 |
+| 追加 CA 証明書 | `/usr/local/share/ca-certificates/burp-ca.crt`（939B） | 継続利用する場合、`servers/modules/raspberrypi/default.nix` の `security.pki.certificateFiles` に追加 |
 | SSH ホスト鍵 | `/etc/ssh/ssh_host_*` | 再インストール後も他端末から `REMOTE HOST IDENTIFICATION HAS CHANGED` が出ないように引き継ぐ |
 | カスタムスクリプト・設定 | `/opt/lecture-recorder/`, `/etc/lecture-recorder/`, `/var/lib/lecrec/`（約 96KB）, `/usr/local/sbin/{campus-apload,freeap,ux302nc}*`, `/var/lib/campus-apload/`（約 7.4MB）, `/etc/udev/rules.d/99-ux302nc.rules`, `/etc/systemd/system/*.{service,timer}`, `/etc/sudoers.d/90-grokbot` | `/opt/lecture-recorder` とデータ類の復元（udev / `freeap-count-notify` / `campus-apload` / `ux302nc` / sudoers / SSH 公開鍵は Nix 側へ反映済み） |
 
@@ -206,16 +208,16 @@ sudo systemctl start redis-server ntopng
 
 SD カードを書き換える前に、手元の PC（このリポジトリ `MySettings`）で以下を準備してコミットしておくと移行がスムーズです。
 
-1. `secrets/` に以下の `.age` ファイルを `agenix -e`（`secrets/agenix-rules.nix` 利用）で作成する：
-   - `secrets/raspberrypi-nm-connections.age`（`Wired connection 1`・`Hazamaru AP-tr`・`eduroam` の 3 つの `.nmconnection` を `# === <名前> ===` 区切りで結合したもの。有線 802.1x がログイン無しで自動接続するよう `autoconnect=true`、`password-flags=0`、ユーザー制限 `permissions=` 無しを確認する）
-   - `secrets/raspberrypi-freeap-hostapd.age`（`/etc/hostapd/freeap.conf` の中身）
-   - `secrets/raspberrypi-usque-config.age`（`/etc/usque/config.json` の中身）
-   - `secrets/raspberrypi-freeap-notify-env.age`（`/etc/freeap-notify.env` の中身：`WEBHOOK=...`。`freeap-count-notify` と `campus-apload-report` / `final` で共通利用）
-   - `secrets/raspberrypi-lecture-timetable-env.age`（`/etc/lecture-recorder/timetable.env` の中身）
-   - `secrets/raspberrypi-lecture-upload-key.age`（`/var/lib/lecrec/.ssh/id_ed25519` に展開される `ubuntu` 書き込み専用 SSH 秘密鍵、`lecrec` 所有）
-   - （任意）`secrets/raspberrypi-code-server-env.age`（`config.yaml` ではなく環境変数でパスワードを渡す場合）
+1. `servers/secrets/` に以下の `.age` ファイルを `agenix -e`（`servers/secrets/agenix-rules.nix` 利用、`cd ~/MySettings/servers/secrets && RULES=./agenix-rules.nix agenix -e ...`）で作成する：
+   - `servers/secrets/raspberrypi-nm-connections.age`（`Wired connection 1`・`Hazamaru AP-tr`・`eduroam` の 3 つの `.nmconnection` を `# === <名前> ===` 区切りで結合したもの。有線 802.1x がログイン無しで自動接続するよう `autoconnect=true`、`password-flags=0`、ユーザー制限 `permissions=` 無しを確認する）
+   - `servers/secrets/raspberrypi-freeap-hostapd.age`（`/etc/hostapd/freeap.conf` の中身）
+   - `servers/secrets/raspberrypi-usque-config.age`（`/etc/usque/config.json` の中身）
+   - `servers/secrets/raspberrypi-freeap-notify-env.age`（`/etc/freeap-notify.env` の中身：`WEBHOOK=...`。`freeap-count-notify` と `campus-apload-report` / `final` で共通利用）
+   - `servers/secrets/raspberrypi-lecture-timetable-env.age`（`/etc/lecture-recorder/timetable.env` の中身）
+   - `servers/secrets/raspberrypi-lecture-upload-key.age`（`/var/lib/lecrec/.ssh/id_ed25519` に展開される `ubuntu` 書き込み専用 SSH 秘密鍵、`lecrec` 所有）
+   - （任意）`servers/secrets/raspberrypi-code-server-env.age`（`config.yaml` ではなく環境変数でパスワードを渡す場合）
 2. その他の確認事項・移行時の意図的な差分：
-   - （任意 TODO）必要に応じて `/usr/local/share/ca-certificates/burp-ca.crt` を `modules/nixos/raspberrypi/default.nix` の `security.pki.certificateFiles` に追加する（その他の udev / nftables / `up.sh` / 運用スクリプト / sudoers / SSH 公開鍵はすでに Nix 側へ反映済み）。
+   - （任意 TODO）必要に応じて `/usr/local/share/ca-certificates/burp-ca.crt` を `servers/modules/raspberrypi/default.nix` の `security.pki.certificateFiles` に追加する（その他の udev / nftables / `up.sh` / 運用スクリプト / sudoers / SSH 公開鍵はすでに Nix 側へ反映済み）。
    - **内蔵 Wi-Fi ファームウェア（`cyfmac43455-sdio.bin`）は標準（stock）版を使用**：旧 Raspberry Pi OS で `minimal` 版へ切り替えていたのは内蔵 `wlan0` で AP を試した際の名残のため、NixOS では `minimal` 版に固定せず標準版へ戻して運用する。
 
 ---
@@ -252,7 +254,7 @@ aarch64 マシン（または binfmt / aarch64 ビルダー環境）がある場
 
 ```bash
 # このリポジトリのルートで実行
-nix --accept-flake-config build .#packages.aarch64-linux.raspberrypi-sd-image
+nix --accept-flake-config build ./servers#packages.aarch64-linux.raspberrypi-sd-image
 
 zstd -d result/sd-image/*.img.zst -o raspberrypi-nixos.img
 sudo umount /dev/sdX* 2>/dev/null || true
@@ -261,7 +263,7 @@ sync
 ```
 
 > **学内 802.1x 環境での初回起動のコツ**
-> パターン 1（公式イメージ）を書き込んだ直後は、まだ学内 802.1x の資格情報が入っていません。初回だけ **自宅 LAN やテザリング、またはキーボード＋画面（もしくはシリアル `BOOT_UART=1`）** で起動して `/etc/agenix/master.key` を配置し、`.#raspberrypi` を適用すると安全です（または SD カードの `NIXOS_SD` パーティションを別 PC でマウントして `/mnt/etc/agenix/master.key` を先に置いておくこともできます）。
+> パターン 1（公式イメージ）を書き込んだ直後は、まだ学内 802.1x の資格情報が入っていません。初回だけ **自宅 LAN やテザリング、またはキーボード＋画面（もしくはシリアル `BOOT_UART=1`）** で起動して `/etc/agenix/master.key` を配置し、`./servers#raspberrypi` を適用すると安全です（または SD カードの `NIXOS_SD` パーティションを別 PC でマウントして `/mnt/etc/agenix/master.key` を先に置いておくこともできます）。
 
 ### 3-2. 導入後のリモート更新（`nixos-rebuild --target-host`）
 
@@ -270,7 +272,7 @@ NixOS 化が終わったら、以降は手元の PC（Chromebook / VAIO など�
 - **Raspberry Pi 側でビルドさせる場合（手元が x86_64 のとき標準）**：
 
   ```bash
-  nixos-rebuild switch --flake .#raspberrypi \
+  nixos-rebuild switch --flake ./servers#raspberrypi \
     --target-host mitac@raspberrypi \
     --build-host mitac@raspberrypi \
     --sudo
@@ -282,7 +284,7 @@ NixOS 化が終わったら、以降は手元の PC（Chromebook / VAIO など�
 - **Raspberry Pi 上で直接更新する場合**：
 
   ```bash
-  sudo nixos-rebuild switch --flake /home/mitac/MySettings#raspberrypi
+  sudo nixos-rebuild switch --flake /home/mitac/MySettings/servers#raspberrypi
   ```
 
 ---
@@ -310,9 +312,9 @@ sudo chmod 644 /etc/ssh/ssh_host_*_key.pub
 sudo systemctl restart sshd
 ```
 
-### ステップ 3：`.#raspberrypi` の初回適用と 802.1x ネットワーク確認
+### ステップ 3：`./servers#raspberrypi` の初回適用と 802.1x ネットワーク確認
 
-手元 PC から `nixos-rebuild switch --flake .#raspberrypi --target-host ... --build-host ... --sudo`（または Pi 上で直接 `nixos-rebuild switch`）を実行します。
+手元 PC から `nixos-rebuild switch --flake ./servers#raspberrypi --target-host ... --build-host ... --sudo`（または Pi 上で直接 `nixos-rebuild switch --flake /home/mitac/MySettings/servers#raspberrypi`）を実行します。
 
 - `raspberrypi-nm-profiles.service` が `/run/NetworkManager/system-connections/` に `Wired connection 1`・`Hazamaru AP-tr`・`eduroam` を展開します。
 - 再起動して **ログインしない状態のまま** 有線 `eth0` の 802.1x が自動で上がることを確認します。

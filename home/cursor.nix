@@ -2,7 +2,6 @@
 # Keeps ~/.config/Cursor/User/settings.json and ~/.cursor/argv.json writable so
 # in-app Settings changes work without EROFS, while reproducing declared keys.
 {
-  config,
   lib,
   pkgs,
   ...

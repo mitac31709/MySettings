@@ -144,15 +144,40 @@ let
     exec ${pactl} set-sink-volume @DEFAULT_SINK@ "''${new}%"
   '';
 
+  snipOverlayPkg = pkgs.callPackage ../pkgs/snip-overlay { };
+  snipThemeJson = pkgs.writeText "snip-overlay-theme.json" (
+    builtins.toJSON {
+      inherit (p)
+        bg
+        surface
+        surfaceAlt
+        surfaceHover
+        border
+        borderStrong
+        fg
+        fgSecondary
+        fgMuted
+        accent
+        accentAlt
+        accentSoft
+        danger
+        dangerSoft
+        ;
+      radiusPopup = theme.radius.popup;
+      radiusControl = theme.radius.control;
+    }
+  );
+
   screenshotBin = pkgs.writeShellApplication {
     name = "screenshot";
     runtimeInputs = [
       pkgs.coreutils
       pkgs.hyprshot
+      pkgs.jq
       pkgs.libnotify
-      pkgs.procps
       config.programs.rofi.package
       pkgs.satty
+      snipOverlayPkg
       pkgs.wl-clipboard
     ];
     text = ''
@@ -164,17 +189,17 @@ let
       if [ "$mode" = "menu" ]; then
         choice="$(
           printf '%s\n' \
-            "範囲選択 → Satty 編集 (Super+Shift+S / Shift+Print)" \
-            "全画面（出力） → Satty 切り抜き・編集 (Print)" \
-            "ウィンドウ → Satty 編集 (Super+Print)" \
+            "オーバーレイ（範囲・自由・ウィンドウ・全画面切替） (Super+Shift+S / Print)" \
+            "ウィンドウ選択モードで開始 (Super+Print)" \
+            "自由選択モードで開始" \
             "範囲選択 → 即クリップボード" \
-            "全画面（出力） → 即クリップボード" \
+            "全画面（出力） → 即クリップボード (Ctrl+Print)" \
             | rofi -dmenu -i -p 'スクリーンショット' || true
         )"
         case "$choice" in
-          "範囲選択 → Satty"*) mode="region" ;;
-          "全画面（出力） → Satty"*) mode="full" ;;
-          "ウィンドウ"*) mode="window" ;;
+          "オーバーレイ"*) mode="region" ;;
+          "ウィンドウ選択"*) mode="window" ;;
+          "自由選択"*) mode="freeform" ;;
           "範囲選択 → 即"*) mode="quick-region" ;;
           "全画面（出力） → 即"*) mode="quick-full" ;;
           *) exit 0 ;;
@@ -201,27 +226,37 @@ let
       tmp="$(mktemp --suffix=.png)"
       trap 'rm -f "$tmp"' EXIT
 
-      case "$mode" in
-        region)
-          hyprshot -m region -s -z -r >"$tmp" || exit 0
-          [ -s "$tmp" ] || exit 0
+      run_overlay() {
+        local init_mode="$1"
+        local init_action="$2"
+        local meta=""
+        meta="$(snip-overlay --mode "$init_mode" "--$init_action" --output "$tmp" --theme-json "${snipThemeJson}")" || exit 0
+        [ -s "$tmp" ] || exit 0
+        local final_action
+        final_action="$(printf '%s\n' "$meta" | jq -r '.action // "edit"')"
+        if [ "$final_action" = "quick" ]; then
+          wl-copy --type image/png < "$tmp"
+          notify-send "スクリーンショット" "クリップボードへコピーしました" >/dev/null 2>&1 || true
+        else
           open_satty "$tmp" arrow
+        fi
+      }
+
+      case "$mode" in
+        overlay|region)
+          run_overlay region edit
           ;;
-        full)
-          hyprshot -m output -s -z -r >"$tmp" || exit 0
-          [ -s "$tmp" ] || exit 0
-          open_satty "$tmp" crop
+        freeform)
+          run_overlay freeform edit
           ;;
         window)
-          hyprshot -m window -s -z -r >"$tmp" || exit 0
-          [ -s "$tmp" ] || exit 0
-          open_satty "$tmp" arrow
+          run_overlay window edit
+          ;;
+        full)
+          run_overlay full edit
           ;;
         quick-region)
-          hyprshot -m region -s -z -r >"$tmp" || exit 0
-          [ -s "$tmp" ] || exit 0
-          wl-copy --type image/png < "$tmp"
-          notify-send "スクリーンショット" "選択範囲をクリップボードへコピーしました" >/dev/null 2>&1 || true
+          run_overlay region quick
           ;;
         quick-full)
           hyprshot -m output -s -z -r >"$tmp" || exit 0
@@ -230,24 +265,13 @@ let
           notify-send "スクリーンショット" "全画面をクリップボードへコピーしました" >/dev/null 2>&1 || true
           ;;
         *)
-          printf 'Usage: screenshot [region|full|window|quick-region|quick-full|menu]\n' >&2
+          printf 'Usage: screenshot [overlay|region|freeform|window|full|quick-region|quick-full|menu]\n' >&2
           exit 2
           ;;
       esac
     '';
   };
   capsomniaPkg = pkgs.callPackage ../pkgs/capsomnia { };
-  # nixpkgs' hyprtasking pin (2026-09-20) predates Hyprland 0.57 CHLWorkspace API
-  # changes; track upstream PR #140 (Hyprland 0.57 support, 2026-11-10).
-  hyprtaskingPkg = pkgs.hyprlandPlugins.hyprtasking.overrideAttrs (_old: {
-    version = "0-unstable-2026-11-10";
-    src = pkgs.fetchFromGitHub {
-      owner = "raybbian";
-      repo = "hyprtasking";
-      rev = "04d2365d37f032af537b8d5c55efbfe15f01adc7";
-      hash = "sha256-KzxmA0lqTvZKq/AHdSu2juugkfXwLC6ywR4BeAfiIIg=";
-    };
-  });
 
   # Presentation marker toggled with `toggle-keep-screen-on` or Capsomnia Keep Display Awake.
   # XDG_RUNTIME_DIR is session-scoped so it clears automatically on logout.
@@ -816,8 +840,8 @@ let
     }
     {
       section = "起動・終了";
-      label = "ワークスペース俯瞰 (Hyprtasking: 左ドラッグ移動 / 右クリック選択 / 1-9ジャンプ / Esc終了)";
-      keys = "Alt+Tab / Alt+Shift+Tab / 4本指上スワイプ";
+      label = "ウィンドウ切替 (Hyprshell: Alt長押し中にTab/Shift+Tabで選択)";
+      keys = "Alt+Tab / Alt+Shift+Tab";
     }
     {
       section = "起動・終了";
@@ -915,6 +939,19 @@ let
     }
     {
       section = "ウィンドウ・WS";
+      label = "WS 10 TUI/CLI ダッシュボード起動（btop / OS詳細 / サービス / yazi / nmtui / shell）";
+      keys = "Super+0";
+      run = "ws10-dashboard";
+      mode = "exec";
+    }
+    {
+      section = "ウィンドウ・WS";
+      label = "WS 10 ダッシュボードをリセット再展開";
+      run = "ws10-dashboard --reset";
+      mode = "exec";
+    }
+    {
+      section = "ウィンドウ・WS";
       label = "マウス移動・リサイズ / WS スクロール";
       keys = "Super+左・右ドラッグ / Super+ホイール";
     }
@@ -930,28 +967,28 @@ let
     # スクショ・音量・輝度・履歴
     {
       section = "スクショ・音量・輝度";
-      label = "範囲選択 → Satty 編集・コピー (hyprshot)";
-      keys = "Super+Shift+S / Shift+Print";
+      label = "スクショオーバーレイ（上部バー / 1:範囲 2:自由 3:窓 4:全画面 E:編集切替）";
+      keys = "Super+Shift+S / Print / Shift+Print";
       run = "${lib.getExe screenshotBin} region";
       mode = "exec";
     }
     {
       section = "スクショ・音量・輝度";
-      label = "全画面（出力） → Satty 切り抜き・編集・コピー (hyprshot)";
-      keys = "Print";
-      run = "${lib.getExe screenshotBin} full";
-      mode = "exec";
-    }
-    {
-      section = "スクショ・音量・輝度";
-      label = "ウィンドウ → Satty 編集 (hyprshot)";
+      label = "ウィンドウ選択モードでスクショ開始";
       keys = "Super+Print";
       run = "${lib.getExe screenshotBin} window";
       mode = "exec";
     }
     {
       section = "スクショ・音量・輝度";
-      label = "スクショメニュー（即コピー含む）";
+      label = "全画面 → 即クリップボードコピー";
+      keys = "Ctrl+Print";
+      run = "${lib.getExe screenshotBin} quick-full";
+      mode = "exec";
+    }
+    {
+      section = "スクショ・音量・輝度";
+      label = "スクショメニュー（rofi）";
       run = "${lib.getExe screenshotBin} menu";
       mode = "exec";
     }
@@ -1017,7 +1054,7 @@ let
     }
     {
       section = inputSection;
-      label = "←↓↑→ ・ … など";
+      label = "←↓↑→ ・ … など（Meltype 日本語入力時・ZSymbols）";
       keys = "zh/zj/zk/zl / z/ z.";
     }
     {
@@ -1102,32 +1139,6 @@ let
       section = inputSection;
       label = "注: ELECOM を Mac のままにすると Ctrl↔Win が入れ替わる";
     }
-    (lib.optionals (!isChromebook) [
-      {
-        section = inputSection;
-        label = "指紋を登録（fprintd-enroll・数回タッチ／スワイプ）";
-        run = "fprintd-enroll";
-        mode = "term";
-      }
-      {
-        section = inputSection;
-        label = "登録済み指紋を確認 (fprintd-list)";
-        run = "fprintd-list \"$USER\"";
-        mode = "term";
-      }
-      {
-        section = inputSection;
-        label = "指紋認証テスト (fprintd-verify)";
-        run = "fprintd-verify";
-        mode = "term";
-      }
-      {
-        section = inputSection;
-        label = "登録済み指紋を全削除 (fprintd-delete)";
-        run = "fprintd-delete \"$USER\"";
-        mode = "show";
-      }
-    ])
     # Yazi / Neovim
     {
       section = "Yazi / Neovim";
@@ -1560,6 +1571,12 @@ let
       run = "atuin stats";
       mode = "term";
     }
+    {
+      section = "開発";
+      label = "直前のコマンドを sudo 付きで再実行（権限エラー時）";
+      run = "sudo !!  # bash の履歴展開 !! = 直前のコマンド";
+      mode = "show";
+    }
     # ディスク容量
     {
       section = "ディスク容量";
@@ -1724,6 +1741,12 @@ let
       section = "ネット・BT・WARP";
       label = "全 IF の IP";
       run = "ip -br addr";
+      mode = "term";
+    }
+    {
+      section = "ネット・BT・WARP";
+      label = "LTE モデム状態（SIM/電波）";
+      run = "mmcli -L && mmcli -m 0";
       mode = "term";
     }
     {
@@ -1935,14 +1958,32 @@ let
     }
     {
       section = "バックアップ";
-      label = "全体復元（home+システム・上書き・要注意）";
+      label = "次回起動時フル復元を予約（--from/--new-device/--rebuild/--reboot 可）";
+      run = "backup full-restore";
+      mode = "show";
+    }
+    {
+      section = "バックアップ";
+      label = "次回起動時フル復元の予約状態確認";
+      run = "backup full-restore --status";
+      mode = "term";
+    }
+    {
+      section = "バックアップ";
+      label = "次回起動時フル復元の予約キャンセル";
+      run = "backup full-restore --cancel";
+      mode = "show";
+    }
+    {
+      section = "バックアップ";
+      label = "全体復元（即時上書き・初回環境用・要注意）";
       run = "cd ~/MySettings && ./scripts/restore-on-nixos.sh";
       mode = "show";
     }
     {
       section = "バックアップ";
       label = "別端末から新端末復元（--from --new-device）";
-      run = "cd ~/MySettings && ./scripts/restore-on-nixos.sh --from vaio --new-device";
+      run = "backup full-restore --from vaio --new-device --rebuild";
       mode = "show";
     }
     {
@@ -2051,6 +2092,18 @@ let
       label = "画面常時オン (Capsomnia) 詳細設定（蓋閉じ維持・自動ロック・テザリング維持・自動オフ）";
       run = "${capsomniaPkg}/bin/capsomnia-settings";
       mode = "exec";
+    }
+    {
+      section = powerSection;
+      label = "省電力モード ON/OFF 切替（CPU・描画・輝度・BT・裏方サービス）";
+      run = "${lib.getExe config.mitac.scripts.powerSave} toggle";
+      mode = "exec";
+    }
+    {
+      section = powerSection;
+      label = "省電力モード状態確認";
+      run = "${lib.getExe config.mitac.scripts.powerSave} status";
+      mode = "term";
     }
     {
       section = powerSection;
@@ -2220,7 +2273,7 @@ let
         run = e.run or null;
         mode = e.mode or null;
         keys = e.keys or null;
-        label = e.label;
+        inherit (e) label;
       }) cheatsheetEntries
     )
   );
@@ -2303,6 +2356,7 @@ in
     pkgs.playerctl
     pkgs.jq
     hyprExec
+    snipOverlayPkg
     screenshotBin
     jquakeOpen
     jquakeToggle
@@ -2313,7 +2367,42 @@ in
     openFlakeUpdate
     agentRunStatus
     pkgs.hyprendfield
+    pkgs.hyprshell
   ];
+
+  # Hyprshell (Windows-style Alt+Tab window switcher with live previews; registers binds via Hyprland Lua IPC).
+  xdg.configFile."hyprshell/config.toml".text = ''
+    version = 5
+
+    [windows]
+    scale = 8.5
+    items_per_row = 5
+
+    [windows.switch]
+    modifier = "alt"
+    filter_by = []
+    switch_workspaces = false
+    live_preview = true
+  '';
+
+  systemd.user.services.hyprshell = {
+    Unit = {
+      Description = "Hyprshell Window Switcher Daemon";
+      PartOf = [ "graphical-session.target" ];
+      After = [ "graphical-session.target" ];
+      StartLimitIntervalSec = 30;
+      StartLimitBurst = 5;
+    };
+    Service = {
+      ExecStart = "${lib.getExe pkgs.hyprshell} -c %h/.config/hyprshell/config.toml run";
+      Environment = [ "HYPRSHELL_EXPERIMENTAL=1" ];
+      Restart = "on-failure";
+      RestartSec = 2;
+    };
+    Install = {
+      WantedBy = [ "graphical-session.target" ];
+    };
+  };
 
   # HyprEndfield (Arknights: Endfield HUD overlay) background daemon.
   systemd.user.services.hyprendfield = {
@@ -2359,7 +2448,6 @@ in
     portalPackage = null; # Provided by NixOS xdg.portal
     systemd.enable = false; # UWSM manages graphical-session.target
     xwayland.enable = true;
-    plugins = [ hyprtaskingPkg ];
 
     settings = {
       monitor = {
@@ -2371,8 +2459,8 @@ in
 
       config = {
         general = {
-          gaps_in = 5;
-          gaps_out = 10;
+          gaps_in = 3;
+          gaps_out = 4;
           border_size = 2;
           resize_on_border = true;
           allow_tearing = false;
@@ -2478,6 +2566,7 @@ in
           key_press_enables_dpms = true;
           animate_manual_resizes = true;
           animate_mouse_windowdragging = true;
+          bell_sound = "none";
         };
 
         binds = {
@@ -2575,6 +2664,13 @@ in
           blur = true;
           ignore_alpha = 0.1;
         }
+        {
+          name = "snip-overlay-no-anim";
+          match = {
+            namespace = "^snip-overlay$";
+          };
+          no_anim = true;
+        }
       ];
     };
 
@@ -2582,7 +2678,6 @@ in
       -- Cursor theme/size (from lib/theme.nix) & Colorshell wallpaper directory
       hl.env("XCURSOR_THEME", ${builtins.toJSON theme.cursor.name})
       hl.env("XCURSOR_SIZE", ${builtins.toJSON cursorSizeStr})
-      hl.env("HYPRCURSOR_THEME", ${builtins.toJSON theme.cursor.name})
       hl.env("HYPRCURSOR_SIZE", ${builtins.toJSON cursorSizeStr})
       ${lib.optionalString theme.cursor.hyprcursor ''hl.env("HYPRCURSOR_THEME", ${builtins.toJSON theme.cursor.name})''}
       hl.env("WALLPAPERS", os.getenv("HOME") .. "/wallpapers")
@@ -2674,10 +2769,11 @@ in
       hl.bind(mod .. " + ALT + S", hl.dsp.window.move({ workspace = "special:magic" }))
 
       -- Screenshots & color picker
-      hl.bind(mod .. " + SHIFT + S", hl.dsp.exec_cmd(${builtins.toJSON "${lib.getExe screenshotBin} region"}), { dont_inhibit = true })
-      hl.bind(mod .. " + Print",     hl.dsp.exec_cmd(${builtins.toJSON "${lib.getExe screenshotBin} window"}), { dont_inhibit = true })
-      hl.bind("Print",               hl.dsp.exec_cmd(${builtins.toJSON "${lib.getExe screenshotBin} full"}),   { dont_inhibit = true })
-      hl.bind("SHIFT + Print",       hl.dsp.exec_cmd(${builtins.toJSON "${lib.getExe screenshotBin} region"}), { dont_inhibit = true })
+      hl.bind(mod .. " + SHIFT + S", hl.dsp.exec_cmd(${builtins.toJSON "${lib.getExe screenshotBin} region"}),     { dont_inhibit = true })
+      hl.bind(mod .. " + Print",     hl.dsp.exec_cmd(${builtins.toJSON "${lib.getExe screenshotBin} window"}),     { dont_inhibit = true })
+      hl.bind("Print",               hl.dsp.exec_cmd(${builtins.toJSON "${lib.getExe screenshotBin} region"}),     { dont_inhibit = true })
+      hl.bind("SHIFT + Print",       hl.dsp.exec_cmd(${builtins.toJSON "${lib.getExe screenshotBin} region"}),     { dont_inhibit = true })
+      hl.bind("CTRL + Print",        hl.dsp.exec_cmd(${builtins.toJSON "${lib.getExe screenshotBin} quick-full"}), { dont_inhibit = true })
       hl.bind(mod .. " + SHIFT + P", hl.dsp.exec_cmd(${builtins.toJSON "${hyprpickerBin} -a"}))
 
       -- Focus navigation (Super+L is reserved exclusively for hyprlock; use Super+Right for right focus)
@@ -2721,60 +2817,7 @@ in
       hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd(${builtins.toJSON "${brightnessctl} set 5%-"}), { locked = true, repeating = true })
       hl.bind(mod .. " + Escape",      hl.dsp.exec_cmd(${builtins.toJSON "${idleDpmsOffCmd}"}), { locked = true })
 
-      -- Hyprtasking: workspace overview (Alt+Tab / Alt+Shift+Tab, Esc to close)
-      hl.config({
-        plugin = {
-          hyprtasking = {
-            layout = "grid",
-            gap_size = 10,
-            bg_color = 0xff${p.bgHex},
-            border_size = 2,
-            exit_on_hovered = false,
-            warp_on_move_window = 1,
-            close_overview_on_reload = true,
-            drag_button = 0x110,
-            select_button = 0x111,
-            jump = {
-              enabled = true,
-              show_workspace_names = false,
-              label_color = 0xff${p.fgHex},
-              label_background = 0xcc${p.surfaceHex},
-              label_size = 32,
-            },
-            gestures = {
-              enabled = true,
-              move_fingers = 3,
-              move_distance = 300,
-              open_fingers = 4,
-              open_distance = 300,
-              open_positive = true,
-            },
-            grid = {
-              rows = 3,
-              cols = 3,
-              loop = false,
-              layers = 1,
-              loop_layers = true,
-              gaps_use_aspect_ratio = true,
-            },
-          },
-        },
-      })
-      hl.bind("ALT + TAB", function()
-        if hl.plugin and hl.plugin.hyprtasking then
-          hl.plugin.hyprtasking.toggle("cursor")
-        end
-      end)
-      hl.bind("ALT + SHIFT + TAB", function()
-        if hl.plugin and hl.plugin.hyprtasking then
-          hl.plugin.hyprtasking.toggle("all")
-        end
-      end)
-      hl.bind("escape", function()
-        if hl.plugin and hl.plugin.hyprtasking and hl.plugin.hyprtasking.is_active() then
-          hl.plugin.hyprtasking.toggle("all")
-        end
-      end, { non_consuming = true })
+      -- Alt+Tab / Alt+Shift+Tab window switching is managed by hyprshell.service.
 
       -- Interactive resize submap
       hl.define_submap("resize", "escape", function()
@@ -2842,6 +2885,9 @@ in
       clock = {
         date_format = "%a %m-%d %H:%M:%S";
       };
+      workspaces = {
+        always_show_id = true;
+      };
       notifications = {
         position_h = "right";
         position_v = "top";
@@ -2898,6 +2944,7 @@ in
         "COLORSHELL_CAPS_CMD=${capsomniaPkg}/bin/cpsm"
         "COLORSHELL_CAPS_SETTINGS_CMD=${capsomniaPkg}/bin/capsomnia-settings"
         "COLORSHELL_CAPS_MENU_CMD=${capsomniaPkg}/bin/capsomnia-menu"
+        "COLORSHELL_POWER_SAVE_CMD=${lib.getExe config.mitac.scripts.powerSave}"
         "COLORSHELL_JQUAKE_OPEN_CMD=${lib.getExe jquakeOpen}"
         "COLORSHELL_JQUAKE_TOGGLE_CMD=${lib.getExe jquakeToggle}"
         "COLORSHELL_JQUAKE_MENU_CMD=${lib.getExe jquakeMenu}"
@@ -2991,12 +3038,7 @@ in
       };
       auth = {
         pam.enabled = true;
-        fingerprint = {
-          enabled = !isChromebook;
-          ready_message = "󰈷 指紋認証でロック解除可能";
-          present_message = "󰈷 指紋を読み取り中…";
-          retry_delay = 250;
-        };
+        fingerprint.enabled = false;
       };
       background = [
         {
@@ -3090,22 +3132,6 @@ in
           position = "0, 18";
           halign = "center";
           valign = "bottom";
-        }
-      ]
-      ++ lib.optionals (!isChromebook) [
-        {
-          monitor = "";
-          text = "$FPRINTPROMPT";
-          color = "rgb(${p.accentHex})";
-          font_size = 14;
-          font_family = "Adwaita Sans";
-          position = "0, -104";
-          halign = "center";
-          valign = "center";
-          shadow_passes = 1;
-          shadow_size = 2;
-          shadow_color = "rgb(${p.bgHex})";
-          shadow_boost = 0.35;
         }
       ];
       input-field = [

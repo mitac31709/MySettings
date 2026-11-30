@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Compare pinned .deb versions, custom pkgs/, installed npm globals (dsh-tui),
 # and flake inputs (GitHub + git) to upstream tips.
-# Writes $XDG_RUNTIME_DIR/flake-update-status for waybar (does not mutate the flake).
+# Writes $XDG_RUNTIME_DIR/flake-update-status for Colorshell (does not mutate the flake).
 set -u
 
 # Packaged command passes the checkout. A direct ./scripts run uses this tree.
@@ -94,19 +94,6 @@ else
   fail_fetch "UniClipboard release fetch failed"
 fi
 
-# --- ChatGPT (.deb) ---
-chatgpt_cur="$(current_ver chatgptVersion)"
-if chatgpt_ver="$(
-  curl -fsSL --max-time 20 https://persistent.oaistatic.com/codex-app-prod/linux/deb/dists/stable/main/binary-amd64/Packages 2>/dev/null |
-    awk '/^Package: chatgpt$/{p=1;next} p&&/^Version:/{print $2;exit} p&&/^$/{exit}'
-)"; then
-  if [[ -n "$chatgpt_ver" && -n "$chatgpt_cur" && "$chatgpt_ver" != "$chatgpt_cur" ]]; then
-    note $'\uf075' "gpt" "ChatGPT ${chatgpt_cur}→${chatgpt_ver}"
-  fi
-else
-  fail_fetch "ChatGPT Packages fetch failed"
-fi
-
 # --- Grok Bot (.deb) ---
 grok_cur="$(current_ver grokBotVersion)"
 if grok_bot_url="$(
@@ -122,6 +109,17 @@ else
   fail_fetch "Grok Bot download page fetch failed"
 fi
 
+# --- Orca IDE (.deb) ---
+orca_cur="$(current_ver orcaIdeVersion)"
+if orca_json="$(gh_curl https://api.github.com/repos/stablyai/orca/releases/latest 2>/dev/null)"; then
+  orca_ver="$(printf '%s\n' "$orca_json" | jq -r '.tag_name // empty' | sed 's/^v//')"
+  if [[ -n "$orca_ver" && -n "$orca_cur" && "$orca_ver" != "$orca_cur" ]]; then
+    note $'\uf121' "orca" "Orca IDE ${orca_cur}→${orca_ver}"
+  fi
+else
+  fail_fetch "Orca IDE release fetch failed"
+fi
+
 # --- Custom pkgs/ (jquake stays pinned at 1.8.4) ---
 mel_cur="$(pkg_attr meltype version)"
 if mel_json="$(gh_curl https://api.github.com/repos/yksr-melt/Meltype/releases/latest 2>/dev/null)"; then
@@ -131,16 +129,6 @@ if mel_json="$(gh_curl https://api.github.com/repos/yksr-melt/Meltype/releases/l
   fi
 else
   fail_fetch "Meltype release fetch failed"
-fi
-
-oc_cur="$(pkg_attr opencode version)"
-if oc_json="$(curl -fsSL --max-time 20 https://registry.npmjs.org/@opencode/cli-linux-x64/latest 2>/dev/null)"; then
-  oc_ver="$(printf '%s\n' "$oc_json" | jq -r '.version // empty')"
-  if [[ -n "$oc_ver" && -n "$oc_cur" && "$oc_ver" != "$oc_cur" ]]; then
-    note $'\uf121' "opcd" "OpenCode ${oc_cur}→${oc_ver}"
-  fi
-else
-  fail_fetch "OpenCode npm registry fetch failed"
 fi
 
 agy_cur="$(pkg_attr antigravity version)"
@@ -289,7 +277,6 @@ fi
 
 tmp="${status_file}.tmp.$$"
 printf '%s\n' "$json_out" >"$tmp" && mv -f "$tmp" "$status_file"
-pkill -SIGRTMIN+9 -x waybar >/dev/null 2>&1 || true
 
 # Notify Colorshell / desktop session when a background check discovers new updates.
 if ((n > 0)) && [[ ! -t 1 ]] && command -v notify-send >/dev/null 2>&1; then

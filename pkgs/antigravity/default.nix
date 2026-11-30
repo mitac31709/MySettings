@@ -12,7 +12,7 @@
   fetchurl,
 }:
 
-stdenvNoCC.mkDerivation (finalAttrs: {
+stdenvNoCC.mkDerivation {
   pname = "antigravity";
   version = "1.5.14";
 
@@ -44,4 +44,4 @@ stdenvNoCC.mkDerivation (finalAttrs: {
     mainProgram = "agy";
     sourceProvenance = with lib.sourceTypes; [ binaryNativeCode ];
   };
-})
+}

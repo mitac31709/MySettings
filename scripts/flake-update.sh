@@ -70,7 +70,7 @@ prefetch_hash() {
   nix store prefetch-file --json "$@" | jq -r '.hash'
 }
 
-echo "==> Checking .deb URLs (UniClipboard / ChatGPT / Grok Bot)"
+echo "==> Checking .deb URLs (UniClipboard / Grok Bot / Orca IDE)"
 uc_json="$(gh_curl https://api.github.com/repos/UniClipboard/UniClipboard/releases/latest)"
 tag="$(printf '%s\n' "$uc_json" | jq -r '.tag_name // empty')"
 if [[ -z "$tag" ]]; then
@@ -79,16 +79,6 @@ if [[ -z "$tag" ]]; then
 fi
 uc_ver="${tag#v}"
 uc_url="https://github.com/UniClipboard/UniClipboard/releases/download/v${uc_ver}/UniClipboard_${uc_ver}_amd64.deb"
-
-chatgpt_ver="$(
-  curl -fsSL https://persistent.oaistatic.com/codex-app-prod/linux/deb/dists/stable/main/binary-amd64/Packages |
-    awk '/^Package: chatgpt$/{p=1;next} p&&/^Version:/{print $2;exit} p&&/^$/{exit}'
-)"
-if [[ -z "$chatgpt_ver" ]]; then
-  echo "flake-update: could not parse ChatGPT package version" >&2
-  exit 1
-fi
-chatgpt_url="https://persistent.oaistatic.com/codex-app-prod/linux/deb/pool/main/c/chatgpt/chatgpt_${chatgpt_ver}_amd64.deb"
 
 grok_bot_url="$(
   curl -fsSL https://cursor.com/download/bot |
@@ -105,11 +95,20 @@ if [[ -z "$grok_bot_ver" ]]; then
   exit 1
 fi
 
-"${py[@]}" - "$root/flake.nix" "$uc_ver" "$uc_url" "$chatgpt_ver" "$chatgpt_url" "$grok_bot_ver" "$grok_bot_url" <<'PY'
+orca_json="$(gh_curl https://api.github.com/repos/stablyai/orca/releases/latest)"
+orca_tag="$(printf '%s\n' "$orca_json" | jq -r '.tag_name // empty')"
+if [[ -z "$orca_tag" ]]; then
+  echo "flake-update: could not parse Orca IDE latest tag" >&2
+  exit 1
+fi
+orca_ver="${orca_tag#v}"
+orca_url="https://github.com/stablyai/orca/releases/download/v${orca_ver}/orca-ide_${orca_ver}_amd64.deb"
+
+"${py[@]}" - "$root/flake.nix" "$uc_ver" "$uc_url" "$grok_bot_ver" "$grok_bot_url" "$orca_ver" "$orca_url" <<'PY'
 import pathlib, re, sys
 
 path = pathlib.Path(sys.argv[1])
-uc_ver, uc_url, chatgpt_ver, chatgpt_url, grok_bot_ver, grok_bot_url = sys.argv[2:8]
+uc_ver, uc_url, grok_bot_ver, grok_bot_url, orca_ver, orca_url = sys.argv[2:8]
 text = path.read_text()
 
 replacements = [
@@ -119,17 +118,17 @@ replacements = [
         uc_url,
         "uniclipboard-deb url",
     ),
-    (r'(chatgptVersion\s*=\s*")[^"]*(";)', chatgpt_ver, "chatgptVersion"),
-    (
-        r'(chatgpt-deb\s*=\s*\{(?:\$\{[^}]*\}|[^}])*?url\s*=\s*")[^"]*(")',
-        chatgpt_url,
-        "chatgpt-deb url",
-    ),
     (r'(grokBotVersion\s*=\s*")[^"]*(";)', grok_bot_ver, "grokBotVersion"),
     (
         r'(grok-bot-deb\s*=\s*\{(?:\$\{[^}]*\}|[^}])*?url\s*=\s*")[^"]*(")',
         grok_bot_url,
         "grok-bot-deb url",
+    ),
+    (r'(orcaIdeVersion\s*=\s*")[^"]*(";)', orca_ver, "orcaIdeVersion"),
+    (
+        r'(orca-ide-deb\s*=\s*\{(?:\$\{[^}]*\}|[^}])*?url\s*=\s*")[^"]*(")',
+        orca_url,
+        "orca-ide-deb url",
     ),
 ]
 
@@ -142,15 +141,15 @@ old = path.read_text()
 if text != old:
     path.write_text(text)
     print(f"UniClipboard → {uc_ver}")
-    print(f"ChatGPT → {chatgpt_ver}")
     print(f"Grok Bot → {grok_bot_ver}")
+    print(f"Orca IDE → {orca_ver}")
 else:
     print(f"UniClipboard already {uc_ver}")
-    print(f"ChatGPT already {chatgpt_ver}")
     print(f"Grok Bot already {grok_bot_ver}")
+    print(f"Orca IDE already {orca_ver}")
 PY
 
-echo "==> Checking custom pkgs/ (Meltype / OpenCode / Antigravity / wol-pc; JQuake pinned at 1.8.4)"
+echo "==> Checking custom pkgs/ (Meltype / Antigravity / wol-pc; JQuake pinned at 1.8.4)"
 
 # --- Meltype ---
 mel_cur="$(pkg_attr meltype version)"
@@ -186,41 +185,6 @@ print(f"Meltype → {ver}")
 PY
 else
   echo "Meltype already ${mel_ver}"
-fi
-
-# --- OpenCode ---
-oc_cur="$(pkg_attr opencode version)"
-oc_meta="$(curl -fsSL https://registry.npmjs.org/@opencode/cli-linux-x64/latest)"
-oc_ver="$(printf '%s\n' "$oc_meta" | jq -r '.version // empty')"
-oc_tarball="$(printf '%s\n' "$oc_meta" | jq -r '.dist.tarball // empty')"
-if [[ -z "$oc_ver" || -z "$oc_tarball" ]]; then
-  echo "flake-update: could not parse OpenCode latest release" >&2
-  exit 1
-fi
-if [[ "$oc_ver" != "$oc_cur" ]]; then
-  echo "OpenCode: prefetching ${oc_cur} -> ${oc_ver}..."
-  oc_hash="$(prefetch_hash "$oc_tarball")"
-  if [[ -z "$oc_hash" ]]; then
-    echo "flake-update: failed to prefetch OpenCode ${oc_ver}" >&2
-    exit 1
-  fi
-  "${py[@]}" - "$root/pkgs/opencode/default.nix" "$oc_ver" "$oc_hash" <<'PY'
-import pathlib, re, sys
-p = pathlib.Path(sys.argv[1])
-ver, h = sys.argv[2:4]
-t = p.read_text()
-for pat, val, lbl in [
-    (r'(  version\s*=\s*")[^"]*(";)', ver, "opencode version"),
-    (r'(src\s*=\s*fetchurl\s*\{(?:\$\{[^}]*\}|[^}])*?hash\s*=\s*")[^"]*(";)', h, "opencode hash"),
-]:
-    t, n = re.subn(pat, rf"\g<1>{val}\2", t, count=1, flags=re.S)
-    if n != 1:
-        sys.exit(f"flake-update: expected one {lbl} (got {n})")
-p.write_text(t)
-print(f"OpenCode → {ver}")
-PY
-else
-  echo "OpenCode already ${oc_ver}"
 fi
 
 # --- Antigravity ---
@@ -337,7 +301,7 @@ else
   echo "==> dsh-tui: ${npm_global_dir} に未導入のためスキップ"
 fi
 
-echo "==> Refreshing waybar update status"
+echo "==> Refreshing update status"
 check_cmd="${MITAC_FLAKE_UPDATE_CHECK:-$root/scripts/flake-update-check.sh}"
 if [[ -x "$check_cmd" ]]; then
   "$check_cmd" "$root" || true

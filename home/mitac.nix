@@ -23,15 +23,19 @@
     ./vivaldi-pwa-desktop.nix
     ./jquake.nix
     ./capsomnia.nix
+    ./power-save.nix
     ./activitywatch.nix
     ./whatpulse.nix
     ./hyprland.nix
+    ./ws10-dashboard.nix
     ./niri.nix
   ];
 
-  home.username = "mitac";
-  home.homeDirectory = "/home/mitac";
-  home.stateVersion = "26.05";
+  home = {
+    username = "mitac";
+    homeDirectory = "/home/mitac";
+    stateVersion = "26.05";
+  };
 
   programs.home-manager.enable = true;
 }

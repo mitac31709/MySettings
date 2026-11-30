@@ -1,5 +1,5 @@
 # VAIO laptop audio: PipeWire + WirePlumber + ALSA/PulseAudio/JACK compat + Bluetooth.
-{ ... }:
+_:
 
 {
   services.pulseaudio.enable = false;
