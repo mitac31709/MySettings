@@ -33,7 +33,7 @@ GMKtec NucBox G3（Intel N100 / 16GB RAM / Apacer 256GB NVMe）で動いてい�
   - `zstdvpn-server` 用の `SLOWLINK_PSK`（`~/slowflow-vpn/psk`）の agenix 暗号化（`servers/secrets/ubuntu-zstdvpn-env.age`、`SLOWLINK_PSK=...` 形式）
   - ユニット外の秘密ファイル（`~/.hermes/.env`・`auth.json`、`~/siesta-bot/.env`、`~/.config/lecture-asr/gemini.env`、`publish-transcripts.sh` 用 git/gh 認証等）は退避から復元するか agenix へ移行
   - （任意）NVMe を増設する予定があれば `servers/hosts/ubuntu/disko.nix` の `/dev/nvme0n1` を `/dev/disk/by-id/...` に固定
-  - 公開鍵 4 本（`pi-lecture-upload` の `rrsync` 制限含む）、`hermes-gateway` / `siesta-bot` / `lecture-asr` / `lecture-publish` の実ユニット値、Minecraft 6 インスタンスの起動コマンド、単独 `docker run` の 7 コンテナ（`oci-containers`、`zstdvpn-server` の実 `Cmd` 含む）は `servers/modules/ubuntu.nix` へ実測値を反映済み
+  - 公開鍵 4 本（`pi-lecture-upload` の `rrsync` 制限含む）、`hermes-gateway` / `siesta-bot` / `lecture-asr` / `lecture-publish` の実ユニット値、単独 `docker run` の 7 コンテナ（`oci-containers`、`zstdvpn-server` の実 `Cmd` 含む）は `servers/modules/ubuntu.nix` へ実測値を反映済み（Minecraft は systemd 化せず、従来どおり `jdk21_headless` + `screen` で手動起動）
 
 ---
 
@@ -472,11 +472,10 @@ docker ps
 # CIFS（GALLERIA 192.168.1.33 が起動しているときに自動マウントを確認）
 ls /mnt/windows-hdd
 
-# Minecraft（必要なときだけ手動起動。自動起動はしない。ポート 25565 競合防止のため排他）
-# 対象 6 インスタンス:
-#   ATM10 / ATM9-Eureka（直近使用）/ latest-vanila / mohist-1.20.1 / paper-1.21.11 / yower-1.21.1
-# sudo systemctl start minecraft@ATM9-Eureka
-# journalctl -u minecraft@ATM9-Eureka -f
+# Minecraft（systemd 管理せず、従来どおり必要なときだけ screen 等で手動起動）
+# java -version（jdk21_headless がシステムに入っていることを確認）
+java -version
+# 例: cd ~/minecraft/ATM9-Eureka && screen -S mc bash ./startserver.sh
 
 # restic 日次バックアップ（保存先: rclone:gdrive:restic/ubuntu-home）
 su - mitac -c 'backup about'

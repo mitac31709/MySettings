@@ -10,95 +10,6 @@ let
   winCredsPath =
     config.age.secrets."ubuntu-win-credentials".path or "/run/agenix/ubuntu-win-credentials";
   zstdvpnEnvPath = config.age.secrets."ubuntu-zstdvpn-env".path or "/run/agenix/ubuntu-zstdvpn-env";
-
-  javaBin = "${pkgs.jdk21_headless}/bin/java";
-
-  # Confirmed Minecraft instances under /home/mitac/minecraft/ (measured 2026-11-29).
-  # Directory name typos (`latest-vanila`, `yower-1.21.1`) and jar names match the
-  # live machine verbatim. All 6 stay disabled at boot (wantedBy = [ ]) and share
-  # TCP 25565 (mutually exclusive via systemd conflicts). ATM9-Eureka was used last.
-  minecraftInstanceSpecs = {
-    # Live scripts: startserver.sh (also run.sh). user_jvm_args.txt: -Xms6G -Xmx12G + Aikar G1.
-    "ATM10" = {
-      execStart = "${javaBin} @user_jvm_args.txt @libraries/net/neoforged/neoforge/21.1.215/unix_args.txt nogui";
-    };
-    # Live scripts: startserver.sh (also run.sh). user_jvm_args.txt: -Xms3072M -Xmx10G + G1/StringDedup/gc.log.
-    "ATM9-Eureka" = {
-      execStart = "${javaBin} @user_jvm_args.txt @libraries/net/minecraftforge/forge/1.20.1-47.4.23/unix_args.txt nogui";
-    };
-    # Live script: run.sh (no user_jvm_args.txt). Heap: -Xms6G -Xmx6G.
-    "latest-vanila" = {
-      execStart = "${javaBin} -Xms6G -Xmx6G -jar server.jar --nogui";
-    };
-    # Live script: startserver.sh. user_jvm_args.txt: -Xms6G -Xmx12G + Aikar G1.
-    "mohist-1.20.1" = {
-      execStart = "${javaBin} @user_jvm_args.txt -jar mohist-1.20.1-6e92c50.jar nogui";
-    };
-    # Live script: run.sh (no user_jvm_args.txt). Heap: -Xms4096M -Xmx4096M.
-    "paper-1.21.11" = {
-      execStart = "${javaBin} -Xms4096M -Xmx4096M -jar server.jar --nogui";
-    };
-    # Live script: start.sh (jar is youer-1.21.1-a54a27d.jar). user_jvm_args.txt: -Xms4G -Xmx12G + Aikar G1.
-    "yower-1.21.1" = {
-      execStart = "${javaBin} @user_jvm_args.txt -jar youer-1.21.1-a54a27d.jar nogui";
-    };
-  };
-
-  minecraftInstances = builtins.attrNames minecraftInstanceSpecs;
-
-  # Generic fallback runner for the minecraft@ template (any ad-hoc future instance).
-  minecraftRunner = pkgs.writeShellScript "minecraft-instance-runner" ''
-    set -euo pipefail
-    instance="$1"
-    dir="/home/mitac/minecraft/$instance"
-    cd "$dir"
-    for script in ./startserver.sh ./start.sh ./run.sh; do
-      if [ -x "$script" ]; then
-        exec "$script"
-      elif [ -f "$script" ]; then
-        exec ${pkgs.bash}/bin/bash "$script"
-      fi
-    done
-    if [ -f "./server.jar" ]; then
-      exec ${javaBin} ''${JAVA_OPTS:--Xms4G -Xmx10G} -jar ./server.jar nogui
-    else
-      echo "minecraft@$instance: no startserver.sh, start.sh, run.sh, or server.jar found in $dir" >&2
-      exit 1
-    fi
-  '';
-
-  mkMinecraftUnit = instance: spec: {
-    description = "Minecraft Server (${instance})";
-    after = [ "network-online.target" ];
-    wants = [ "network-online.target" ];
-    # Only one instance may bind TCP 25565 at a time.
-    conflicts = map (other: "minecraft@${other}.service") (
-      lib.filter (other: other != instance) minecraftInstances
-    );
-    wantedBy = [ ];
-    unitConfig = {
-      ConditionPathExists = "/home/mitac/minecraft/${instance}";
-    };
-    path = [
-      pkgs.jdk21_headless
-      pkgs.bash
-      pkgs.coreutils
-    ];
-    serviceConfig = {
-      Type = "simple";
-      User = "mitac";
-      Group = "users";
-      WorkingDirectory = "/home/mitac/minecraft/${instance}";
-      Environment = [ "HOME=/home/mitac" ];
-      ExecStart = spec.execStart;
-      SuccessExitStatus = [
-        0
-        143
-      ];
-      TimeoutStopSec = 60;
-      Restart = "no";
-    };
-  };
 in
 {
 
@@ -397,7 +308,7 @@ in
   };
 
   # ---------------------------------------------------------------------------
-  # Restored home-directory services & on-demand Minecraft instances
+  # Restored home-directory services
   # (User=mitac, matching live ~/.config/systemd/user/ units verbatim; guarded
   # with ConditionPathExists so first boot stays clean before /home/mitac restore)
   # ---------------------------------------------------------------------------
@@ -594,43 +505,7 @@ in
         zstdvpnEnvPath
       ];
     };
-
-    # Generic Minecraft template (empty wantedBy: never started at boot).
-    # Concrete units for all 6 live instances (ATM10, ATM9-Eureka, latest-vanila,
-    # mohist-1.20.1, paper-1.21.11, yower-1.21.1) are merged right below.
-    "minecraft@" = {
-      description = "Minecraft Server (%i)";
-      after = [ "network-online.target" ];
-      wants = [ "network-online.target" ];
-      wantedBy = [ ];
-      unitConfig = {
-        ConditionPathExists = "/home/mitac/minecraft/%i";
-      };
-      path = [
-        pkgs.jdk21_headless
-        pkgs.bash
-        pkgs.coreutils
-      ];
-      serviceConfig = {
-        Type = "simple";
-        User = "mitac";
-        Group = "users";
-        WorkingDirectory = "/home/mitac/minecraft/%i";
-        Environment = [ "HOME=/home/mitac" ];
-        ExecStart = "${minecraftRunner} %i";
-        SuccessExitStatus = [
-          0
-          143
-        ];
-        TimeoutStopSec = 60;
-        Restart = "no";
-      };
-    };
-  }
-  // lib.mapAttrs' (name: spec: {
-    name = "minecraft@${name}";
-    value = mkMinecraftUnit name spec;
-  }) minecraftInstanceSpecs;
+  };
 
   systemd.paths.lecture-asr = {
     description = "Start transcription when lecture audio arrives in ~/lectures/inbox";
