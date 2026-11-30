@@ -169,6 +169,8 @@
                     rofi-prompt = final.callPackage ./pkgs/rofi-prompt { };
                     # Wake-on-LAN SSH relay client (`wake-pc`) & desktop entry.
                     wol-pc = final.callPackage ./pkgs/wol-pc { };
+                    # Atomic JSONC/JSON deep-merge helper for writable app configs.
+                    jsonc-merge = final.callPackage ./pkgs/jsonc-merge { };
                     # Activity trackers: WhatPulse (+ external pcap daemon) and Screenpipe.
                     whatpulse = final.callPackage ./pkgs/whatpulse { };
                     whatpulse-pcap-service = final.callPackage ./pkgs/whatpulse-pcap-service { };
