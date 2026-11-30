@@ -11,6 +11,8 @@
     ../../modules/release.nix
   ];
 
+  networking.hostName = "ubuntu";
+
   # Match the NixOS release from the first install on this machine.
   system.stateVersion = "26.05";
 }

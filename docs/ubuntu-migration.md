@@ -2,7 +2,7 @@
 
 GMKtec NucBox G3（Intel N100 / 16GB RAM / Apacer 256GB NVMe）で動いている Ubuntu 24.04 サーバーを、独立サブ flake **`./servers#ubuntu`**（`servers/flake.nix` + `servers/flake.lock`）の NixOS + disko + btrfs へ安全に入れ替えるための手順です。
 
-> **デスクトップ環境との分離**: サーバー構成は `servers/` 配下に独立した flake（`servers/flake.nix`・`servers/flake.lock`・`servers/modules/`・`servers/home/`・`servers/secrets/`）として切り離しています。デスクトップ側（`chromebook` / `vaio`）の `flake-update` やモジュール変更は `ubuntu` へ波及せず、逆も同様です。`agenix` のマスター鍵（Bitwarden `agenix-master-key` → `/etc/agenix/master.key`）と暗号化済み `restic`/`rclone` 設定だけ同じ鍵で共有しています。
+> **デスクトップ環境との分離**: サーバー構成は `servers/` 配下に独立した flake（`servers/flake.nix`・`servers/flake.lock`・`servers/modules/`・`servers/secrets/`）として切り離しています。デスクトップ側（`chromebook` / `vaio`）の `flake-update` やモジュール変更は `ubuntu` へ波及せず、逆も同様です。`agenix` のマスター鍵（Bitwarden `agenix-master-key` → `/etc/agenix/master.key`）と暗号化済み `restic`/`rclone` 設定だけ同じ鍵で共有しています。
 
 **最初に必ずフルディスクバックアップを取り、戻せる状態を確保してから進めてください。**
 
@@ -33,7 +33,7 @@ GMKtec NucBox G3（Intel N100 / 16GB RAM / Apacer 256GB NVMe）で動いてい�
   - `zstdvpn-server` 用の `SLOWLINK_PSK`（`~/slowflow-vpn/psk`）の agenix 暗号化（`servers/secrets/ubuntu-zstdvpn-env.age`、`SLOWLINK_PSK=...` 形式）
   - ユニット外の秘密ファイル（`~/.hermes/.env`・`auth.json`、`~/siesta-bot/.env`、`~/.config/lecture-asr/gemini.env`、`publish-transcripts.sh` 用 git/gh 認証等）は退避から復元するか agenix へ移行
   - （任意）NVMe を増設する予定があれば `servers/hosts/ubuntu/disko.nix` の `/dev/nvme0n1` を `/dev/disk/by-id/...` に固定
-  - 公開鍵 4 本（`pi-lecture-upload` の `rrsync` 制限含む）、`hermes-gateway` / `siesta-bot` / `lecture-asr` / `lecture-publish` の実ユニット値、単独 `docker run` の 7 コンテナ（`oci-containers`、`zstdvpn-server` の実 `Cmd` 含む）は `servers/modules/ubuntu.nix` へ実測値を反映済み（Minecraft は systemd 化せず、従来どおり `jdk21_headless` + `screen` で手動起動）
+  - 公開鍵 4 本（`pi-lecture-upload` の `rrsync` 制限含む）、`hermes-gateway` / `siesta-bot` / `lecture-asr` / `lecture-publish` の実ユニット値、稼働中の単独 `docker run` 6 コンテナ（`oci-containers`、`zstdvpn-server` の実 `Cmd` 含む）は `servers/modules/ubuntu.nix` へ実測値を反映済み（停止中の `archiveteam-warrior` と Minecraft はユニット定義を持たず必要時のみ手動起動）
 
 ---
 
@@ -432,7 +432,7 @@ systemctl start docker
 zstd -dc /path/to/backup/docker-images/findsenryu4discord-images.tar.zst | docker load
 
 # 単独コンテナ 7 つは NixOS の virtualisation.oci-containers で宣言済み（systemd 管理）
-# home / agenix 復元後に起動・確認する（archiveteam-warrior は autoStart=false のため必要時のみ起動）
+# home / agenix 復元後に起動・確認する
 systemctl start docker-znc docker-ts-ubuntu-at-exit docker-uploaderjp-grab docker-uploaderjp-grab-pi docker-watchtower docker-zstdvpn-server
 systemctl status docker-znc docker-ts-ubuntu-at-exit docker-uploaderjp-grab docker-uploaderjp-grab-pi docker-watchtower docker-zstdvpn-server
 

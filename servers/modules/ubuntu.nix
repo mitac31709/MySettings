@@ -10,55 +10,44 @@ let
   winCredsPath =
     config.age.secrets."ubuntu-win-credentials".path or "/run/agenix/ubuntu-win-credentials";
   zstdvpnEnvPath = config.age.secrets."ubuntu-zstdvpn-env".path or "/run/agenix/ubuntu-zstdvpn-env";
+
+  # Shared PATH for lecture-asr (via publish_hook) and lecture-publish.
+  lecturePath = with pkgs; [
+    bash
+    coreutils
+    util-linux # flock
+    python3 # publish-excludes.py
+    rsync
+    git
+    gh
+    openssh
+    gnused
+    gnugrep
+  ];
 in
 {
-
-  # Match live NucBox G3 SSD TRIM and Intel thermal management.
   services.fstrim.enable = true;
   services.thermald.enable = true;
 
-  # Match current Ubuntu server locale (timezone Asia/Tokyo comes from base.nix).
-  i18n.defaultLocale = "en_US.UTF-8";
-  i18n.extraLocaleSettings = lib.mkForce { };
-
-  # ---------------------------------------------------------------------------
-  # Networking & firewall
-  # ---------------------------------------------------------------------------
-  # DHCP on enp3s0 (MAC e0:51:d8:1e:90:95). The router's DHCP reservation assigns
-  # 192.168.1.50; ClientIdentifier = "mac" ensures systemd-networkd presents the
-  # NIC MAC instead of an RFC 4361 DUID so the reservation always matches.
+  # DHCP on enp3s0 (MAC e0:51:d8:1e:90:95 -> router reservation 192.168.1.50).
+  # ClientIdentifier = "mac" avoids RFC 4361 DUID mismatch with the router reservation.
   networking.useDHCP = false;
   networking.useNetworkd = true;
-  systemd.network.enable = true;
   systemd.network.wait-online.anyInterface = true;
   systemd.network.networks."10-enp3s0" = {
-    matchConfig = {
-      MACAddress = "e0:51:d8:1e:90:95";
-    };
+    matchConfig.MACAddress = "e0:51:d8:1e:90:95";
     networkConfig = {
       DHCP = "yes";
       IPv6AcceptRA = true;
     };
-    dhcpV4Config = {
-      ClientIdentifier = "mac";
-    };
+    dhcpV4Config.ClientIdentifier = "mac";
   };
 
-  # Same as Ubuntu today (ufw ENABLED=no). The router forwards TCP 22, 443,
-  # 25565 and UDP 500, 4500, 1194.
+  # Matches Ubuntu today (ufw ENABLED=no); router forwards TCP 22/443/25565, UDP 500/4500/1194.
   networking.firewall.enable = false;
 
-  # ---------------------------------------------------------------------------
-  # SSH & authorized keys
-  # ---------------------------------------------------------------------------
-  # Matches live ubuntu /etc/ssh/sshd_config exactly:
-  # - Key-only globally (including public IP port 22).
-  # - Password auth allowed from LAN (192.168.1.0/24) and loopback.
-  # - Password auth allowed from Tailscale range (100.64.0.0/10, fd7a:115c:a1e0::/48)
-  #   ONLY when arriving on the host's Tailscale LocalAddress (100.124.196.22 /
-  #   fd7a:115c:a1e0::f101:c484, preserved by restoring /var/lib/tailscale).
-  # - PermitRootLogin = "prohibit-password" allows key-only root SSH right after
-  #   nixos-anywhere finishes (before `passwd mitac` and state restore).
+  # Matches live /etc/ssh/sshd_config: key-only globally, password allowed only from
+  # LAN/loopback or Tailscale peers arriving on this host's Tailscale LocalAddress.
   services.openssh = {
     enable = true;
     settings = {
@@ -79,18 +68,12 @@ in
     '';
   };
 
-  # All 4 public keys from live ubuntu ~/.ssh/authorized_keys:
-  # - mitac@NixOS comes from ../secrets/id-wsl-builder.pub (no duplication).
-  # - pi-lecture-upload keeps command=rrsync (using pkgs.rrsync on NixOS),
-  #   restrict, and from="100.71.240.112" (raspberrypi Tailscale IP).
-  # Pin uid = 1000 to match live ubuntu (and znc container user 1000:1000).
+  # Pin uid = 1000 to match live ubuntu and znc container user 1000:1000.
   users.users.mitac = {
     uid = 1000;
     extraGroups = [ "docker" ];
     openssh.authorizedKeys = {
-      keyFiles = [
-        ../secrets/id-wsl-builder.pub
-      ];
+      keyFiles = [ ../secrets/id-wsl-builder.pub ];
       keys = [
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINA+Viz0A1SfEl0MwqyLjLicGL+8tTGntansBGu/K8RX grokbot-box"
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGPC4hGzSF3S6BzLUPeHAO5TGPR3xRWefQpgpmrUYL9J"
@@ -98,58 +81,27 @@ in
       ];
     };
   };
-  users.users.root.openssh.authorizedKeys.keyFiles = [
-    ../secrets/id-wsl-builder.pub
-  ];
+  users.users.root.openssh.authorizedKeys.keyFiles = [ ../secrets/id-wsl-builder.pub ];
 
-  # ---------------------------------------------------------------------------
-  # Tailscale (exit node + home LAN subnet router; /var/lib/tailscale restored)
-  # ---------------------------------------------------------------------------
+  # Tailscale exit node + home LAN subnet router (/var/lib/tailscale restored).
   services.tailscale = {
-    enable = true;
-    # Exit node / routing server; also enables IPv4/IPv6 forwarding (replacing
-    # /etc/sysctl.d/99-tailscale.conf; note live Ubuntu had IPv6 forwarding off).
     useRoutingFeatures = "server";
-    # Overrides servers/modules/base.nix mkDefault; keep --operator=mitac (needed
-    # by znc-tailscale-cert for `tailscale cert`) and declare exit node + home
-    # LAN subnet route matching live Tailscale prefs.
     extraSetFlags = [
       "--operator=mitac"
       "--advertise-exit-node"
       "--advertise-routes=192.168.1.0/24"
     ];
-    # Override servers/modules/secrets.nix mkDefault: restored /var/lib/tailscale
-    # already holds the node identity, so do not auto-reauth with an auth key.
-    authKeyFile = null;
-    extraUpFlags = [ ];
   };
 
-  # ---------------------------------------------------------------------------
-  # SoftEther VPN Server (nixpkgs 4.44-9807-rtm matches current build)
-  # ---------------------------------------------------------------------------
-  # Module dataDir defaults to /var/lib/softether.
-  # vpnserver reads /var/lib/softether/vpnserver/vpn_server.config and its
-  # certificates, and expects hamcore.se2 in the same directory (seeded by
-  # softether-init.service on first run — restore config after init or keep
-  # hamcore.se2 intact).
+  # SoftEther VPN Server (nixpkgs 4.44-9807-rtm; config in /var/lib/softether/vpnserver/).
   services.softether = {
     enable = true;
     vpnserver.enable = true;
-    dataDir = "/var/lib/softether";
   };
 
-  # ---------------------------------------------------------------------------
-  # Docker & OCI containers
-  # ---------------------------------------------------------------------------
-  # Compose stacks restored under /home/mitac (have compose files on live host):
-  #   ntopng (~/ntopng), FindSenryu4Discord (~/FindSenryu4Discord).
-  # Stopped apps (data backed up only; no NixOS config):
-  #   immich (~/immich-app + immich_model-cache), AdGuard Home (~/AdGuardHome),
-  #   kikoune (~/kikoune), CloudflareOS (~/CloudflareOS), DiscordShogi (~/DiscordShogi).
-  # Standalone `docker run` containers (no compose file on live host) are
-  # declared below via virtualisation.oci-containers.
+  # Docker + standalone `docker run` containers (compose stacks ~/ntopng and
+  # ~/FindSenryu4Discord stay on `docker compose`; stopped apps stay backup-only).
   virtualisation.docker.enable = true;
-
   virtualisation.oci-containers = {
     backend = "docker";
     containers = {
@@ -181,9 +133,7 @@ in
           "5"
           "mitac"
         ];
-        labels = {
-          "com.centurylinklabs.watchtower.enable" = "true";
-        };
+        labels."com.centurylinklabs.watchtower.enable" = "true";
       };
 
       uploaderjp-grab-pi = {
@@ -193,9 +143,7 @@ in
           "5"
           "mitac"
         ];
-        labels = {
-          "com.centurylinklabs.watchtower.enable" = "true";
-        };
+        labels."com.centurylinklabs.watchtower.enable" = "true";
         extraOptions = [ "--network=container:ts-ubuntu-at-exit" ];
         dependsOn = [ "ts-ubuntu-at-exit" ];
       };
@@ -210,20 +158,15 @@ in
           "--include-restarting"
         ];
         volumes = [ "/var/run/docker.sock:/var/run/docker.sock" ];
-        labels = {
-          "com.centurylinklabs.watchtower" = "true";
-        };
+        labels."com.centurylinklabs.watchtower.enable" = "true";
       };
 
       # TODO: Encrypt SLOWLINK_PSK=... (from ~/slowflow-vpn/psk) into
-      # servers/secrets/ubuntu-zstdvpn-env.age (`secrets edit ubuntu-zstdvpn-env`).
-      # Cmd matches live `docker inspect zstdvpn-server` verbatim.
+      # servers/secrets/ubuntu-zstdvpn-env.age.
       zstdvpn-server = {
         image = "alpine:3.20";
         privileged = true;
-        capabilities = {
-          NET_ADMIN = true;
-        };
+        capabilities.NET_ADMIN = true;
         devices = [ "/dev/net/tun:/dev/net/tun" ];
         extraOptions = [ "--network=host" ];
         volumes = [
@@ -242,52 +185,23 @@ in
           ''
         ];
       };
-
-      # Stopped on live host (Exited 130); keep on-demand only.
-      archiveteam-warrior = {
-        image = "atdr.meo.ws/archiveteam/warrior-dockerfile";
-        ports = [ "8001:8001" ];
-        autoStart = false;
-      };
     };
   };
 
-  # ---------------------------------------------------------------------------
-  # nix-ld: dynamic linker + shared libs for prebuilt Python wheels
-  # (ctranslate2, onnxruntime, av, numpy) and Hermes binaries
-  # ---------------------------------------------------------------------------
+  # Dynamic linker for prebuilt Python wheels (ctranslate2/onnxruntime/av/numpy) & Hermes.
+  # nixpkgs defaults already include stdenv.cc.cc, zlib, openssl, curl, libxml2, xz, bzip2.
   programs.nix-ld = {
     enable = true;
     libraries = with pkgs; [
-      stdenv.cc.cc.lib # libstdc++.so.6, libgomp.so.1 (ctranslate2 / onnxruntime)
-      zlib
-      openssl
-      curl
       libffi
       sqlite
-      libxml2
-      libxslt
-      xz
-      bzip2
-      ncurses
-      readline
       libxcrypt
       glib
       icu
-      expat
     ];
   };
 
-  # ---------------------------------------------------------------------------
-  # CIFS mount: //192.168.1.33/photos -> /mnt/windows-hdd
-  # ---------------------------------------------------------------------------
-  systemd.tmpfiles.rules = [
-    "d /mnt/windows-hdd 0755 root root -"
-  ];
-
-  # TODO: Encrypt ubuntu's /etc/win-credentials into servers/secrets/ubuntu-win-credentials.age
-  # (`secrets edit ubuntu-win-credentials`) so agenix decrypts it to
-  # /run/agenix/ubuntu-win-credentials. Boot never blocks thanks to nofail + automount.
+  # TODO: Encrypt ubuntu's /etc/win-credentials into servers/secrets/ubuntu-win-credentials.age.
   fileSystems."/mnt/windows-hdd" = {
     device = "//192.168.1.33/photos";
     fsType = "cifs";
@@ -307,15 +221,9 @@ in
     ];
   };
 
-  # ---------------------------------------------------------------------------
-  # Restored home-directory services
-  # (User=mitac, matching live ~/.config/systemd/user/ units verbatim; guarded
-  # with ConditionPathExists so first boot stays clean before /home/mitac restore)
-  # ---------------------------------------------------------------------------
+  # Restored home-directory services (ConditionPathExists keeps first boot clean before restore).
   systemd.services = {
-    # Hermes Agent gateway (live unit: ~/.config/systemd/user/hermes-gateway.service)
-    # TODO: Hermes auth/API secrets live outside the unit under /home/mitac/.hermes/
-    # (.env, auth.json) — restore from backup or migrate to agenix.
+    # TODO: Hermes auth/API secrets live under ~/.hermes/ (.env, auth.json).
     hermes-gateway = {
       description = "Hermes Agent Gateway - Messaging Platform Integration";
       after = [ "network-online.target" ];
@@ -326,7 +234,6 @@ in
         ConditionPathExists = "/home/mitac/.hermes/hermes-agent/.hermes/bin/hermes";
       };
       serviceConfig = {
-        Type = "simple";
         User = "mitac";
         Group = "users";
         WorkingDirectory = "/home/mitac/.hermes";
@@ -343,29 +250,21 @@ in
         SuccessExitStatus = 75;
         RestartPreventExitStatus = 78;
         KillMode = "mixed";
-        KillSignal = "SIGTERM";
         ExecReload = "${pkgs.coreutils}/bin/kill -USR1 $MAINPID";
         ExecStop = ''-"/home/mitac/.hermes/hermes-agent/.hermes/bin/hermes" "--run-module" "gateway.systemd_stop_mark"'';
         ExecStopPost = ''-"/home/mitac/.hermes/hermes-agent/.hermes/bin/hermes" "--run-module" "gateway.cgroup_cleanup"'';
         TimeoutStopSec = 70;
-        StandardOutput = "journal";
-        StandardError = "journal";
       };
     };
 
-    # siesta-bot (Python venv under ~/siesta-bot, NOT Docker — live unit: siesta-bot.service)
-    # TODO: Discord bot token lives outside the unit under /home/mitac/siesta-bot/
-    # (.env) — restore from backup or migrate to agenix.
+    # TODO: Discord bot token lives under ~/siesta-bot/.env.
     siesta-bot = {
       description = "シエスタ公国 Discord Bot";
       after = [ "network-online.target" ];
       wants = [ "network-online.target" ];
       wantedBy = [ "multi-user.target" ];
-      unitConfig = {
-        ConditionPathExists = "/home/mitac/siesta-bot/.venv/bin/python";
-      };
+      unitConfig.ConditionPathExists = "/home/mitac/siesta-bot/.venv/bin/python";
       serviceConfig = {
-        Type = "simple";
         User = "mitac";
         Group = "users";
         WorkingDirectory = "/home/mitac/siesta-bot";
@@ -380,9 +279,7 @@ in
       };
     };
 
-    # lecture-asr (venv at ~/.local/share/lecture-asr/venv, ~/lectures/bin/lecture_asr.py)
-    # TODO: Gemini API key lives outside the unit (~/.config/lecture-asr/gemini.env)
-    # — restore from backup or migrate to agenix.
+    # TODO: Gemini API key lives under ~/.config/lecture-asr/gemini.env.
     lecture-asr = {
       description = "Ingest + transcribe lecture audio (~/lectures)";
       after = [ "network-online.target" ];
@@ -391,25 +288,12 @@ in
         StartLimitIntervalSec = 0;
         ConditionPathExists = "/home/mitac/.local/share/lecture-asr/venv/bin/python";
       };
-      # publish_hook in asr-config.yaml invokes ~/lectures/bin/publish-transcripts.sh,
-      # which uses flock, python3, rsync, git, gh, sed, grep.
-      path = [
-        pkgs.bash
-        pkgs.coreutils
-        pkgs.util-linux
-        pkgs.python3
-        pkgs.rsync
-        pkgs.git
-        pkgs.gh
-        pkgs.openssh
-        pkgs.gnused
-        pkgs.gnugrep
-      ];
+      path = lecturePath;
       serviceConfig = {
         Type = "oneshot";
         User = "mitac";
         Group = "users";
-        # Wait so the sidecar + audio of one upload are handled in a single run.
+        # Wait so sidecar + audio of one upload are processed together.
         ExecStartPre = "${pkgs.coreutils}/bin/sleep 30";
         ExecStart = "/home/mitac/.local/share/lecture-asr/venv/bin/python /home/mitac/lectures/bin/lecture_asr.py run";
         Nice = 15;
@@ -425,28 +309,12 @@ in
       };
     };
 
-    # lecture-publish (hourly timer only; no lecture-publish.path on live machine)
-    # TODO: Any publish/git credentials used by publish-transcripts.sh live outside
-    # the unit — restore from backup or manage via agenix.
     lecture-publish = {
       description = "Push lecture transcripts to Teiki-Test (retry)";
       after = [ "network-online.target" ];
       wants = [ "network-online.target" ];
-      unitConfig = {
-        ConditionPathExists = "/home/mitac/lectures/bin/publish-transcripts.sh";
-      };
-      path = [
-        pkgs.bash
-        pkgs.coreutils
-        pkgs.util-linux # flock
-        pkgs.python3 # publish-excludes.py
-        pkgs.rsync
-        pkgs.git
-        pkgs.gh
-        pkgs.openssh
-        pkgs.gnused
-        pkgs.gnugrep
-      ];
+      unitConfig.ConditionPathExists = "/home/mitac/lectures/bin/publish-transcripts.sh";
+      path = lecturePath;
       serviceConfig = {
         Type = "oneshot";
         User = "mitac";
@@ -455,13 +323,13 @@ in
           "HOME=/home/mitac"
           "PATH=/home/mitac/.local/bin:/run/current-system/sw/bin"
         ];
-        # Run via pkgs.bash because live script starts with `#!/bin/bash` (absent on NixOS).
+        # Invoked via pkgs.bash because live script uses #!/bin/bash.
         ExecStart = "${pkgs.bash}/bin/bash /home/mitac/lectures/bin/publish-transcripts.sh";
         Nice = 10;
       };
     };
 
-    # ZNC Tailscale certificate renewal (replaces user cron `17 4 1 * *` UTC = 13:17 JST)
+    # Replaces user cron `17 4 1 * *` UTC (= 13:17 JST).
     znc-tailscale-cert = {
       description = "Renew Tailscale TLS certificate for ZNC";
       after = [
@@ -470,16 +338,14 @@ in
         "docker.service"
       ];
       wants = [ "network-online.target" ];
-      unitConfig = {
-        ConditionPathExists = "/home/mitac/bin/renew-znc-tailscale-cert.sh";
-      };
-      path = [
-        pkgs.bash
-        pkgs.coreutils
-        pkgs.diffutils # cmp
-        pkgs.util-linux # logger
-        pkgs.docker
-        pkgs.tailscale
+      unitConfig.ConditionPathExists = "/home/mitac/bin/renew-znc-tailscale-cert.sh";
+      path = with pkgs; [
+        bash
+        coreutils
+        diffutils # cmp
+        util-linux # logger
+        docker
+        tailscale
       ];
       serviceConfig = {
         Type = "oneshot";
@@ -490,33 +356,23 @@ in
       };
     };
 
-    # Wait for restored home data / Tailscale / agenix secrets before starting
-    # OCI containers that bind host paths, Tailscale IPs, or secret env files.
+    # Guard OCI containers that bind host paths, Tailscale IPs, or secret env files.
     docker-znc = {
       after = [ "tailscaled.service" ];
       unitConfig.ConditionPathExists = "/home/mitac/znc";
     };
-    docker-ts-ubuntu-at-exit = {
-      unitConfig.ConditionPathExists = "/home/mitac/ts-ubuntu-at-exit/entrypoint.sh";
-    };
-    docker-zstdvpn-server = {
-      unitConfig.ConditionPathExists = [
-        "/home/mitac/slowflow-vpn/bin/zstdvpn-server"
-        zstdvpnEnvPath
-      ];
-    };
+    docker-ts-ubuntu-at-exit.unitConfig.ConditionPathExists = "/home/mitac/ts-ubuntu-at-exit/entrypoint.sh";
+    docker-zstdvpn-server.unitConfig.ConditionPathExists = [
+      "/home/mitac/slowflow-vpn/bin/zstdvpn-server"
+      zstdvpnEnvPath
+    ];
   };
 
   systemd.paths.lecture-asr = {
     description = "Start transcription when lecture audio arrives in ~/lectures/inbox";
     wantedBy = [ "multi-user.target" ];
-    unitConfig = {
-      ConditionPathExists = "/home/mitac/lectures/inbox";
-    };
-    pathConfig = {
-      PathChanged = "/home/mitac/lectures/inbox";
-      Unit = "lecture-asr.service";
-    };
+    unitConfig.ConditionPathExists = "/home/mitac/lectures/inbox";
+    pathConfig.PathChanged = "/home/mitac/lectures/inbox";
   };
 
   systemd.timers = {
@@ -526,7 +382,6 @@ in
       timerConfig = {
         OnBootSec = "5min";
         OnUnitInactiveSec = "30min";
-        Unit = "lecture-asr.service";
       };
     };
 
@@ -537,7 +392,6 @@ in
         OnCalendar = "hourly";
         RandomizedDelaySec = 300;
         Persistent = true;
-        Unit = "lecture-publish.service";
       };
     };
 
@@ -547,42 +401,27 @@ in
       timerConfig = {
         OnCalendar = "*-*-01 13:17:00";
         Persistent = true;
-        Unit = "znc-tailscale-cert.service";
       };
     };
   };
 
-  # ---------------------------------------------------------------------------
-  # System packages (strictly no cloudflared, code-server, wrangler, Node 18,
-  # snapd, cloud-init, or open-vm-tools)
-  # ---------------------------------------------------------------------------
   environment.systemPackages = with pkgs; [
     jdk21_headless
+    screen
     btop
     bat
+    neovim
     aria2
     gh
     sqlite
-    nettools
     cifs-utils
     wakeonlan
-    neovim
     uv
     python3
-    sl
-    git
-    tmux
-    screen
-    htop
     unzip
-    zip
     lsof
     psmisc
-    gcc
-    gnumake
-    pkg-config
     docker-compose
     rsync
-    rrsync
   ];
 }
