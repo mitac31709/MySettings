@@ -185,6 +185,8 @@
                     vivaldi-extensions-repair = final.callPackage ./pkgs/vivaldi-extensions-repair { };
                     # On-demand llama.cpp server manager, CLI, and T3 Code ACP stdio server.
                     local-llm = final.callPackage ./pkgs/local-llm { };
+                    # Native Go helper for restore-on-nixos tree moves, CRX extract, and scrubbing.
+                    restore-helper = final.callPackage ./pkgs/restore-helper { };
                     # Activity trackers: WhatPulse (+ external pcap daemon) and Screenpipe.
                     whatpulse = final.callPackage ./pkgs/whatpulse { };
                     whatpulse-pcap-service = final.callPackage ./pkgs/whatpulse-pcap-service { };

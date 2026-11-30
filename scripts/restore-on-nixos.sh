@@ -6,7 +6,7 @@ usage() {
 使い方: ./scripts/restore-on-nixos.sh [OPTIONS] [EXTRACT_DIR]
 
 対象 NixOS マシン上でユーザー mitac として実行します（sudo は付けない）。
-不足ツール（restic / rclone / jq / python3 / rbw / pinentry）は nix shell で自動取得します。
+不足ツール（restic / rclone / jq / sqlite3 / unzip / rbw / pinentry）は nix shell で自動取得します。
 
 オプション:
   --from HOST    別のホスト用リポジトリ（rclone:gdrive:restic/<HOST>-home）から復元
@@ -140,276 +140,27 @@ run_sudo() {
   fi
 }
 
-move_tree_python() {
-  local src=$1 dst=$2 protect_path=${3:-} run_as_user=${4:-}
-  local -a py_cmd=(python3)
-  if [[ -n $run_as_user ]] && (( EUID == 0 )); then
-    py_cmd=(runuser -u "$run_as_user" -- python3)
+resolve_restore_helper() {
+  if [[ -n ${RESTORE_HELPER_BIN:-} && -x ${RESTORE_HELPER_BIN} ]]; then
+    printf '%s\n' "$RESTORE_HELPER_BIN"
+    return 0
   fi
-  "${py_cmd[@]}" - "$src" "$dst" "$protect_path" <<'PYEOF'
-import errno
-import os
-import shutil
-import stat
-import sys
-import tempfile
-import time
+  command -v restore-helper 2>/dev/null
+}
 
-if hasattr(sys.stderr, "reconfigure"):
-    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
-
-src_root = os.path.abspath(sys.argv[1])
-dst_root = os.path.abspath(sys.argv[2])
-protect_abs = os.path.abspath(sys.argv[3]) if len(sys.argv) > 3 and sys.argv[3] else ""
-force_exdev = os.environ.get("_RESTORE_TEST_FORCE_EXDEV") == "1"
-
-if not os.path.isdir(src_root) or os.path.islink(src_root):
-    sys.exit(0)
-
-
-def chmod_min_u_rwx(path, mode):
-    if (mode & 0o700) != 0o700:
-        os.chmod(path, mode | 0o700)
-
-
-def rmtree_force(path):
-    stack = [path]
-    dirs = []
-    while stack:
-        cur = stack.pop()
-        try:
-            st = os.lstat(cur)
-        except FileNotFoundError:
-            continue
-        if not stat.S_ISDIR(st.st_mode):
-            os.unlink(cur)
-            continue
-        chmod_min_u_rwx(cur, stat.S_IMODE(st.st_mode))
-        dirs.append(cur)
-        with os.scandir(cur) as it:
-            for entry in it:
-                if entry.is_dir(follow_symlinks=False):
-                    stack.append(entry.path)
-                else:
-                    try:
-                        os.unlink(entry.path)
-                    except PermissionError:
-                        os.chmod(cur, 0o700)
-                        os.unlink(entry.path)
-    for d in reversed(dirs):
-        os.rmdir(d)
-
-
-def remove_existing_non_dir_target(path):
-    try:
-        st = os.lstat(path)
-    except FileNotFoundError:
-        return
-    if stat.S_ISDIR(st.st_mode):
-        rmtree_force(path)
-    else:
-        os.unlink(path)
-
-
-def copy_xattrs_best_effort(src_path, dst_path):
-    if not hasattr(os, "listxattr"):
-        return
-    try:
-        names = os.listxattr(src_path, follow_symlinks=False)
-    except OSError:
-        return
-    for name in names:
-        try:
-            val = os.getxattr(src_path, name, follow_symlinks=False)
-            os.setxattr(dst_path, name, val, follow_symlinks=False)
-        except OSError:
-            pass
-
-
-def move_cross_fs(src_path, dst_path, link_map):
-    st = os.lstat(src_path)
-    mode = stat.S_IMODE(st.st_mode)
-    times = (st.st_atime_ns, st.st_mtime_ns)
-    remove_existing_non_dir_target(dst_path)
-
-    if stat.S_ISLNK(st.st_mode):
-        os.symlink(os.readlink(src_path), dst_path)
-        try:
-            os.utime(dst_path, ns=times, follow_symlinks=False)
-        except (NotImplementedError, OSError):
-            pass
-        os.unlink(src_path)
-        return
-
-    ino_key = (st.st_dev, st.st_ino)
-    prev = link_map.get(ino_key)
-    if prev is not None:
-        try:
-            os.link(prev, dst_path)
-            os.unlink(src_path)
-            return
-        except OSError:
-            pass
-
-    if stat.S_ISREG(st.st_mode):
-        dst_parent = os.path.dirname(dst_path) or "."
-        fd, tmp_path = tempfile.mkstemp(prefix=".restore-tmp-", dir=dst_parent)
-        os.close(fd)
-        try:
-            try:
-                shutil.copyfile(src_path, tmp_path)
-            except PermissionError:
-                os.chmod(src_path, mode | 0o400)
-                shutil.copyfile(src_path, tmp_path)
-            copy_xattrs_best_effort(src_path, tmp_path)
-            os.utime(tmp_path, ns=times)
-            os.chmod(tmp_path, mode)
-            os.replace(tmp_path, dst_path)
-        except BaseException:
-            try:
-                os.unlink(tmp_path)
-            except OSError:
-                pass
-            raise
-        if st.st_nlink > 1:
-            link_map[(st.st_dev, st.st_ino)] = dst_path
-        os.unlink(src_path)
-        return
-
-    if stat.S_ISFIFO(st.st_mode):
-        os.mkfifo(dst_path, mode)
-        os.utime(dst_path, ns=times)
-        os.chmod(dst_path, mode)
-        os.unlink(src_path)
-        return
-
-    # Character/block devices or sockets: replicate node if permitted.
-    try:
-        os.mknod(dst_path, st.st_mode, st.st_rdev)
-        os.utime(dst_path, ns=times)
-        os.chmod(dst_path, mode)
-    except OSError:
-        pass
-    os.unlink(src_path)
-
-
-def move_entry(src_path, dst_path, link_map):
-    if protect_abs and os.path.abspath(dst_path) == protect_abs:
-        remove_existing_non_dir_target(src_path)
-        return
-    if force_exdev:
-        move_cross_fs(src_path, dst_path, link_map)
-        return
-    try:
-        os.replace(src_path, dst_path)
-    except IsADirectoryError:
-        rmtree_force(dst_path)
-        os.replace(src_path, dst_path)
-    except OSError as exc:
-        if exc.errno == errno.EXDEV:
-            move_cross_fs(src_path, dst_path, link_map)
-        else:
-            raise
-
-
-# Ensure root destination exists as a real directory (not a symlink or file).
-try:
-    st_root_dst = os.lstat(dst_root)
-    if not stat.S_ISDIR(st_root_dst.st_mode):
-        os.unlink(dst_root)
-        os.makedirs(dst_root, mode=0o700, exist_ok=True)
-except FileNotFoundError:
-    os.makedirs(dst_root, mode=0o700, exist_ok=True)
-
-is_tty = sys.stderr.isatty()
-last_report = time.monotonic()
-reported_inline = False
-moved_files = 0
-moved_dirs = 0
-dir_records = []
-link_map = {}
-
-
-def maybe_report_progress():
-    global last_report, reported_inline
-    now = time.monotonic()
-    if now - last_report < 1.5:
-        return
-    if is_tty:
-        sys.stderr.write(
-            f"\r  移動中: ファイル {moved_files} 件・ディレクトリ {moved_dirs} 件..."
-        )
-        reported_inline = True
-    else:
-        sys.stderr.write(
-            f"  移動中: ファイル {moved_files} 件・ディレクトリ {moved_dirs} 件...\n"
-        )
-    sys.stderr.flush()
-    last_report = now
-
-
-stack = [(src_root, dst_root)]
-while stack:
-    cur_src, cur_dst = stack.pop()
-    if cur_dst != dst_root and protect_abs and os.path.abspath(cur_dst) == protect_abs:
-        # Never overwrite an active staging directory placed inside dst_root.
-        rmtree_force(cur_src)
-        continue
-
-    st_src = os.lstat(cur_src)
-    orig_mode = stat.S_IMODE(st_src.st_mode)
-    chmod_min_u_rwx(cur_src, orig_mode)
-
-    if cur_dst != dst_root:
-        try:
-            st_dst = os.lstat(cur_dst)
-            if not stat.S_ISDIR(st_dst.st_mode):
-                os.unlink(cur_dst)
-                os.mkdir(cur_dst, 0o700)
-            else:
-                chmod_min_u_rwx(cur_dst, stat.S_IMODE(st_dst.st_mode))
-        except FileNotFoundError:
-            os.mkdir(cur_dst, 0o700)
-    else:
-        st_dst = os.lstat(cur_dst)
-        chmod_min_u_rwx(cur_dst, stat.S_IMODE(st_dst.st_mode))
-
-    dir_records.append((cur_dst, orig_mode, st_src.st_atime_ns, st_src.st_mtime_ns, cur_src))
-    moved_dirs += 1
-    maybe_report_progress()
-
-    sub_dirs = []
-    non_dirs = []
-    with os.scandir(cur_src) as it:
-        for entry in it:
-            if entry.is_dir(follow_symlinks=False):
-                sub_dirs.append(entry.name)
-            else:
-                non_dirs.append(entry.name)
-
-    for name in non_dirs:
-        move_entry(os.path.join(cur_src, name), os.path.join(cur_dst, name), link_map)
-        moved_files += 1
-        maybe_report_progress()
-
-    for name in reversed(sub_dirs):
-        stack.append((os.path.join(cur_src, name), os.path.join(cur_dst, name)))
-
-for cur_dst, orig_mode, atime_ns, mtime_ns, cur_src in reversed(dir_records):
-    os.utime(cur_dst, ns=(atime_ns, mtime_ns))
-    os.chmod(cur_dst, orig_mode)
-    os.rmdir(cur_src)
-
-if is_tty and reported_inline:
-    sys.stderr.write(
-        f"\r  移動完了: ファイル {moved_files} 件・ディレクトリ {moved_dirs} 件          \n"
-    )
-else:
-    sys.stderr.write(
-        f"  移動完了: ファイル {moved_files} 件・ディレクトリ {moved_dirs} 件\n"
-    )
-sys.stderr.flush()
-PYEOF
+move_tree_native() {
+  local src=$1 dst=$2 protect_path=${3:-} run_as_user=${4:-}
+  local helper
+  helper=$(resolve_restore_helper) || return 1
+  local -a cmd=("$helper" move-tree "$src" "$dst")
+  if [[ -n $protect_path ]]; then
+    cmd+=("$protect_path")
+  fi
+  if [[ -n $run_as_user ]] && (( EUID == 0 )); then
+    runuser -u "$run_as_user" -- "${cmd[@]}"
+  else
+    "${cmd[@]}"
+  fi
 }
 
 move_tree_bash() {
@@ -488,8 +239,8 @@ move_tree_bash() {
 move_tree() {
   local src=${1%/} dst=${2%/} protect_path=${3:-} run_as_user=${4:-}
   [[ -d $src ]] || return 0
-  if command -v python3 >/dev/null 2>&1; then
-    move_tree_python "$src" "$dst" "$protect_path" "$run_as_user"
+  if resolve_restore_helper >/dev/null 2>&1; then
+    move_tree_native "$src" "$dst" "$protect_path" "$run_as_user"
   else
     move_tree_bash "$src" "$dst" "$protect_path"
   fi
@@ -1237,12 +988,13 @@ ensure_tools() {
     fi
   done
 
-  local need_python=0
+  local need_sqlite=0 need_unzip=0
   if (( AGENIX_ONLY == 0 )); then
-    if ! command -v python3 >/dev/null 2>&1; then
-      need_python=1
-    elif (( NEW_DEVICE == 1 )) && ! python3 -c 'import sqlite3' >/dev/null 2>&1; then
-      need_python=1
+    if (( NEW_DEVICE == 1 )) && ! command -v sqlite3 >/dev/null 2>&1; then
+      need_sqlite=1
+    fi
+    if ! resolve_restore_helper >/dev/null 2>&1 && ! command -v unzip >/dev/null 2>&1; then
+      need_unzip=1
     fi
   fi
 
@@ -1262,7 +1014,7 @@ ensure_tools() {
   if (( need_core == 1 )); then
     command -v nix >/dev/null 2>&1 || fail '不足しているツール（restic / rclone / jq）の取得に nix コマンドが必要です。'
     run_nix=1
-  elif (( need_python == 1 || need_rbw == 1 || need_pinentry == 1 )) && command -v nix >/dev/null 2>&1; then
+  elif (( need_sqlite == 1 || need_unzip == 1 || need_rbw == 1 || need_pinentry == 1 )) && command -v nix >/dev/null 2>&1; then
     run_nix=1
   fi
 
@@ -1275,10 +1027,13 @@ ensure_tools() {
       nix_pkgs=(nixpkgs#restic nixpkgs#rclone nixpkgs#jq)
       verify_cmds=(restic rclone jq)
     fi
-    if (( AGENIX_ONLY == 0 )) && { (( need_python == 1 )) || ! command -v python3 >/dev/null 2>&1 ||
-       { (( NEW_DEVICE == 1 )) && ! python3 -c 'import sqlite3' >/dev/null 2>&1; }; }; then
-      nix_pkgs+=(nixpkgs#python3)
-      verify_cmds+=(python3)
+    if (( AGENIX_ONLY == 0 && NEW_DEVICE == 1 )) && { (( need_sqlite == 1 )) || ! command -v sqlite3 >/dev/null 2>&1; }; then
+      nix_pkgs+=(nixpkgs#sqlite)
+      verify_cmds+=(sqlite3)
+    fi
+    if (( AGENIX_ONLY == 0 )) && ! resolve_restore_helper >/dev/null 2>&1 && { (( need_unzip == 1 )) || ! command -v unzip >/dev/null 2>&1; }; then
+      nix_pkgs+=(nixpkgs#unzip)
+      verify_cmds+=(unzip)
     fi
     if [[ ${RESTORE_NO_RBW:-0} != 1 ]] && { (( need_rbw == 1 )) || ! command -v rbw >/dev/null 2>&1; }; then
       nix_pkgs+=(nixpkgs#rbw)
@@ -1510,295 +1265,155 @@ repair_vivaldi_extensions_from_crx() {
   [[ -f $pref && -f $meta ]] || return 0
 
   printf 'Vivaldi: extensions_crx_cache から Default/Extensions を補完しています...\n' >&2
-  python3 - "$pref" "$cache" "$ext_root" "$meta" <<'PY'
-import io, json, shutil, sys, zipfile
-from pathlib import Path
+  local helper
+  if helper=$(resolve_restore_helper); then
+    "$helper" repair-vivaldi-crx "$pref" "$cache" "$ext_root" "$meta"
+    return 0
+  fi
 
-pref_path, cache, ext_root, meta_path = map(Path, sys.argv[1:5])
-pref = json.loads(pref_path.read_text(encoding="utf-8"))
-settings = pref.setdefault("extensions", {}).setdefault("settings", {})
-hashes = json.loads(meta_path.read_text(encoding="utf-8")).get("hashes") or {}
-restored = 0
+  command -v unzip >/dev/null 2>&1 || return 0
+  local restored=0 digest eid crx rel ver dest tmp_pref
+  while IFS=$'\t' read -r digest eid; do
+    [[ -n $digest && -n $eid ]] || continue
+    crx="${cache}/${digest}"
+    [[ -f $crx ]] || continue
+    rel=$(jq -r --arg eid "$eid" '.extensions.settings[$eid].path // empty' "$pref" 2>/dev/null || true)
+    if [[ -z $rel || $rel == /* ]]; then
+      ver=$(unzip -p "$crx" manifest.json 2>/dev/null | jq -r '.version // "0"' 2>/dev/null || true)
+      [[ -n $ver ]] || continue
+      rel="${eid}/${ver}_0"
+      tmp_pref=$(mktemp "${pref}.crx-XXXXXX")
+      if jq -c --arg eid "$eid" --arg rel "$rel" '.extensions.settings[$eid] = ((.extensions.settings[$eid] // {}) + {path: $rel})' "$pref" >"$tmp_pref"; then
+        mv -f "$tmp_pref" "$pref"
+      else
+        rm -f "$tmp_pref"
+      fi
+    fi
+    dest="${ext_root}/${rel}"
+    [[ -f "${dest}/manifest.json" ]] && continue
+    rm -rf "$dest"
+    mkdir -p "$dest"
+    # unzip exits 1 on harmless warning about extra bytes at beginning of CRX file
+    if unzip -oq "$crx" -d "$dest" >/dev/null 2>&1 || [[ -f "${dest}/manifest.json" ]]; then
+      restored=$((restored + 1))
+      printf '  %s → %s\n' "$eid" "$rel"
+    fi
+  done < <(jq -r '(.hashes // {}) | to_entries | sort_by(.key)[] | select(.value | type == "object") | [.key, (.value.appid // "")] | @tsv' "$meta" 2>/dev/null || true)
+  printf 'Vivaldi extensions repaired from CRX cache: %d\n' "$restored"
+}
 
-for digest, info in sorted(hashes.items()):
-    if not isinstance(info, dict):
-        continue
-    eid = info.get("appid")
-    if not eid:
-        continue
-    crx = cache / digest
-    if not crx.is_file():
-        continue
-    ent = settings.get(eid) if isinstance(settings.get(eid), dict) else {}
-    rel = ent.get("path") if isinstance(ent, dict) else None
-    if not isinstance(rel, str) or not rel or rel.startswith("/"):
-        data = crx.read_bytes()
-        idx = data.find(b"PK\x03\x04")
-        if idx < 0:
-            continue
-        man = json.loads(zipfile.ZipFile(io.BytesIO(data[idx:])).read("manifest.json"))
-        rel = f"{eid}/{man.get('version', '0')}_0"
-        settings.setdefault(eid, {})
-        if isinstance(settings[eid], dict):
-            settings[eid]["path"] = rel
-    dest = ext_root / rel
-    if dest.is_dir() and (dest / "manifest.json").is_file():
-        continue
-    data = crx.read_bytes()
-    idx = data.find(b"PK\x03\x04")
-    if idx < 0:
-        continue
-    if dest.exists():
-        shutil.rmtree(dest)
-    dest.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(io.BytesIO(data[idx:])) as z:
-        z.extractall(dest)
-    restored += 1
-    print(f"  {eid} → {rel}", flush=True)
-
-if restored:
-    pref_path.write_text(
-        json.dumps(pref, ensure_ascii=False, separators=(",", ":")),
-        encoding="utf-8",
-    )
-print(f"Vivaldi extensions repaired from CRX cache: {restored}", flush=True)
-PY
+_scrub_json_jq() {
+  local path=$1 filter=$2
+  [[ -f $path && ! -L $path ]] || return 0
+  local mode tmp
+  mode=$(stat -c '%a' "$path")
+  chmod u+w "$path" 2>/dev/null || true
+  tmp=$(mktemp "$(dirname "$path")/.$(basename "$path").scrub-XXXXXX")
+  if jq -c "$filter" "$path" >"$tmp" 2>/dev/null; then
+    chmod "$mode" "$tmp" 2>/dev/null || true
+    mv -f "$tmp" "$path"
+  else
+    rm -f "$tmp"
+    printf '警告: JSON の解析に失敗したためスキップします (%s)\n' "$path" >&2
+  fi
 }
 
 scrub_new_device_structured() {
   local stage_sys=$1 stage_home=$2
-  python3 - "$stage_sys" "$stage_home" <<'PYEOF'
-import json
-import os
-from pathlib import Path
-import re
-import sqlite3
-import stat
-import sys
-import tempfile
+  local helper
+  if helper=$(resolve_restore_helper); then
+    "$helper" scrub-new-device "$stage_sys" "$stage_home"
+    return 0
+  fi
 
-stage_sys = Path(sys.argv[1])
-stage_home = Path(sys.argv[2])
+  [[ -d $stage_home ]] || return 0
+  local vivaldi_dir="${stage_home}/.config/vivaldi"
+  _scrub_json_jq "${vivaldi_dir}/Local State" \
+    'if type == "object" then del(.user_experience_metrics, .signin) | if (.vivaldi | type) == "object" then .vivaldi |= del(.unique_user_id, .CrashReportLastUuidSeen, .stats) else . end else . end'
+  _scrub_json_jq "${vivaldi_dir}/Default/Preferences" \
+    'if type == "object" then del(.sync, .invalidation, .gcm, .gaia_cookie, .account_info, .account_values, .signin, .google, .enterprise_profile_guid, .account_tracker_service_last_update) | if (.vivaldi | type) == "object" then .vivaldi |= del(.vivaldi_account) else . end else . end'
 
+  local cursor_gs="${stage_home}/.config/Cursor/User/globalStorage"
+  _scrub_json_jq "${cursor_gs}/storage.json" \
+    'if type == "object" then with_entries(select(.key | startswith("telemetry.") | not)) else . end'
 
-def ensure_writable_mode(path: Path) -> int:
-    st_mode = stat.S_IMODE(path.stat().st_mode)
-    if not (st_mode & stat.S_IWUSR):
-        os.chmod(path, st_mode | stat.S_IWUSR)
-    return st_mode
+  local db_path="${cursor_gs}/state.vscdb"
+  if [[ -f $db_path && ! -L $db_path ]] && command -v sqlite3 >/dev/null 2>&1; then
+    chmod u+w "$db_path" 2>/dev/null || true
+    [[ -f "${db_path}-wal" && ! -L "${db_path}-wal" ]] && chmod u+w "${db_path}-wal" 2>/dev/null || true
+    [[ -f "${db_path}-shm" && ! -L "${db_path}-shm" ]] && chmod u+w "${db_path}-shm" 2>/dev/null || true
+    if [[ "$(sqlite3 "$db_path" "SELECT 1 FROM sqlite_master WHERE type='table' AND name='ItemTable';" 2>/dev/null || true)" == "1" ]]; then
+      sqlite3 "$db_path" "
+        DELETE FROM ItemTable
+        WHERE key LIKE 'cursorAuth/%'
+           OR key LIKE 'secret://%'
+           OR key LIKE 'mcpOAuth.%'
+           OR key LIKE 'remoteAgentHost.%'
+           OR key LIKE 'cloudAgentRepository.%'
+           OR key LIKE 'agentData.cacheStorage.%'
+           OR key LIKE 'glass.cloudRepo%'
+           OR key LIKE 'cursor/glass.%'
+           OR key LIKE 'cursor/localLastActivity%'
+           OR key IN ('adminSettings.cached', 'adminSettings.cachedAuthId', 'glass.lastSignedInAuthId');
+        PRAGMA wal_checkpoint(TRUNCATE);
+      " >/dev/null 2>&1 || true
+    fi
+  fi
 
+  _scrub_json_jq "${stage_home}/.gemini/config/config.json" \
+    'if type == "object" and (.userSettings | type) == "object" then .userSettings |= del(.cliRemoteControlHostname) else . end'
 
-def write_atomic_text(path: Path, text: str, mode: int) -> None:
-    fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), prefix=f".{path.name}.scrub-")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="") as f:
-            f.write(text)
-        os.chmod(tmp_name, mode)
-        os.replace(tmp_name, path)
-    except Exception:
-        try:
-            os.unlink(tmp_name)
-        except OSError:
-            pass
-        raise
-
-
-def scrub_json_file(path: Path, mutator) -> None:
-    if not path.is_file() or path.is_symlink():
-        return
-    mode = ensure_writable_mode(path)
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except Exception as exc:
-        print(f"警告: JSON の解析に失敗したためスキップします ({path}): {exc}", file=sys.stderr)
-        return
-    if not isinstance(data, dict):
-        return
-    if mutator(data):
-        write_atomic_text(
-            path,
-            json.dumps(data, ensure_ascii=False, separators=(",", ":")),
-            mode,
-        )
-
-
-def scrub_vivaldi_local_state(data: dict) -> bool:
-    changed = False
-    for key in ("user_experience_metrics", "signin"):
-        if key in data:
-            del data[key]
-            changed = True
-    viv = data.get("vivaldi")
-    if isinstance(viv, dict):
-        for key in ("unique_user_id", "CrashReportLastUuidSeen", "stats"):
-            if key in viv:
-                del viv[key]
-                changed = True
-    return changed
-
-
-def scrub_vivaldi_preferences(data: dict) -> bool:
-    changed = False
-    for key in (
-        "sync",
-        "invalidation",
-        "gcm",
-        "gaia_cookie",
-        "account_info",
-        "account_values",
-        "signin",
-        "google",
-        "enterprise_profile_guid",
-        "account_tracker_service_last_update",
-    ):
-        if key in data:
-            del data[key]
-            changed = True
-    viv = data.get("vivaldi")
-    if isinstance(viv, dict) and "vivaldi_account" in viv:
-        del viv["vivaldi_account"]
-        changed = True
-    return changed
-
-
-def scrub_cursor_storage_json(data: dict) -> bool:
-    keys = [k for k in list(data.keys()) if k.startswith("telemetry.")]
-    for k in keys:
-        del data[k]
-    return bool(keys)
-
-
-def scrub_gemini_config_json(data: dict) -> bool:
-    user_settings = data.get("userSettings")
-    if isinstance(user_settings, dict) and "cliRemoteControlHostname" in user_settings:
-        del user_settings["cliRemoteControlHostname"]
-        return True
-    return False
-
-
-def scrub_cursor_state_db(db_path: Path) -> None:
-    if not db_path.is_file() or db_path.is_symlink():
-        return
-    ensure_writable_mode(db_path)
-    for suffix in ("-wal", "-shm"):
-        side = Path(str(db_path) + suffix)
-        if side.is_file() and not side.is_symlink():
-            ensure_writable_mode(side)
-    con = sqlite3.connect(str(db_path))
-    try:
-        cur = con.cursor()
-        row = cur.execute(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='ItemTable'"
-        ).fetchone()
-        if not row:
-            return
-        cur.execute(
-            """
-            DELETE FROM ItemTable
-            WHERE key LIKE 'cursorAuth/%'
-               OR key LIKE 'secret://%'
-               OR key LIKE 'mcpOAuth.%'
-               OR key LIKE 'remoteAgentHost.%'
-               OR key LIKE 'cloudAgentRepository.%'
-               OR key LIKE 'agentData.cacheStorage.%'
-               OR key LIKE 'glass.cloudRepo%'
-               OR key LIKE 'cursor/glass.%'
-               OR key LIKE 'cursor/localLastActivity%'
-               OR key IN ('adminSettings.cached', 'adminSettings.cachedAuthId', 'glass.lastSignedInAuthId')
-            """
-        )
-        con.commit()
-        try:
-            cur.execute("PRAGMA wal_checkpoint(TRUNCATE)")
-        except sqlite3.DatabaseError:
-            pass
-    finally:
-        con.close()
-
-
-def count_unquoted_braces(line: str) -> tuple[int, int]:
-    opens = 0
-    closes = 0
-    in_quotes = False
-    escaped = False
-    for ch in line:
-        if escaped:
-            escaped = False
-            continue
-        if ch == "\\" and in_quotes:
-            escaped = True
-            continue
-        if ch == '"':
-            in_quotes = not in_quotes
-        elif not in_quotes:
-            if ch == "{":
-                opens += 1
-            elif ch == "}":
-                closes += 1
-    return opens, closes
-
-
-def scrub_steam_config_vdf(vdf_path: Path) -> None:
-    if not vdf_path.is_file() or vdf_path.is_symlink():
-        return
-    mode = ensure_writable_mode(vdf_path)
-    raw = vdf_path.read_text(encoding="utf-8", errors="surrogateescape")
-    lines = raw.splitlines(keepends=True)
-
-    out: list[str] = []
-    depth = 0
-    skip_target_depth: int | None = None
-    waiting_open = False
-    changed = False
-
-    block_re = re.compile(r'^\s*"(?:Accounts|ConnectCache)"\s*(\{?)\s*$')
-    inline_re = re.compile(r'^\s*"(?:Accounts|ConnectCache)"\s+"[^"]*"\s*$')
-
-    for line in lines:
-        opens, closes = count_unquoted_braces(line)
-        if skip_target_depth is not None:
+  local vdf_path="${stage_home}/.local/share/Steam/config/config.vdf"
+  if [[ -f $vdf_path && ! -L $vdf_path ]]; then
+    local mode tmp_vdf
+    mode=$(stat -c '%a' "$vdf_path")
+    chmod u+w "$vdf_path" 2>/dev/null || true
+    tmp_vdf=$(mktemp "$(dirname "$vdf_path")/.$(basename "$vdf_path").scrub-XXXXXX")
+    awk '
+      function count_braces(s,    i, ch, inq, esc, o, c) {
+        inq = 0; esc = 0; o = 0; c = 0
+        for (i = 1; i <= length(s); i++) {
+          ch = substr(s, i, 1)
+          if (esc) { esc = 0; continue }
+          if (ch == "\\" && inq) { esc = 1; continue }
+          if (ch == "\"") { inq = !inq }
+          else if (!inq) {
+            if (ch == "{") o++
+            else if (ch == "}") c++
+          }
+        }
+        opens = o; closes = c
+      }
+      BEGIN { depth = 0; skip_active = 0; skip_target = 0; waiting_open = 0 }
+      {
+        count_braces($0)
+        if (skip_active) {
+          depth += opens - closes
+          if (waiting_open && opens > 0) waiting_open = 0
+          if (!waiting_open && depth <= skip_target) skip_active = 0
+          next
+        }
+        if (depth == 4) {
+          if ($0 ~ /^[[:space:]]*"(Accounts|ConnectCache)"[[:space:]]*\{?[[:space:]]*$/) {
+            skip_active = 1
+            skip_target = depth
             depth += opens - closes
-            if waiting_open and opens > 0:
-                waiting_open = False
-            if not waiting_open and depth <= skip_target_depth:
-                skip_target_depth = None
-            continue
-
-        if depth == 4:
-            m_block = block_re.match(line)
-            if m_block:
-                changed = True
-                skip_target_depth = depth
-                depth += opens - closes
-                waiting_open = not bool(m_block.group(1))
-                if not waiting_open and depth <= skip_target_depth:
-                    skip_target_depth = None
-                continue
-            if inline_re.match(line):
-                changed = True
-                depth += opens - closes
-                continue
-
-        out.append(line)
+            waiting_open = (opens == 0)
+            if (!waiting_open && depth <= skip_target) skip_active = 0
+            next
+          }
+          if ($0 ~ /^[[:space:]]*"(Accounts|ConnectCache)"[[:space:]]+"[^"]*"[[:space:]]*$/) {
+            depth += opens - closes
+            next
+          }
+        }
+        print $0
         depth += opens - closes
-
-    if changed:
-        write_atomic_text(vdf_path, "".join(out), mode)
-
-
-if stage_home.is_dir():
-    vivaldi_dir = stage_home / ".config" / "vivaldi"
-    scrub_json_file(vivaldi_dir / "Local State", scrub_vivaldi_local_state)
-    scrub_json_file(vivaldi_dir / "Default" / "Preferences", scrub_vivaldi_preferences)
-
-    cursor_gs = stage_home / ".config" / "Cursor" / "User" / "globalStorage"
-    scrub_json_file(cursor_gs / "storage.json", scrub_cursor_storage_json)
-    scrub_cursor_state_db(cursor_gs / "state.vscdb")
-
-    scrub_json_file(stage_home / ".gemini" / "config" / "config.json", scrub_gemini_config_json)
-
-    scrub_steam_config_vdf(stage_home / ".local" / "share" / "Steam" / "config" / "config.vdf")
-PYEOF
+      }
+    ' "$vdf_path" >"$tmp_vdf"
+    chmod "$mode" "$tmp_vdf" 2>/dev/null || true
+    mv -f "$tmp_vdf" "$vdf_path"
+  fi
 }
 
 scrub_new_device_stage() {

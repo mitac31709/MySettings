@@ -156,6 +156,7 @@ class RestoreIntegrationTest(unittest.TestCase):
             key: value
             for key, value in os.environ.items()
             if not key.startswith(("RESTIC_", "RCLONE_", "RBW_", "RESTORE_"))
+            or key == "RESTORE_HELPER_BIN"
         }
         cls.environment.update(
             HOME=str(cls.home),
@@ -883,8 +884,11 @@ class RestorePromptTest(unittest.TestCase):
         self.environment = {
             key: value
             for key, value in os.environ.items()
-            if not key.startswith(
-                ("RESTIC_", "RCLONE_", "XDG_CONFIG_HOME", "RESTORE_", "RBW_")
+            if (
+                not key.startswith(
+                    ("RESTIC_", "RCLONE_", "XDG_CONFIG_HOME", "RESTORE_", "RBW_")
+                )
+                or key == "RESTORE_HELPER_BIN"
             )
             and key not in ("DISPLAY", "WAYLAND_DISPLAY")
         }
@@ -2552,23 +2556,21 @@ class RestorePromptTest(unittest.TestCase):
             st_fifo = os.lstat(dst / "pipe.fifo")
             self.assertTrue(stat.S_ISFIFO(st_fifo.st_mode))
 
-    def test_move_tree_python_same_fs_cross_fs_and_c_locale(self):
+    def test_move_tree_native_same_fs_cross_fs_and_c_locale(self):
         for force_exdev in ("0", "1"):
             with self.subTest(force_exdev=force_exdev):
                 self._run_move_tree_case(
-                    func_name="move_tree_python",
+                    func_name="move_tree_native",
                     force_exdev=force_exdev,
                 )
         with self.subTest(locale="C"):
             self._run_move_tree_case(
-                func_name="move_tree_python",
+                func_name="move_tree_native",
                 force_exdev="0",
                 case_id="c-locale",
                 extra_env={
                     "LC_ALL": "C",
                     "LANG": "C",
-                    "PYTHONUTF8": "0",
-                    "PYTHONCOERCECLOCALE": "0",
                 },
             )
 
@@ -2759,10 +2761,10 @@ class RestorePromptTest(unittest.TestCase):
             "same-fs-ok\n",
         )
 
-    def test_ensure_tools_requests_python3_when_missing(self):
+    def test_ensure_tools_requests_unzip_when_helper_missing(self):
         fake_bin = self.root / "nix-only-bin"
         fake_bin.mkdir()
-        # Provide coreutils/bash/restic/rclone/jq, plus nix, WITHOUT python3/rbw.
+        # Provide coreutils/bash/restic/rclone/jq, plus nix, WITHOUT restore-helper/unzip/rbw.
         for tool in ("bash", "dirname", "basename", "grep", "cat", "rm"):
             resolved = shutil.which(tool)
             self.assertIsNotNone(resolved)
@@ -2788,6 +2790,7 @@ class RestorePromptTest(unittest.TestCase):
         env = dict(
             self.environment,
             PATH=str(fake_bin),
+            RESTORE_HELPER_BIN="",
             RESTIC_PASSWORD="pw",
             NIX_ARGS_FILE=str(nix_args_file),
         )
@@ -2808,23 +2811,19 @@ class RestorePromptTest(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         args = nix_args_file.read_text(encoding="utf-8").splitlines()
-        self.assertIn("nixpkgs#python3", args)
-        self.assertTrue(any("python3" in line for line in args), args)
+        self.assertIn("nixpkgs#unzip", args)
+        self.assertTrue(any("unzip" in line for line in args), args)
 
     def test_ensure_tools_forwards_flags_and_checks_sqlite3_for_new_device(self):
-        fake_bin = self.root / "minimal-py-bin"
+        fake_bin = self.root / "minimal-sqlite-bin"
         fake_bin.mkdir()
         for tool in ("bash", "dirname", "basename", "grep", "cat", "rm"):
             resolved = shutil.which(tool)
             self.assertIsNotNone(resolved)
             (fake_bin / tool).symlink_to(resolved)
-        for tool in ("rclone", "restic", "jq"):
+        for tool in ("rclone", "restic", "jq", "unzip"):
             (fake_bin / tool).write_text("#!/usr/bin/env bash\nexit 0\n", encoding="utf-8")
             (fake_bin / tool).chmod(0o700)
-        # Stub python3 that fails `import sqlite3` (simulating python3-minimal)
-        py_stub = fake_bin / "python3"
-        py_stub.write_text("#!/usr/bin/env bash\nexit 1\n", encoding="utf-8")
-        py_stub.chmod(0o700)
 
         nix_args_file = self.root / "nix-args-flags.txt"
         nix_shim = fake_bin / "nix"
@@ -2843,6 +2842,7 @@ class RestorePromptTest(unittest.TestCase):
         env = dict(
             self.environment,
             PATH=str(fake_bin),
+            RESTORE_HELPER_BIN="",
             RESTIC_PASSWORD="pw",
             NIX_ARGS_FILE=str(nix_args_file),
         )
@@ -2863,7 +2863,7 @@ class RestorePromptTest(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         args = nix_args_file.read_text(encoding="utf-8").splitlines()
-        self.assertIn("nixpkgs#python3", args)
+        self.assertIn("nixpkgs#sqlite", args)
         self.assertIn("--from", args)
         self.assertIn("vaio", args)
         self.assertIn("--new-device", args)
