@@ -16,52 +16,41 @@
 let
   ensureDeviceNameScript = pkgs.writeShellApplication {
     name = "uniclipboard-ensure-device-name";
-    runtimeInputs = [ pkgs.python3 ];
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.jq
+    ];
     text = ''
       cfg="''${XDG_DATA_HOME:-$HOME/.local/share}/app.uniclipboard.desktop/settings.json"
       target_name=${lib.escapeShellArg flakeTarget}
-      python3 - "$cfg" "$target_name" <<'PY'
-      import json
-      import os
-      import stat
-      import sys
-      import tempfile
-      from pathlib import Path
+      if [[ ! -f "$cfg" || -L "$cfg" ]]; then
+        exit 0
+      fi
 
-      cfg_path = Path(sys.argv[1])
-      target_name = sys.argv[2]
-      if not cfg_path.is_file() or cfg_path.is_symlink():
-          raise SystemExit(0)
-
-      try:
-          data = json.loads(cfg_path.read_text(encoding="utf-8"))
-      except Exception:
-          raise SystemExit(0)
-
-      if not isinstance(data, dict):
-          raise SystemExit(0)
-      general = data.get("general")
-      if not isinstance(general, dict):
-          raise SystemExit(0)
-
-      cur = general.get("device_name")
       # Replace generic/cloned host defaults while preserving custom user names.
-      if cur not in (None, "", "NixOS", "chromebook", "vaio") or cur == target_name:
-          raise SystemExit(0)
+      if ! updated="$(
+        jq --indent 2 --arg target "$target_name" '
+          if (type != "object") or ((.general | type) != "object") then
+            empty
+          elif ((.general.device_name // "") | IN("", "NixOS", "chromebook", "vaio")) and (.general.device_name != $target) then
+            .general.device_name = $target
+          else
+            empty
+          end
+        ' "$cfg" 2>/dev/null
+      )" || [[ -z "$updated" ]]; then
+        exit 0
+      fi
 
-      general["device_name"] = target_name
-      mode = stat.S_IMODE(cfg_path.stat().st_mode)
-      fd, tmp = tempfile.mkstemp(dir=str(cfg_path.parent), prefix=".settings.json.")
-      try:
-          with os.fdopen(fd, "w", encoding="utf-8") as fh:
-              json.dump(data, fh, ensure_ascii=False, indent=2)
-              fh.write("\n")
-          os.chmod(tmp, mode)
-          os.replace(tmp, cfg_path)
-      except Exception:
-          os.unlink(tmp)
-          raise
-      PY
+      mode="$(stat -c '%a' "$cfg")"
+      dir="$(dirname "$cfg")"
+      tmp="$(mktemp "$dir/.settings.json.XXXXXX")"
+      if ! printf '%s\n' "$updated" >"$tmp"; then
+        rm -f "$tmp"
+        exit 1
+      fi
+      chmod "$mode" "$tmp"
+      mv "$tmp" "$cfg"
     '';
   };
 in

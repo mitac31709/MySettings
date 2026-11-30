@@ -11,56 +11,58 @@
 let
   syncScript = pkgs.writeShellApplication {
     name = "t3code-sync-declared-config";
-    runtimeInputs = [ pkgs.python3 ];
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.jq
+    ];
     text = ''
       t3_home="''${T3CODE_HOME:-${config.xdg.dataHome}/t3}"
-      if [ ! -d "$t3_home" ] && [ -d "$HOME/.t3" ]; then
+      if [[ ! -d "$t3_home" && -d "$HOME/.t3" ]]; then
         t3_home="$HOME/.t3"
       fi
       settings_file="$t3_home/userdata/settings.json"
-      python3 - "$settings_file" <<'PY'
-      import json
-      import os
-      import sys
-      import tempfile
-      from pathlib import Path
+      if [[ -L "$settings_file" ]]; then
+        exit 0
+      fi
 
-      path = Path(sys.argv[1])
-      if path.is_symlink():
-          sys.exit(0)
+      existing='{}'
+      file_exists=0
+      if [[ -f "$settings_file" ]]; then
+        file_exists=1
+        if [[ -s "$settings_file" ]]; then
+          existing="$(jq -c '.' "$settings_file")"
+        fi
+      fi
 
-      existing: dict = {}
-      if path.is_file():
-          raw = path.read_text(encoding="utf-8").strip()
-          if raw:
-              existing = json.loads(raw)
-
-      merged = json.loads(json.dumps(existing))
-      # Usage-limit stops should auto-continue when the provider reports a reset time.
-      merged["autoResumeLimitedThreads"] = True
-      instances = merged.setdefault("providerInstances", {})
-      ag = instances.setdefault("antigravity", {})
-      ag["driver"] = "antigravity"
-      ag.setdefault("enabled", True)
-      cfg = ag.setdefault("config", {})
-      # Point T3 Code at the native `antigravity` CLI (v1.5+) instead of the
+      # Usage-limit stops should auto-continue when the provider reports a reset time,
+      # and point T3 Code at the native `antigravity` CLI (v1.5+) instead of the
       # downloaded 1.4.5 `agy_acp_server.par` bundle, which omits Orchestrator models.
-      cfg["binaryPath"] = "antigravity"
+      merged="$(
+        jq -c '
+          .autoResumeLimitedThreads = true
+          | .providerInstances = (.providerInstances // {})
+          | .providerInstances.antigravity = (
+              (.providerInstances.antigravity // {})
+              | .driver = "antigravity"
+              | (if has("enabled") then . else .enabled = true end)
+              | .config = ((.config // {}) | .binaryPath = "antigravity")
+            )
+        ' <<<"$existing"
+      )"
 
-      if path.is_file() and merged == existing:
-          sys.exit(0)
+      if ((file_exists == 1)) && jq -ne --argjson a "$existing" --argjson b "$merged" '$a == $b' >/dev/null; then
+        exit 0
+      fi
 
-      path.parent.mkdir(parents=True, exist_ok=True)
-      fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=f".{path.name}.")
-      try:
-          with os.fdopen(fd, "w", encoding="utf-8") as fh:
-              fh.write(json.dumps(merged, indent=2, ensure_ascii=False) + "\n")
-          os.chmod(tmp, 0o600)
-          os.replace(tmp, path)
-      except Exception:
-          os.unlink(tmp)
-          raise
-      PY
+      dir="$(dirname "$settings_file")"
+      mkdir -p "$dir"
+      tmp="$(mktemp "$dir/.settings.json.XXXXXX")"
+      if ! jq --indent 2 '.' <<<"$merged" >"$tmp"; then
+        rm -f "$tmp"
+        exit 1
+      fi
+      chmod 0600 "$tmp"
+      mv "$tmp" "$settings_file"
     '';
   };
 in

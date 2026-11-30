@@ -60,52 +60,42 @@ let
 
   ensureMinimizedScript = pkgs.writeShellApplication {
     name = "rquickshare-ensure-minimized";
-    runtimeInputs = [ pkgs.python3 ];
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.jq
+    ];
     text = ''
       set -euo pipefail
       cfg="''${XDG_DATA_HOME:-$HOME/.local/share}/dev.mandre.rquickshare/.settings.json"
-      python3 - "$cfg" <<'PY'
-      import json
-      import os
-      import stat
-      import sys
-      import tempfile
-      from pathlib import Path
+      dir="$(dirname "$cfg")"
+      mkdir -p "$dir"
 
-      cfg_path = Path(sys.argv[1])
-      cfg_path.parent.mkdir(parents=True, exist_ok=True)
+      data='{}'
+      mode='644'
+      if [[ -f "$cfg" && ! -L "$cfg" ]]; then
+        mode="$(stat -c '%a' "$cfg")"
+        if loaded="$(jq -c 'if type == "object" then . else empty end' "$cfg" 2>/dev/null)" && [[ -n "$loaded" ]]; then
+          data="$loaded"
+        fi
+      fi
 
-      data: dict = {}
-      mode = 0o644
-      if cfg_path.is_file() and not cfg_path.is_symlink():
-          mode = stat.S_IMODE(cfg_path.stat().st_mode)
-          try:
-              loaded = json.loads(cfg_path.read_text(encoding="utf-8"))
-              if isinstance(loaded, dict):
-                  data = loaded
-          except Exception:
-              pass
+      if jq -e '.startminimized == true' <<<"$data" >/dev/null; then
+        exit 0
+      fi
 
-      if data.get("startminimized") is True:
-          raise SystemExit(0)
-
-      data["startminimized"] = True
-      data.setdefault("autostart", True)
-      data.setdefault("realclose", False)
-      data.setdefault("visibility", 0)
-
-      fd, tmp = tempfile.mkstemp(dir=str(cfg_path.parent), prefix=".settings.json.")
-      try:
-          with os.fdopen(fd, "w", encoding="utf-8") as fh:
-              json.dump(data, fh, ensure_ascii=False, indent=2)
-              fh.write("\n")
-          os.chmod(tmp, mode)
-          os.replace(tmp, cfg_path)
-      except Exception:
-          os.unlink(tmp)
-          raise
-      print(f"Set RQuickShare startminimized=true: {cfg_path}")
-      PY
+      tmp="$(mktemp "$dir/.settings.json.XXXXXX")"
+      if ! jq --indent 2 '
+        .startminimized = true
+        | (if has("autostart") then . else .autostart = true end)
+        | (if has("realclose") then . else .realclose = false end)
+        | (if has("visibility") then . else .visibility = 0 end)
+      ' <<<"$data" >"$tmp"; then
+        rm -f "$tmp"
+        exit 1
+      fi
+      chmod "$mode" "$tmp"
+      mv "$tmp" "$cfg"
+      printf 'Set RQuickShare startminimized=true: %s\n' "$cfg"
     '';
   };
 in

@@ -20,131 +20,173 @@ let
 
   ensureScript = pkgs.writeShellApplication {
     name = "lan-mouse-ensure-config";
-    runtimeInputs = [ pkgs.python3 ];
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.gawk
+      pkgs.jq
+      pkgs.yq-go
+    ];
     text = ''
       cfg="''${XDG_CONFIG_HOME:-$HOME/.config}/lan-mouse/config.toml"
       desired_fps='${builtins.toJSON desiredFingerprints}'
       desired_clients='${builtins.toJSON desiredClients}'
-      python3 - "$cfg" "$desired_fps" "$desired_clients" <<'PY'
-      import json
-      import os
-      import re
-      import sys
-      import tempfile
-      import tomllib
-      from pathlib import Path
 
-      cfg_path = Path(sys.argv[1])
-      desired_fps = json.loads(sys.argv[2])
-      desired_clients = json.loads(sys.argv[3])
+      parsed='{}'
+      text_fps_json='[]'
+      if [[ -f "$cfg" && -s "$cfg" ]]; then
+        if raw_json="$(yq -p toml -o json '.' "$cfg" 2>/dev/null | jq -c 'if type == "object" then . else {} end' 2>/dev/null)" && [[ -n "$raw_json" ]]; then
+          parsed="$raw_json"
+        fi
+        text_fps_json="$(
+          awk '
+            /^[[:space:]]*\[+[^\]]+\]+[[:space:]]*(#.*)?$/ {
+              sec = $0
+              sub(/^[[:space:]]*\[+/, "", sec)
+              sub(/\]+[[:space:]]*(#.*)?$/, "", sec)
+              gsub(/^[[:space:]]+|[[:space:]]+$/, "", sec)
+              in_fp = (sec == "authorized_fingerprints")
+              next
+            }
+            in_fp && /^[[:space:]]*"[^"]+"[[:space:]]*=/ {
+              line = $0
+              sub(/^[[:space:]]*"/, "", line)
+              sub(/".*$/, "", line)
+              print tolower(line)
+            }
+          ' "$cfg" | jq -Rsc 'split("\n") | map(select(length > 0))'
+        )"
+      fi
 
-      text = cfg_path.read_text(encoding="utf-8") if cfg_path.is_file() else ""
-      try:
-          parsed = tomllib.loads(text) if text.strip() else {}
-      except tomllib.TOMLDecodeError:
-          parsed = {}
+      missing_fps="$(
+        jq -rn \
+          --argjson desired "$desired_fps" \
+          --argjson parsed "$parsed" \
+          --argjson text_fps "$text_fps_json" \
+          '
+            (
+              ((($parsed.authorized_fingerprints // {}) | if type == "object" then keys else [] end) | map(ascii_downcase))
+              + $text_fps
+            ) as $existing |
+            $desired
+            | to_entries[]
+            | select((.key | ascii_downcase) as $k | ($existing | index($k)) == null)
+            | "\"\(.key)\" = \(.value | tojson)"
+          '
+      )"
 
-      lines = text.splitlines()
-      section_re = re.compile(r"^\s*\[+([^\]]+)\]+\s*(?:#.*)?$")
-      key_re = re.compile(r'^\s*"([^"]+)"\s*=')
+      missing_clients_toml="$(
+        jq -rn \
+          --argjson desired "$desired_clients" \
+          --argjson parsed "$parsed" \
+          '
+            def fmt_toml:
+              if type == "boolean" or type == "number" then tostring
+              elif type == "string" then tojson
+              elif type == "array" then "[ " + (map(fmt_toml) | join(", ")) + " ]"
+              else error("Unsupported TOML value type: \(type)")
+              end;
+            def matches($ec; $t):
+              if ($ec | type) != "object" then false
+              elif ($t.hostname // "") != "" and ($ec.hostname // "") == $t.hostname then true
+              else
+                (($t.ips // []) as $tips | ($ec.ips // []) as $eips |
+                  any($tips[]; . as $ip | ($eips | index($ip)) != null))
+              end;
+            (["hostname", "position", "ips", "port", "activate_on_startup"]) as $order |
+            (($parsed.clients // []) | if type == "array" then . else [] end) as $existing |
+            [
+              $desired[]
+              | . as $c
+              | select(any($existing[]; matches(.; $c)) | not)
+              | [
+                  "[[clients]]",
+                  ($order[] as $k | select($c | has($k)) | "\($k) = \($c[$k] | fmt_toml)"),
+                  ($c | to_entries[] | select(.key as $k | ($order | index($k)) == null) | "\(.key) = \(.value | fmt_toml)")
+                ]
+              | join("\n")
+            ]
+            | join("\n\n")
+          '
+      )"
 
-      existing_fps = set()
-      raw_fps = parsed.get("authorized_fingerprints")
-      if isinstance(raw_fps, dict):
-          existing_fps.update(str(k).lower() for k in raw_fps.keys())
+      if [[ -z "$missing_fps" && -z "$missing_clients_toml" ]]; then
+        exit 0
+      fi
 
-      section_start = None
-      section_end = len(lines)
-      cur_section = None
-      for idx, line in enumerate(lines):
-          m = section_re.match(line)
-          if m:
-              if cur_section == "authorized_fingerprints" and section_end == len(lines):
-                  section_end = idx
-              cur_section = m.group(1).strip()
-              if cur_section == "authorized_fingerprints" and section_start is None:
-                  section_start = idx
-              continue
-          if cur_section == "authorized_fingerprints":
-              km = key_re.match(line)
-              if km:
-                  existing_fps.add(km.group(1).lower())
+      dir="$(dirname "$cfg")"
+      mkdir -p "$dir"
+      tmp="$(mktemp "$dir/.config.toml.XXXXXX")"
+      trap 'rm -f "$tmp"' EXIT
 
-      missing_fps = [
-          f'"{fp}" = {json.dumps(name)}'
-          for fp, name in desired_fps.items()
-          if fp.lower() not in existing_fps
-      ]
+      if [[ -f "$cfg" ]]; then
+        cp "$cfg" "$tmp"
+      else
+        : >"$tmp"
+      fi
 
-      if missing_fps:
-          if section_start is None:
-              if lines and lines[-1].strip():
-                  lines.append("")
-              lines.append("[authorized_fingerprints]")
-              lines.extend(missing_fps)
-          else:
-              insert_at = section_end
-              while insert_at > section_start + 1 and not lines[insert_at - 1].strip():
-                  insert_at -= 1
-              lines = lines[:insert_at] + missing_fps + lines[insert_at:]
+      if [[ -n "$missing_fps" ]]; then
+        tmp2="$(mktemp "$dir/.config.toml.XXXXXX")"
+        if ! MISSING_FPS="$missing_fps" awk '
+          BEGIN {
+            n = 0
+            section_start = 0
+            section_end = 0
+            in_fp = 0
+          }
+          {
+            lines[++n] = $0
+            if ($0 ~ /^[[:space:]]*\[+[^\]]+\]+[[:space:]]*(#.*)?$/) {
+              sec = $0
+              sub(/^[[:space:]]*\[+/, "", sec)
+              sub(/\]+[[:space:]]*(#.*)?$/, "", sec)
+              gsub(/^[[:space:]]+|[[:space:]]+$/, "", sec)
+              if (in_fp && section_end == 0) {
+                section_end = n - 1
+              }
+              in_fp = (sec == "authorized_fingerprints")
+              if (in_fp && section_start == 0) {
+                section_start = n
+              }
+            }
+          }
+          END {
+            if (section_start == 0) {
+              for (i = 1; i <= n; i++) print lines[i]
+              if (n > 0 && lines[n] ~ /[^[:space:]]/) print ""
+              print "[authorized_fingerprints]"
+              print ENVIRON["MISSING_FPS"]
+            } else {
+              if (section_end == 0) section_end = n
+              insert_after = section_end
+              while (insert_after > section_start && lines[insert_after] !~ /[^[:space:]]/) {
+                insert_after--
+              }
+              for (i = 1; i <= insert_after; i++) print lines[i]
+              print ENVIRON["MISSING_FPS"]
+              for (i = insert_after + 1; i <= n; i++) print lines[i]
+            }
+          }
+        ' "$tmp" >"$tmp2"; then
+          rm -f "$tmp2"
+          exit 1
+        fi
+        mv "$tmp2" "$tmp"
+      fi
 
-      existing_clients = parsed.get("clients")
-      if not isinstance(existing_clients, list):
-          existing_clients = []
+      if [[ -n "$missing_clients_toml" ]]; then
+        if [[ -s "$tmp" ]] && tail -n 1 "$tmp" | awk 'NF { exit 0 } { exit 1 }'; then
+          printf '\n' >>"$tmp"
+        fi
+        printf '%s\n' "$missing_clients_toml" >>"$tmp"
+      fi
 
-      def client_matches(existing: dict, target: dict) -> bool:
-          if not isinstance(existing, dict):
-              return False
-          t_host = target.get("hostname")
-          if t_host and existing.get("hostname") == t_host:
-              return True
-          t_ips = set(target.get("ips") or [])
-          e_ips = set(existing.get("ips") or [])
-          return bool(t_ips and (t_ips & e_ips))
+      if [[ -f "$cfg" ]] && cmp -s "$cfg" "$tmp"; then
+        exit 0
+      fi
 
-      def format_toml_value(val) -> str:
-          if isinstance(val, bool):
-              return "true" if val else "false"
-          if isinstance(val, int):
-              return str(val)
-          if isinstance(val, str):
-              return json.dumps(val)
-          if isinstance(val, list):
-              return "[ " + ", ".join(format_toml_value(item) for item in val) + " ]"
-          raise TypeError(f"Unsupported TOML value: {type(val)}")
-
-      client_order = ("hostname", "position", "ips", "port", "activate_on_startup")
-      missing_clients = [
-          c for c in desired_clients
-          if not any(client_matches(ec, c) for ec in existing_clients)
-      ]
-
-      for client in missing_clients:
-          if lines and lines[-1].strip():
-              lines.append("")
-          lines.append("[[clients]]")
-          for key in client_order:
-              if key in client:
-                  lines.append(f"{key} = {format_toml_value(client[key])}")
-          for key, val in client.items():
-              if key not in client_order:
-                  lines.append(f"{key} = {format_toml_value(val)}")
-
-      new_text = "\n".join(lines) + ("\n" if lines else "")
-      if new_text == text:
-          raise SystemExit(0)
-
-      cfg_path.parent.mkdir(parents=True, exist_ok=True)
-      fd, tmp = tempfile.mkstemp(dir=str(cfg_path.parent), prefix=".config.toml.")
-      try:
-          with os.fdopen(fd, "w", encoding="utf-8") as fh:
-              fh.write(new_text)
-          os.chmod(tmp, 0o600)
-          os.replace(tmp, cfg_path)
-      except Exception:
-          os.unlink(tmp)
-          raise
-      PY
+      chmod 0600 "$tmp"
+      mv "$tmp" "$cfg"
+      trap - EXIT
     '';
   };
 in

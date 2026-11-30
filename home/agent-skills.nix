@@ -92,221 +92,192 @@ let
 
   ponytailRoot = "${inputs.ponytail}";
 
-  pythonWithYaml = pkgs.python3.withPackages (ps: [ ps.pyyaml ]);
-
   syncScript = pkgs.writeShellApplication {
     name = "agent-skills-sync-declared-config";
-    runtimeInputs = [ pythonWithYaml ];
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.gawk
+      pkgs.gnugrep
+      pkgs.jq
+      pkgs.yq-go
+    ];
     text = ''
-      python3 - \
-        ${lib.escapeShellArg ponytailRoot} \
-        '${builtins.toJSON skillNames}' <<'PY'
-      import glob
-      import json
-      import os
-      import re
-      import sys
-      import tempfile
-      import tomllib
-      from pathlib import Path
+      ponytail_root=${lib.escapeShellArg ponytailRoot}
+      skill_names=(${lib.concatMapStringsSep " " lib.escapeShellArg skillNames})
+      xdg_config="''${XDG_CONFIG_HOME:-$HOME/.config}"
+      xdg_data="''${XDG_DATA_HOME:-$HOME/.local/share}"
+      claude_dir="''${CLAUDE_CONFIG_DIR:-$xdg_config/claude}"
+      codex_dir="''${CODEX_HOME:-$xdg_config/codex}"
+      hermes_dir="''${HERMES_HOME:-$xdg_data/hermes}"
+      t3_home="''${T3CODE_HOME:-$xdg_data/t3}"
 
-      import yaml
+      atomic_write_stdin() {
+        local path="$1"
+        local dir tmp
+        dir="$(dirname "$path")"
+        mkdir -p "$dir"
+        tmp="$(mktemp "$dir/.$(basename "$path").XXXXXX")"
+        if ! cat >"$tmp"; then
+          rm -f "$tmp"
+          return 1
+        fi
+        chmod 0600 "$tmp"
+        mv "$tmp" "$path"
+      }
 
-      ponytail_root = sys.argv[1]
-      skill_names = json.loads(sys.argv[2])
-      home = Path.home()
-      xdg_config = Path(os.environ.get("XDG_CONFIG_HOME") or (home / ".config"))
-      xdg_data = Path(os.environ.get("XDG_DATA_HOME") or (home / ".local" / "share"))
-      claude_dir = Path(os.environ.get("CLAUDE_CONFIG_DIR") or (xdg_config / "claude"))
-      codex_dir = Path(os.environ.get("CODEX_HOME") or (xdg_config / "codex"))
-      hermes_dir = Path(os.environ.get("HERMES_HOME") or (xdg_data / "hermes"))
-      t3_home = Path(os.environ.get("T3CODE_HOME") or (xdg_data / "t3"))
-
-
-      def atomic_write(path: Path, content: str, mode: int = 0o600) -> None:
-          path.parent.mkdir(parents=True, exist_ok=True)
-          fd, tmp = tempfile.mkstemp(dir=str(path.parent), prefix=f".{path.name}.")
-          try:
-              with os.fdopen(fd, "w", encoding="utf-8") as fh:
-                  fh.write(content)
-              os.chmod(tmp, mode)
-              os.replace(tmp, path)
-          except Exception:
-              os.unlink(tmp)
-              raise
-
-
-      def load_json(path: Path) -> dict:
-          if not path.is_file():
-              return {}
-          raw = path.read_text(encoding="utf-8").strip()
-          return json.loads(raw) if raw else {}
-
-
-      def save_json_if_changed(path: Path, existing: dict, merged: dict) -> None:
-          if path.is_symlink():
-              return
-          if path.is_file() and merged == existing:
-              return
-          atomic_write(path, json.dumps(merged, indent=2, ensure_ascii=False) + "\n")
-
+      sync_json_file() {
+        local path="$1" jq_filter="$2"
+        shift 2
+        if [[ -L "$path" ]]; then
+          return 0
+        fi
+        local existing='{}' file_exists=0
+        if [[ -f "$path" ]]; then
+          file_exists=1
+          if [[ -s "$path" ]]; then
+            existing="$(jq -c '.' "$path")"
+          fi
+        fi
+        local merged
+        merged="$(jq -c "$@" "$jq_filter" <<<"$existing")"
+        if ((file_exists == 1)) && jq -ne --argjson a "$existing" --argjson b "$merged" '$a == $b' >/dev/null; then
+          return 0
+        fi
+        jq --indent 2 '.' <<<"$merged" | atomic_write_stdin "$path"
+      }
 
       # 1. Cursor hooks (~/.cursor/hooks.json)
-      def sync_cursor_hooks() -> None:
-          path = home / ".cursor" / "hooks.json"
-          if path.is_symlink():
-              return
-          existing = load_json(path)
-          merged = json.loads(json.dumps(existing))
-          merged.setdefault("version", 1)
-          hooks = merged.setdefault("hooks", {})
-
-          desired = {
-              "sessionStart": (
-                  "ponytail-activate.js",
-                  f'node "{ponytail_root}/hooks/ponytail-activate.js"',
-              ),
-              "beforeSubmitPrompt": (
-                  "ponytail-mode-tracker.js",
-                  f'node "{ponytail_root}/hooks/ponytail-mode-tracker.js"',
-              ),
-          }
-
-          for event, (marker, cmd) in desired.items():
-              entries = list(hooks.get(event) or [])
-              entries = [
-                  e for e in entries
-                  if not (isinstance(e, dict) and marker in str(e.get("command", "")))
-              ]
-              entries.append({"command": cmd, "timeout": 15})
-              hooks[event] = entries
-
-          save_json_if_changed(path, existing, merged)
-
+      # shellcheck disable=SC2016
+      sync_json_file "$HOME/.cursor/hooks.json" '
+        (if has("version") then . else .version = 1 end)
+        | .hooks = (.hooks // {})
+        | .hooks.sessionStart = (
+            [(.hooks.sessionStart // [])[] | select((type == "object" and ((.command // "") | tostring | contains("ponytail-activate.js"))) | not)]
+            + [{ command: ("node \"" + $root + "/hooks/ponytail-activate.js\""), timeout: 15 }]
+          )
+        | .hooks.beforeSubmitPrompt = (
+            [(.hooks.beforeSubmitPrompt // [])[] | select((type == "object" and ((.command // "") | tostring | contains("ponytail-mode-tracker.js"))) | not)]
+            + [{ command: ("node \"" + $root + "/hooks/ponytail-mode-tracker.js\""), timeout: 15 }]
+          )
+      ' --arg root "$ponytail_root"
 
       # 2. OpenCode (~/.config/opencode/opencode.json)
-      def sync_opencode_plugin() -> None:
-          path = xdg_config / "opencode" / "opencode.json"
-          if path.is_symlink():
-              return
-          existing = load_json(path)
-          merged = json.loads(json.dumps(existing))
-          plugins = list(merged.get("plugins") or [])
-          target = f"{ponytail_root}/.opencode/plugins"
-          plugins = [
-              p for p in plugins
-              if not (
-                  isinstance(p, str)
-                  and (
-                      p == "@dietrichgebert/ponytail"
-                      or p.endswith("/.opencode/plugins") and "ponytail" in p
-                  )
+      # shellcheck disable=SC2016
+      sync_json_file "$xdg_config/opencode/opencode.json" '
+        .plugins = (
+          [
+            (.plugins // [])[]
+            | select(
+                (type == "string" and (
+                  . == ($root + "/.opencode/plugins")
+                  or . == "@dietrichgebert/ponytail"
+                  or (endswith("/.opencode/plugins") and (contains("ponytail") or startswith("/nix/store/")))
+                ))
+                | not
               )
           ]
-          plugins.append(target)
-          merged["plugins"] = plugins
-          save_json_if_changed(path, existing, merged)
-
+          + [$root + "/.opencode/plugins"]
+        )
+      ' --arg root "$ponytail_root"
 
       # 3. Claude Code ($CLAUDE_CONFIG_DIR/settings.json)
-      def sync_claude_settings() -> None:
-          path = claude_dir / "settings.json"
-          if path.is_symlink():
-              return
-          existing = load_json(path)
-          merged = json.loads(json.dumps(existing))
-          mkts = merged.setdefault("extraKnownMarketplaces", {})
-          mkts["ponytail"] = {
-              "source": {
-                  "source": "github",
-                  "repo": "DietrichGebert/ponytail",
-              }
-          }
-          enabled = merged.setdefault("enabledPlugins", {})
-          enabled.setdefault("ponytail@ponytail", True)
-          save_json_if_changed(path, existing, merged)
-
+      sync_json_file "$claude_dir/settings.json" '
+        .extraKnownMarketplaces = ((.extraKnownMarketplaces // {}) | .ponytail = { source: { source: "github", repo: "DietrichGebert/ponytail" } })
+        | .enabledPlugins = ((.enabledPlugins // {}) | if has("ponytail@ponytail") then . else .["ponytail@ponytail"] = true end)
+      '
 
       # 4. Codex ($CODEX_HOME/config.toml)
-      def sync_codex_config() -> None:
-          path = codex_dir / "config.toml"
-          if path.is_symlink():
-              return
-          raw = path.read_text(encoding="utf-8") if path.is_file() else ""
-          data = tomllib.loads(raw) if raw.strip() else {}
-          additions = []
-          if "ponytail" not in (data.get("marketplaces") or {}):
-              additions.append(
-                  '\n[marketplaces.ponytail]\n'
-                  'source_type = "git"\n'
-                  'source = "https://github.com/DietrichGebert/ponytail.git"\n'
-              )
-          if "ponytail@ponytail" not in (data.get("plugins") or {}):
-              additions.append(
-                  '\n[plugins."ponytail@ponytail"]\n'
-                  'enabled = true\n'
-              )
-          if additions:
-              new_raw = raw.rstrip("\n") + ("\n" if raw.strip() else "") + "".join(additions)
-              atomic_write(path, new_raw)
-
+      sync_codex_config() {
+        local path="$codex_dir/config.toml"
+        if [[ -L "$path" ]]; then
+          return 0
+        fi
+        local data='{}'
+        if [[ -f "$path" && -s "$path" ]]; then
+          data="$(yq -p toml -o json '.' "$path" | jq -c 'if type == "object" then . else {} end')"
+        fi
+        local additions=""
+        if ! jq -e '(.marketplaces // {}) | type == "object" and has("ponytail")' <<<"$data" >/dev/null; then
+          additions+=$'\n[marketplaces.ponytail]\nsource_type = "git"\nsource = "https://github.com/DietrichGebert/ponytail.git"\n'
+        fi
+        if ! jq -e '(.plugins // {}) | type == "object" and has("ponytail@ponytail")' <<<"$data" >/dev/null; then
+          additions+=$'\n[plugins."ponytail@ponytail"]\nenabled = true\n'
+        fi
+        if [[ -n "$additions" ]]; then
+          {
+            if [[ -f "$path" && -s "$path" ]]; then
+              # Trim trailing blank newlines before appending, matching Python rstrip("\n") + "\n".
+              awk '{ lines[NR] = $0 } END { last = NR; while (last > 0 && lines[last] == "") last--; for (i = 1; i <= last; i++) print lines[i] }' "$path"
+            fi
+            printf '%s' "$additions"
+          } | atomic_write_stdin "$path"
+        fi
+      }
+      sync_codex_config
 
       # 5. Hermes Agent ($HERMES_HOME/config.yaml)
-      def sync_hermes_config() -> None:
-          path = hermes_dir / "config.yaml"
-          if path.is_symlink() or not path.parent.exists():
-              return
-          raw = path.read_text(encoding="utf-8") if path.is_file() else ""
-          data = yaml.safe_load(raw) if raw.strip() else {}
-          if not isinstance(data, dict):
-              return
-          plugins = data.get("plugins")
-          if not isinstance(plugins, dict):
-              plugins = {}
-              data["plugins"] = plugins
-          enabled = list(plugins.get("enabled") or [])
-          if "ponytail" in enabled:
-              return
-          enabled.append("ponytail")
-          plugins["enabled"] = enabled
-          # Append minimal YAML block when no plugins section existed yet to preserve formatting.
-          if not re.search(r"(?m)^plugins\s*:", raw):
-              new_raw = raw.rstrip("\n") + ("\n" if raw.strip() else "") + "plugins:\n  enabled:\n    - ponytail\n"
-              atomic_write(path, new_raw)
-          else:
-              atomic_write(path, yaml.safe_dump(data, sort_keys=False, allow_unicode=True))
-
+      sync_hermes_config() {
+        local path="$hermes_dir/config.yaml"
+        if [[ -L "$path" || ! -d "$hermes_dir" ]]; then
+          return 0
+        fi
+        local data='{}'
+        if [[ -f "$path" && -s "$path" ]]; then
+          data="$(yq -o json '.' "$path")"
+          if ! jq -e 'type == "object" or type == "null"' <<<"$data" >/dev/null; then
+            return 0
+          fi
+          data="$(jq -c '. // {}' <<<"$data")"
+        fi
+        if jq -e '(.plugins | type == "object") and ((.plugins.enabled // []) | type == "array") and ((.plugins.enabled // []) | index("ponytail") != null)' <<<"$data" >/dev/null; then
+          return 0
+        fi
+        if [[ ! -f "$path" ]] || ! grep -qE '^plugins[[:space:]]*:' "$path"; then
+          {
+            if [[ -f "$path" && -s "$path" ]]; then
+              awk '{ lines[NR] = $0 } END { last = NR; while (last > 0 && lines[last] == "") last--; for (i = 1; i <= last; i++) print lines[i] }' "$path"
+            fi
+            printf 'plugins:\n  enabled:\n    - ponytail\n'
+          } | atomic_write_stdin "$path"
+        else
+          yq '
+            .plugins = ((.plugins | select(tag == "!!map")) // {})
+            | .plugins.enabled = ((.plugins.enabled // []) + ["ponytail"])
+          ' "$path" | atomic_write_stdin "$path"
+        fi
+      }
+      sync_hermes_config
 
       # 6. T3 Code Antigravity provider skills ($T3CODE_HOME/userdata/providers/antigravity/*/config/skills)
-      def sync_t3_antigravity_skills() -> None:
-          roots = [t3_home]
-          legacy = home / ".t3"
-          if legacy != t3_home:
-              roots.append(legacy)
-          for root in roots:
-              pattern = str(root / "userdata" / "providers" / "antigravity" / "*" / "config")
-              for cfg_dir in glob.glob(pattern):
-                  skills_dir = Path(cfg_dir) / "skills"
-                  skills_dir.mkdir(parents=True, exist_ok=True)
-                  for name in skill_names:
-                      target = home / ".agents" / "skills" / name
-                      link = skills_dir / name
-                      if link.is_symlink():
-                          if os.readlink(link) == str(target):
-                              continue
-                          link.unlink()
-                      elif link.exists():
-                          continue
-                      link.symlink_to(target)
-
-
-      sync_cursor_hooks()
-      sync_opencode_plugin()
-      sync_claude_settings()
-      sync_codex_config()
-      sync_hermes_config()
-      sync_t3_antigravity_skills()
-      PY
+      sync_t3_antigravity_skills() {
+        local -a roots=("$t3_home")
+        if [[ "$HOME/.t3" != "$t3_home" ]]; then
+          roots+=("$HOME/.t3")
+        fi
+        local root cfg_dir skills_dir name target link
+        shopt -s nullglob
+        for root in "''${roots[@]}"; do
+          for cfg_dir in "$root"/userdata/providers/antigravity/*/config; do
+            [[ -d "$cfg_dir" ]] || continue
+            skills_dir="$cfg_dir/skills"
+            mkdir -p "$skills_dir"
+            for name in "''${skill_names[@]}"; do
+              target="$HOME/.agents/skills/$name"
+              link="$skills_dir/$name"
+              if [[ -L "$link" ]]; then
+                if [[ "$(readlink "$link")" == "$target" ]]; then
+                  continue
+                fi
+                rm -f "$link"
+              elif [[ -e "$link" ]]; then
+                continue
+              fi
+              ln -s "$target" "$link"
+            done
+          done
+        done
+      }
+      sync_t3_antigravity_skills
     '';
   };
 in
