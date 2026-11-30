@@ -1,71 +1,65 @@
-# Windows Snipping Tool-style interactive screenshot overlay for Hyprland (GTK4 + layer-shell).
+# Windows Snipping Tool-style interactive screenshot overlay for Hyprland (C++20 + GTK4 + layer-shell).
 {
   lib,
-  stdenvNoCC,
+  stdenv,
+  pkg-config,
   makeWrapper,
-  python3,
   gtk4,
   gtk4-layer-shell,
-  glib,
-  gobject-introspection,
-  pango,
-  harfbuzz,
-  graphene,
-  gdk-pixbuf,
+  cairo,
+  nlohmann_json,
   grim,
   hyprland,
   coreutils,
 }:
 
-let
-  py = python3.withPackages (ps: [
-    ps.pygobject3
-    ps.pycairo
-  ]);
-
-  giTypelibPath = lib.makeSearchPath "lib/girepository-1.0" [
-    gtk4
-    gtk4-layer-shell
-    glib.out
-    pango.out
-    harfbuzz.out
-    graphene
-    gdk-pixbuf
-    gobject-introspection
-  ];
-in
-stdenvNoCC.mkDerivation {
+stdenv.mkDerivation {
   pname = "snip-overlay";
-  version = "0.1.0";
+  version = "0.2.0";
 
   src = ./.;
 
-  nativeBuildInputs = [ makeWrapper ];
-  nativeCheckInputs = [ py ];
+  nativeBuildInputs = [
+    pkg-config
+    makeWrapper
+  ];
 
-  dontBuild = true;
+  buildInputs = [
+    gtk4
+    gtk4-layer-shell
+    cairo
+    nlohmann_json
+  ];
+
   doCheck = true;
+
+  buildPhase = ''
+    runHook preBuild
+
+    # Link gtk4-layer-shell before wayland-client/gtk4 so Wayland protocol
+    # interposition works natively without LD_PRELOAD.
+    layer_flags="$(pkg-config --cflags --libs gtk4-layer-shell-0)"
+    gtk_flags="$(pkg-config --cflags --libs gtk4 cairo)"
+    cairo_flags="$(pkg-config --cflags --libs cairo)"
+
+    "$CXX" -O2 -std=c++20 -Wall -Wextra -c snip_core.cpp $cairo_flags -o snip_core.o
+    "$CXX" -O2 -std=c++20 -Wall -Wextra snip_overlay.cpp snip_core.o $layer_flags $gtk_flags -pthread -o snip-overlay
+    "$CXX" -O2 -std=c++20 -Wall -Wextra test_snip_core.cpp snip_core.o $cairo_flags -o test_snip_core
+
+    runHook postBuild
+  '';
 
   checkPhase = ''
     runHook preCheck
-    ${py.interpreter} -B -m unittest discover -s . -v
+    ./test_snip_core
     runHook postCheck
   '';
 
   installPhase = ''
     runHook preInstall
 
-    mkdir -p "$out/libexec/snip-overlay" "$out/bin"
-
-    install -Dm644 snip_core.py "$out/libexec/snip-overlay/snip_core.py"
-    install -Dm755 snip_overlay.py "$out/libexec/snip-overlay/snip_overlay.py"
-    substituteInPlace "$out/libexec/snip-overlay/snip_overlay.py" \
-      --replace-fail "#!/usr/bin/env python3" "#!${py.interpreter}"
-
-    makeWrapper "$out/libexec/snip-overlay/snip_overlay.py" "$out/bin/snip-overlay" \
-      --set PYTHONPATH "$out/libexec/snip-overlay" \
-      --prefix LD_PRELOAD : "${gtk4-layer-shell}/lib/libgtk4-layer-shell.so" \
-      --prefix GI_TYPELIB_PATH : "${giTypelibPath}" \
+    install -Dm755 snip-overlay "$out/bin/snip-overlay"
+    wrapProgram "$out/bin/snip-overlay" \
       --prefix PATH : "${
         lib.makeBinPath [
           grim
