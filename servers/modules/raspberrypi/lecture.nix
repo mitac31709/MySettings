@@ -13,7 +13,7 @@ let
   hasTimetableEnv = config.age.secrets ? "raspberrypi-lecture-timetable-env";
   timetableEnvFile =
     if hasTimetableEnv then
-      config.age.secrets."raspberrypi-lecture-timetable-env".path
+      "-${config.age.secrets."raspberrypi-lecture-timetable-env".path}"
     else
       "-/etc/lecture-recorder/timetable.env";
 
@@ -39,7 +39,7 @@ in
   systemd.tmpfiles.rules = [
     "d /var/lib/lecrec 0750 lecrec lecrec -"
     "d /var/lib/lecrec/.ssh 0700 lecrec lecrec -"
-    "d /etc/lecture-recorder 0750 root lecrec -"
+    "d /etc/lecture-recorder 0755 root root -"
     "L+ /var/lib/lecrec/.ssh/known_hosts - - - - ${ubuntuKnownHosts}"
   ]
   ++ lib.optional hasUploadKey "L+ /var/lib/lecrec/.ssh/id_ed25519 - - - - ${uploadKeyPath}";
@@ -47,7 +47,7 @@ in
   # Runs every minute at :05 (`lecrec.py tick`) to record scheduled classes from the Sunplus USB Camera.
   # Matches live /etc/systemd/system/lecture-recorder.service & .timer.
   systemd.services.lecture-recorder = {
-    description = "Lecture audio recorder tick (USB document camera)";
+    description = "Lecture recorder tick (records the class in progress, per timetable-bot API / timetable.yaml)";
     after = [
       "sound.target"
       "network-online.target"
@@ -59,6 +59,9 @@ in
       ffmpeg
       lecturePython
     ];
+    environment = {
+      SSL_CERT_FILE = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
+    };
     unitConfig = {
       ConditionPathExists = recorderScript;
     };
@@ -67,7 +70,6 @@ in
       User = "lecrec";
       Group = "lecrec";
       SupplementaryGroups = [ "audio" ];
-      WorkingDirectory = "/var/lib/lecrec";
       EnvironmentFile = timetableEnvFile;
       ExecStart = "${lecturePython}/bin/python3 ${recorderScript} tick";
       KillMode = "mixed";
@@ -83,7 +85,7 @@ in
   };
 
   systemd.timers.lecture-recorder = {
-    description = "Trigger lecture-recorder tick every minute at :05";
+    description = "Check the lecture timetable every minute";
     wantedBy = [ "timers.target" ];
     timerConfig = {
       OnCalendar = "*-*-* *:*:05";
@@ -95,7 +97,7 @@ in
   # Runs 3min after boot then every 10min (`lecrec.py upload`) as User=lecrec
   # to rsync recordings over Tailscale to ubuntu (`DEST=mitac@100.124.196.22:`).
   systemd.services.lecture-upload = {
-    description = "Upload recorded lectures to ubuntu:~/lectures/inbox";
+    description = "Upload recorded lectures to ubuntu over Tailscale (retry queue)";
     after = [
       "network-online.target"
       "tailscaled.service"
@@ -108,9 +110,6 @@ in
       rsync
       lecturePython
     ];
-    environment = lib.optionalAttrs hasUploadKey {
-      LECTURE_UPLOAD_KEY = uploadKeyPath;
-    };
     unitConfig = {
       ConditionPathExists = recorderScript;
     };
@@ -118,8 +117,6 @@ in
       Type = "oneshot";
       User = "lecrec";
       Group = "lecrec";
-      WorkingDirectory = "/var/lib/lecrec";
-      EnvironmentFile = timetableEnvFile;
       ExecStart = "${lecturePython}/bin/python3 ${recorderScript} upload";
       Nice = 10;
       NoNewPrivileges = true;
@@ -131,7 +128,7 @@ in
   };
 
   systemd.timers.lecture-upload = {
-    description = "Upload recorded lectures to ubuntu every 10 minutes";
+    description = "Retry lecture uploads every 10 minutes";
     wantedBy = [ "timers.target" ];
     timerConfig = {
       OnBootSec = "3min";
