@@ -3075,6 +3075,7 @@ in
             hl.dispatch(hl.dsp.window.tag({ tag = "+" .. overlay_fg_tag, window = w }))
           end
           set_window_alpha(w, pct)
+          hl.dispatch(hl.dsp.window.alter_zorder({ mode = "top", window = w }))
         end
 
         push_overlays_to_bottom()
@@ -3204,10 +3205,14 @@ in
         if was_tiled then
           hl.dispatch(hl.dsp.window.float({ action = "set", window = w }))
         end
-        fit_overlay_fullscreen(w, hl.get_active_monitor())
-        if not w.pinned then
+        -- Keep the background overlay unpinned: Hyprland always renders pinned windows
+        -- in a separate pass above non-pinned floating windows, so unpinned + bottom z-order
+        -- is required for foreground working windows to render on top. Cross-workspace
+        -- following is handled in the `workspace.active` hook below.
+        if w.pinned then
           hl.dispatch(hl.dsp.window.pin({ window = w }))
         end
+        fit_overlay_fullscreen(w, hl.get_active_monitor())
         hl.dispatch(hl.dsp.window.tag({ tag = "+" .. overlay_tag, window = w }))
         set_window_alpha(w, 100)
         hl.dispatch(hl.dsp.window.alter_zorder({ mode = "bottom", window = w }))
@@ -3230,10 +3235,10 @@ in
             if not w.floating then
               hl.dispatch(hl.dsp.window.float({ action = "set", window = w }))
             end
-            fit_overlay_fullscreen(w, mon)
-            if not w.pinned then
+            if w.pinned then
               hl.dispatch(hl.dsp.window.pin({ window = w }))
             end
+            fit_overlay_fullscreen(w, mon)
             hl.dispatch(hl.dsp.window.tag({ tag = "-" .. overlay_hidden_tag, window = w }))
             hl.dispatch(hl.dsp.window.alter_zorder({ mode = "bottom", window = w }))
           end
@@ -3292,12 +3297,24 @@ in
       end
 
       hl.on("workspace.active", function()
-        if #get_visible_overlays() == 0 then
+        local visible = get_visible_overlays()
+        if #visible == 0 then
           return
         end
         local ws = hl.get_active_workspace()
-        if not ws then
+        local target_ws = workspace_selector(ws)
+        if not ws or not target_ws then
           return
+        end
+        local mon = hl.get_active_monitor()
+        for _, ov in ipairs(visible) do
+          if ov.pinned then
+            hl.dispatch(hl.dsp.window.pin({ window = ov }))
+          end
+          if not ov.workspace or ov.workspace.name ~= ws.name then
+            hl.dispatch(hl.dsp.window.move({ workspace = target_ws, follow = false, window = ov }))
+          end
+          fit_overlay_fullscreen(ov, mon)
         end
         demote_foreground_windows(ws.name)
         promote_workspace_windows(ws)
