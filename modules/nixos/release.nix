@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "btop-grok-bot-svc" ];
+  system.nixos.tags = [ "translucent-overlay" ];
 }

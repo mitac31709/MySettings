@@ -909,6 +909,26 @@ let
     }
     {
       section = "ウィンドウ・WS";
+      label = "半透明オーバーレイ切替（float+pin+透過・ぼかし無し・ホバー非奪取）";
+      keys = "Super+O";
+    }
+    {
+      section = "ウィンドウ・WS";
+      label = "オーバーレイ一時退避 / 復帰（下のウィンドウを操作したい時）";
+      keys = "Super+Shift+O";
+    }
+    {
+      section = "ウィンドウ・WS";
+      label = "アクティブウィンドウの半透明トグルのみ（IDE透過など）";
+      keys = "Super+Alt+O";
+    }
+    {
+      section = "ウィンドウ・WS";
+      label = "半透明の不透明度 ±10%（オーバーレイ優先、無ければアクティブ窓）";
+      keys = "Super+Alt+↑/↓ / Super+Alt+ホイール";
+    }
+    {
+      section = "ウィンドウ・WS";
       label = "分割方向トグル / 疑似タイル (dwindle)";
       keys = "Super+B / Super+Alt+P";
     }
@@ -2771,6 +2791,188 @@ in
       hl.bind(mod .. " + B",           hl.dsp.layout("togglesplit"))
       hl.bind(mod .. " + ALT + P",     hl.dsp.window.pseudo())
       hl.bind(mod .. " + R",           hl.dsp.submap("resize"))
+
+      -- Translucent overlay & opacity controls (e.g. watching video while coding in IDE).
+      -- State is tracked with static Hyprland tags (`overlay`, `overlay_hidden`, `alpha_20`..`alpha_90`)
+      -- so reloads never lose track of overlay windows.
+      local overlay_tag = "overlay"
+      local overlay_hidden_tag = "overlay_hidden"
+      local overlay_default_alpha = 50
+      local translucent_default_alpha = 60
+      local alpha_steps = { 20, 30, 40, 50, 60, 70, 80, 90 }
+      local overlay_was_tiled = {}
+
+      hl.window_rule({
+        name = "translucent-overlay",
+        match = { tag = overlay_tag },
+        no_blur = true,
+        no_shadow = true,
+        border_size = 1,
+        no_follow_mouse = true,
+        keep_aspect_ratio = true,
+      })
+
+      for _, pct in ipairs(alpha_steps) do
+        local v = string.format("%.2f", pct / 100)
+        hl.window_rule({
+          name = "translucent-alpha-" .. pct,
+          match = { tag = "alpha_" .. pct },
+          opacity = v .. " override " .. v .. " override " .. v .. " override",
+          no_blur = true,
+        })
+      end
+
+      local function window_has_tag(w, name)
+        if not w or not w.tags then
+          return false
+        end
+        for _, t in ipairs(w.tags) do
+          if t == name then
+            return true
+          end
+        end
+        return false
+      end
+
+      local function window_alpha(w)
+        if not w or not w.tags then
+          return 100
+        end
+        for _, pct in ipairs(alpha_steps) do
+          if window_has_tag(w, "alpha_" .. pct) then
+            return pct
+          end
+        end
+        return 100
+      end
+
+      local function set_window_alpha(w, pct)
+        if not w then
+          return
+        end
+        for _, step in ipairs(alpha_steps) do
+          if window_has_tag(w, "alpha_" .. step) then
+            hl.dispatch(hl.dsp.window.tag({ tag = "-alpha_" .. step, window = w }))
+          end
+        end
+        if pct < 100 then
+          hl.dispatch(hl.dsp.window.tag({ tag = "+alpha_" .. pct, window = w }))
+        end
+      end
+
+      local function toggle_overlay()
+        local w = hl.get_active_window()
+        if not w then
+          return
+        end
+        if window_has_tag(w, overlay_tag) then
+          set_window_alpha(w, 100)
+          hl.dispatch(hl.dsp.window.tag({ tag = "-" .. overlay_tag, window = w }))
+          if window_has_tag(w, overlay_hidden_tag) then
+            hl.dispatch(hl.dsp.window.tag({ tag = "-" .. overlay_hidden_tag, window = w }))
+          end
+          if w.pinned then
+            hl.dispatch(hl.dsp.window.pin({ window = w }))
+          end
+          if overlay_was_tiled[w.address] and w.floating then
+            hl.dispatch(hl.dsp.window.float({ action = "unset", window = w }))
+          end
+          overlay_was_tiled[w.address] = nil
+        else
+          local was_tiled = not w.floating
+          overlay_was_tiled[w.address] = was_tiled
+          if w.fullscreen and w.fullscreen ~= 0 then
+            hl.dispatch(hl.dsp.window.fullscreen({ action = "unset", window = w }))
+          end
+          if was_tiled then
+            hl.dispatch(hl.dsp.window.float({ action = "set", window = w }))
+            hl.dispatch(hl.dsp.window.resize({ x = 640, y = 360, window = w }))
+          end
+          if not w.pinned then
+            hl.dispatch(hl.dsp.window.pin({ window = w }))
+          end
+          hl.dispatch(hl.dsp.window.tag({ tag = "+" .. overlay_tag, window = w }))
+          if window_alpha(w) == 100 then
+            set_window_alpha(w, overlay_default_alpha)
+          end
+        end
+      end
+
+      local function toggle_overlay_hide()
+        local hidden = hl.get_windows({ tag = overlay_hidden_tag }) or {}
+        if #hidden > 0 then
+          local ws = hl.get_active_workspace()
+          for _, w in ipairs(hidden) do
+            if ws then
+              hl.dispatch(hl.dsp.window.move({ workspace = ws, window = w }))
+            end
+            if not w.floating then
+              hl.dispatch(hl.dsp.window.float({ action = "set", window = w }))
+            end
+            if not w.pinned then
+              hl.dispatch(hl.dsp.window.pin({ window = w }))
+            end
+            hl.dispatch(hl.dsp.window.tag({ tag = "-" .. overlay_hidden_tag, window = w }))
+          end
+          return
+        end
+
+        local active_overlays = hl.get_windows({ tag = overlay_tag }) or {}
+        for _, w in ipairs(active_overlays) do
+          if w.pinned then
+            hl.dispatch(hl.dsp.window.pin({ window = w }))
+          end
+          hl.dispatch(hl.dsp.window.tag({ tag = "+" .. overlay_hidden_tag, window = w }))
+          hl.dispatch(hl.dsp.window.move({ workspace = "special:overlay", follow = false, window = w }))
+        end
+      end
+
+      local function toggle_active_translucent()
+        local w = hl.get_active_window()
+        if not w then
+          return
+        end
+        if window_alpha(w) < 100 then
+          set_window_alpha(w, 100)
+        else
+          set_window_alpha(w, translucent_default_alpha)
+        end
+      end
+
+      local function adjust_translucent(delta)
+        local active = hl.get_active_window()
+        local targets = {}
+        if active and window_has_tag(active, overlay_tag) then
+          targets = { active }
+        else
+          for _, w in ipairs(hl.get_windows({ tag = overlay_tag }) or {}) do
+            if not window_has_tag(w, overlay_hidden_tag) then
+              table.insert(targets, w)
+            end
+          end
+          if #targets == 0 and active then
+            targets = { active }
+          end
+        end
+        for _, w in ipairs(targets) do
+          local cur = window_alpha(w)
+          local next_pct = cur + delta
+          if next_pct < 20 then
+            next_pct = 20
+          elseif next_pct > 100 then
+            next_pct = 100
+          end
+          set_window_alpha(w, next_pct)
+        end
+      end
+
+      hl.bind(mod .. " + O",              toggle_overlay)
+      hl.bind(mod .. " + SHIFT + O",      toggle_overlay_hide)
+      hl.bind(mod .. " + ALT + O",        toggle_active_translucent)
+      hl.bind(mod .. " + ALT + up",       function() adjust_translucent(10) end,  { repeating = true })
+      hl.bind(mod .. " + ALT + down",     function() adjust_translucent(-10) end, { repeating = true })
+      hl.bind(mod .. " + ALT + mouse_up",   function() adjust_translucent(10) end)
+      hl.bind(mod .. " + ALT + mouse_down", function() adjust_translucent(-10) end)
 
       -- Window groups (tabbed containers)
       hl.bind(mod .. " + G",           hl.dsp.group.toggle())
