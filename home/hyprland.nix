@@ -2795,9 +2795,9 @@ in
       -- Reverse-layer translucent overlay & opacity controls:
       -- The overlay window (e.g. video/browser) stays 100% opaque fullscreen at the bottom
       -- of the floating stack (`no_focus` click-through), while foreground working windows
-      -- float above it at their exact tiled geometry with translucent opacity (default 80%).
-      -- While typing, foreground opacity temporarily increases (+15%, max 95%) for sharp text
-      -- contrast, then returns to idle opacity after 1.5s.
+      -- float above it at their exact tiled geometry with translucent opacity (default 60%).
+      -- While typing, foreground opacity temporarily increases (+20%, max 95%, e.g. 60% -> 80%)
+      -- for sharp text contrast, then returns to idle opacity after 1.5s.
       -- State is tracked with static Hyprland tags (`overlay`, `overlay_hidden`, `overlay_tiled`,
       -- `overlay_fg`, `overlay_fg_tiled`, `overlay_fs_*`, `overlay_fsc_*`, `alpha_10`..`alpha_95`)
       -- so reloads never lose track.
@@ -2807,8 +2807,8 @@ in
       local overlay_fg_tag = "overlay_fg"
       local overlay_fg_tiled_tag = "overlay_fg_tiled"
       local overlay_fs_modes = { 1, 2, 3 }
-      local overlay_fg_alpha = 80
-      local overlay_typing_delta = 15
+      local overlay_fg_alpha = 60
+      local overlay_typing_delta = 20
       local overlay_typing_idle_ms = 1500
       local translucent_default_alpha = 60
       local alpha_steps = { 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95 }
