@@ -3,6 +3,7 @@
 
 {
   imports = [
+    ./vaio/aarch64-build.nix
     ./vaio/audio.nix
     ./vaio/lte.nix
     ./vaio/power.nix

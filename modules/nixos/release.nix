@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "t3code-wayland-ime" ];
+  system.nixos.tags = [ "vaio-binfmt-rpi-cachix" ];
 }
