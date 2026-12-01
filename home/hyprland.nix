@@ -909,12 +909,12 @@ let
     }
     {
       section = "ウィンドウ・WS";
-      label = "半透明オーバーレイ切替（float+pin+透過・ぼかし無し・ホバー非奪取）";
+      label = "半透明オーバーレイ切替（全画面+pin+透過・クリック透過）";
       keys = "Super+O";
     }
     {
       section = "ウィンドウ・WS";
-      label = "オーバーレイ一時退避 / 復帰（下のウィンドウを操作したい時）";
+      label = "オーバーレイ一時退避 / 復帰";
       keys = "Super+Shift+O";
     }
     {
@@ -2793,23 +2793,26 @@ in
       hl.bind(mod .. " + R",           hl.dsp.submap("resize"))
 
       -- Translucent overlay & opacity controls (e.g. watching video while coding in IDE).
-      -- State is tracked with static Hyprland tags (`overlay`, `overlay_hidden`, `alpha_20`..`alpha_90`)
-      -- so reloads never lose track of overlay windows.
+      -- State is tracked with static Hyprland tags (`overlay`, `overlay_hidden`, `overlay_tiled`,
+      -- `alpha_20`..`alpha_90`) so reloads never lose track of overlay windows.
       local overlay_tag = "overlay"
       local overlay_hidden_tag = "overlay_hidden"
+      local overlay_tiled_tag = "overlay_tiled"
       local overlay_default_alpha = 50
       local translucent_default_alpha = 60
       local alpha_steps = { 20, 30, 40, 50, 60, 70, 80, 90 }
-      local overlay_was_tiled = {}
+      local overlay_saved_geom = {}
 
       hl.window_rule({
         name = "translucent-overlay",
         match = { tag = overlay_tag },
         no_blur = true,
         no_shadow = true,
-        border_size = 1,
+        border_size = 0,
+        rounding = 0,
+        no_focus = true,
         no_follow_mouse = true,
-        keep_aspect_ratio = true,
+        no_initial_focus = true,
       })
 
       for _, pct in ipairs(alpha_steps) do
@@ -2832,6 +2835,77 @@ in
           end
         end
         return false
+      end
+
+      local function find_windows_with_tag(tag_name)
+        local result = {}
+        for _, w in ipairs(hl.get_windows() or {}) do
+          if window_has_tag(w, tag_name) then
+            table.insert(result, w)
+          end
+        end
+        return result
+      end
+
+      local function workspace_selector(ws)
+        if not ws then
+          return nil
+        end
+        if ws.addressable_name and ws.addressable_name ~= "" then
+          return ws.addressable_name
+        end
+        if ws.id then
+          return ws.id
+        end
+        return ws.name
+      end
+
+      local function get_monitor_logical_box(mon)
+        if not mon then
+          mon = hl.get_active_monitor()
+        end
+        if not mon then
+          return 0, 0, 1920, 1080
+        end
+        local scale = (mon.scale and mon.scale > 0) and mon.scale or 1
+        local width = math.floor(mon.width / scale + 0.5)
+        local height = math.floor(mon.height / scale + 0.5)
+        if mon.transform and (mon.transform % 2 == 1) then
+          width, height = height, width
+        end
+        return mon.x or 0, mon.y or 0, width, height
+      end
+
+      local function fit_overlay_fullscreen(w, mon)
+        local x, y, width, height = get_monitor_logical_box(mon or w.monitor)
+        hl.dispatch(hl.dsp.window.resize({ x = width, y = height, window = w }))
+        hl.dispatch(hl.dsp.window.move({ x = x, y = y, window = w }))
+      end
+
+      local function focus_underlying_window(exclude_window)
+        local ws = hl.get_active_workspace()
+        if not ws then
+          return
+        end
+        local best = nil
+        for _, other in ipairs(hl.get_windows() or {}) do
+          if
+            other.address ~= exclude_window.address
+            and other.workspace
+            and other.workspace.name == ws.name
+            and not window_has_tag(other, overlay_tag)
+          then
+            if
+              not best
+              or (other.focus_history_id or 999999) < (best.focus_history_id or 999999)
+            then
+              best = other
+            end
+          end
+        end
+        if best then
+          hl.dispatch(hl.dsp.focus({ window = best }))
+        end
       end
 
       local function window_alpha(w)
@@ -2860,55 +2934,93 @@ in
         end
       end
 
+      local function restore_overlay_window(w, ws, target_ws)
+        local restore_tiled = window_has_tag(w, overlay_tiled_tag)
+        local saved = overlay_saved_geom[w.address]
+
+        set_window_alpha(w, 100)
+        hl.dispatch(hl.dsp.window.tag({ tag = "-" .. overlay_tag, window = w }))
+        if window_has_tag(w, overlay_hidden_tag) then
+          hl.dispatch(hl.dsp.window.tag({ tag = "-" .. overlay_hidden_tag, window = w }))
+        end
+        if w.pinned then
+          hl.dispatch(hl.dsp.window.pin({ window = w }))
+        end
+        if target_ws and (not w.workspace or not ws or w.workspace.name ~= ws.name) then
+          hl.dispatch(hl.dsp.window.move({ workspace = target_ws, follow = false, window = w }))
+        end
+        if restore_tiled then
+          hl.dispatch(hl.dsp.window.tag({ tag = "-" .. overlay_tiled_tag, window = w }))
+          if w.floating then
+            hl.dispatch(hl.dsp.window.float({ action = "unset", window = w }))
+          end
+        elseif saved then
+          hl.dispatch(hl.dsp.window.resize({ x = saved.w, y = saved.h, window = w }))
+          hl.dispatch(hl.dsp.window.move({ x = saved.x, y = saved.y, window = w }))
+        end
+        overlay_saved_geom[w.address] = nil
+        hl.dispatch(hl.dsp.focus({ window = w }))
+      end
+
       local function toggle_overlay()
+        local existing = find_windows_with_tag(overlay_tag)
+        if #existing > 0 then
+          local ws = hl.get_active_workspace()
+          local target_ws = workspace_selector(ws)
+          for _, w in ipairs(existing) do
+            restore_overlay_window(w, ws, target_ws)
+          end
+          return
+        end
+
         local w = hl.get_active_window()
         if not w then
           return
         end
-        if window_has_tag(w, overlay_tag) then
-          set_window_alpha(w, 100)
-          hl.dispatch(hl.dsp.window.tag({ tag = "-" .. overlay_tag, window = w }))
-          if window_has_tag(w, overlay_hidden_tag) then
-            hl.dispatch(hl.dsp.window.tag({ tag = "-" .. overlay_hidden_tag, window = w }))
-          end
-          if w.pinned then
-            hl.dispatch(hl.dsp.window.pin({ window = w }))
-          end
-          if overlay_was_tiled[w.address] and w.floating then
-            hl.dispatch(hl.dsp.window.float({ action = "unset", window = w }))
-          end
-          overlay_was_tiled[w.address] = nil
+        local was_tiled = not w.floating
+        if was_tiled then
+          hl.dispatch(hl.dsp.window.tag({ tag = "+" .. overlay_tiled_tag, window = w }))
+          overlay_saved_geom[w.address] = nil
         else
-          local was_tiled = not w.floating
-          overlay_was_tiled[w.address] = was_tiled
-          if w.fullscreen and w.fullscreen ~= 0 then
-            hl.dispatch(hl.dsp.window.fullscreen({ action = "unset", window = w }))
-          end
-          if was_tiled then
-            hl.dispatch(hl.dsp.window.float({ action = "set", window = w }))
-            hl.dispatch(hl.dsp.window.resize({ x = 640, y = 360, window = w }))
-          end
-          if not w.pinned then
-            hl.dispatch(hl.dsp.window.pin({ window = w }))
-          end
-          hl.dispatch(hl.dsp.window.tag({ tag = "+" .. overlay_tag, window = w }))
-          if window_alpha(w) == 100 then
-            set_window_alpha(w, overlay_default_alpha)
+          local ax = w.at and (w.at.x or w.at[1])
+          local ay = w.at and (w.at.y or w.at[2])
+          local sw = w.size and (w.size.x or w.size[1])
+          local sh = w.size and (w.size.y or w.size[2])
+          if ax and ay and sw and sh then
+            overlay_saved_geom[w.address] = { x = ax, y = ay, w = sw, h = sh }
           end
         end
+        if w.fullscreen and w.fullscreen ~= 0 then
+          hl.dispatch(hl.dsp.window.fullscreen({ action = "unset", window = w }))
+        end
+        if was_tiled then
+          hl.dispatch(hl.dsp.window.float({ action = "set", window = w }))
+        end
+        fit_overlay_fullscreen(w, hl.get_active_monitor())
+        if not w.pinned then
+          hl.dispatch(hl.dsp.window.pin({ window = w }))
+        end
+        hl.dispatch(hl.dsp.window.tag({ tag = "+" .. overlay_tag, window = w }))
+        if window_alpha(w) == 100 then
+          set_window_alpha(w, overlay_default_alpha)
+        end
+        focus_underlying_window(w)
       end
 
       local function toggle_overlay_hide()
-        local hidden = hl.get_windows({ tag = overlay_hidden_tag }) or {}
+        local hidden = find_windows_with_tag(overlay_hidden_tag)
         if #hidden > 0 then
           local ws = hl.get_active_workspace()
+          local target_ws = workspace_selector(ws)
+          local mon = hl.get_active_monitor()
           for _, w in ipairs(hidden) do
-            if ws then
-              hl.dispatch(hl.dsp.window.move({ workspace = ws, window = w }))
+            if target_ws then
+              hl.dispatch(hl.dsp.window.move({ workspace = target_ws, follow = false, window = w }))
             end
             if not w.floating then
               hl.dispatch(hl.dsp.window.float({ action = "set", window = w }))
             end
+            fit_overlay_fullscreen(w, mon)
             if not w.pinned then
               hl.dispatch(hl.dsp.window.pin({ window = w }))
             end
@@ -2917,7 +3029,7 @@ in
           return
         end
 
-        local active_overlays = hl.get_windows({ tag = overlay_tag }) or {}
+        local active_overlays = find_windows_with_tag(overlay_tag)
         for _, w in ipairs(active_overlays) do
           if w.pinned then
             hl.dispatch(hl.dsp.window.pin({ window = w }))
@@ -2945,7 +3057,7 @@ in
         if active and window_has_tag(active, overlay_tag) then
           targets = { active }
         else
-          for _, w in ipairs(hl.get_windows({ tag = overlay_tag }) or {}) do
+          for _, w in ipairs(find_windows_with_tag(overlay_tag)) do
             if not window_has_tag(w, overlay_hidden_tag) then
               table.insert(targets, w)
             end
