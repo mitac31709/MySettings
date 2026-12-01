@@ -909,7 +909,7 @@ let
     }
     {
       section = "ウィンドウ・WS";
-      label = "半透明オーバーレイ切替（全画面+pin+透過・クリック透過）";
+      label = "背面オーバーレイ切替（全画面背面+作業窓透過・入力中自動くっきり）";
       keys = "Super+O";
     }
     {
@@ -924,7 +924,7 @@ let
     }
     {
       section = "ウィンドウ・WS";
-      label = "半透明の不透明度 ±10%（オーバーレイ優先、無ければアクティブ窓）";
+      label = "半透明の不透明度 ±5%（オーバーレイ中は作業窓、無ければアクティブ窓）";
       keys = "Super+Alt+↑/↓ / Super+Alt+ホイール";
     }
     {
@@ -2792,21 +2792,34 @@ in
       hl.bind(mod .. " + ALT + P",     hl.dsp.window.pseudo())
       hl.bind(mod .. " + R",           hl.dsp.submap("resize"))
 
-      -- Translucent overlay & opacity controls (e.g. watching video while coding in IDE).
+      -- Reverse-layer translucent overlay & opacity controls:
+      -- The overlay window (e.g. video/browser) stays 100% opaque fullscreen at the bottom
+      -- of the floating stack (`no_focus` click-through), while foreground working windows
+      -- float above it at their exact tiled geometry with translucent opacity (default 80%).
+      -- While typing, foreground opacity temporarily increases (+15%, max 95%) for sharp text
+      -- contrast, then returns to idle opacity after 1.5s.
       -- State is tracked with static Hyprland tags (`overlay`, `overlay_hidden`, `overlay_tiled`,
-      -- `overlay_fs_*`, `overlay_fsc_*`, `alpha_20`..`alpha_90`) so reloads never lose track.
+      -- `overlay_fg`, `overlay_fg_tiled`, `overlay_fs_*`, `overlay_fsc_*`, `alpha_10`..`alpha_95`)
+      -- so reloads never lose track.
       local overlay_tag = "overlay"
       local overlay_hidden_tag = "overlay_hidden"
       local overlay_tiled_tag = "overlay_tiled"
+      local overlay_fg_tag = "overlay_fg"
+      local overlay_fg_tiled_tag = "overlay_fg_tiled"
       local overlay_fs_modes = { 1, 2, 3 }
-      local overlay_default_alpha = 50
+      local overlay_fg_alpha = 80
+      local overlay_typing_delta = 15
+      local overlay_typing_idle_ms = 1500
       local translucent_default_alpha = 60
-      local alpha_steps = { 20, 30, 40, 50, 60, 70, 80, 90 }
+      local alpha_steps = { 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95 }
       local overlay_saved_geom = {}
+      local is_typing = false
+      local typing_timer = nil
 
       hl.window_rule({
         name = "translucent-overlay",
         match = { tag = overlay_tag },
+        opacity = "1.00 override 1.00 override 1.00 override",
         no_blur = true,
         no_shadow = true,
         border_size = 0,
@@ -2814,6 +2827,12 @@ in
         no_focus = true,
         no_follow_mouse = true,
         no_initial_focus = true,
+      })
+
+      hl.window_rule({
+        name = "translucent-overlay-fg",
+        match = { tag = overlay_fg_tag },
+        no_blur = true,
       })
 
       for _, pct in ipairs(alpha_steps) do
@@ -2846,6 +2865,29 @@ in
           end
         end
         return result
+      end
+
+      local function get_visible_overlays()
+        local result = {}
+        for _, w in ipairs(hl.get_windows() or {}) do
+          if window_has_tag(w, overlay_tag) and not window_has_tag(w, overlay_hidden_tag) then
+            table.insert(result, w)
+          end
+        end
+        return result
+      end
+
+      local function clamp_alpha_step(pct, min_pct, max_pct)
+        local clamped = math.max(min_pct, math.min(max_pct, pct))
+        local snapped = math.floor((clamped + 2.5) / 5) * 5
+        return math.max(min_pct, math.min(max_pct, snapped))
+      end
+
+      local function current_fg_alpha()
+        if is_typing then
+          return clamp_alpha_step(overlay_fg_alpha + overlay_typing_delta, 20, 95)
+        end
+        return clamp_alpha_step(overlay_fg_alpha, 20, 95)
       end
 
       local function workspace_selector(ws)
@@ -2883,6 +2925,12 @@ in
         hl.dispatch(hl.dsp.window.move({ x = x, y = y, window = w }))
       end
 
+      local function push_overlays_to_bottom()
+        for _, ov in ipairs(get_visible_overlays()) do
+          hl.dispatch(hl.dsp.window.alter_zorder({ mode = "bottom", window = ov }))
+        end
+      end
+
       local function focus_underlying_window(exclude_window)
         local ws = hl.get_active_workspace()
         if not ws then
@@ -2895,6 +2943,7 @@ in
             and other.workspace
             and other.workspace.name == ws.name
             and not window_has_tag(other, overlay_tag)
+            and not other.pinned
           then
             if
               not best
@@ -2925,13 +2974,131 @@ in
         if not w then
           return
         end
+        local target_tag = (pct < 100) and ("alpha_" .. pct) or nil
         for _, step in ipairs(alpha_steps) do
-          if window_has_tag(w, "alpha_" .. step) then
-            hl.dispatch(hl.dsp.window.tag({ tag = "-alpha_" .. step, window = w }))
+          local tag = "alpha_" .. step
+          if tag ~= target_tag and window_has_tag(w, tag) then
+            hl.dispatch(hl.dsp.window.tag({ tag = "-" .. tag, window = w }))
           end
         end
-        if pct < 100 then
-          hl.dispatch(hl.dsp.window.tag({ tag = "+alpha_" .. pct, window = w }))
+        if target_tag and not window_has_tag(w, target_tag) then
+          hl.dispatch(hl.dsp.window.tag({ tag = "+" .. target_tag, window = w }))
+        end
+      end
+
+      local function apply_fg_alpha_all()
+        local pct = current_fg_alpha()
+        for _, w in ipairs(find_windows_with_tag(overlay_fg_tag)) do
+          set_window_alpha(w, pct)
+        end
+      end
+
+      local function stop_typing_timer()
+        is_typing = false
+        if typing_timer then
+          pcall(function()
+            typing_timer:set_enabled(false)
+          end)
+        end
+      end
+
+      local function on_typing_idle()
+        if typing_timer then
+          pcall(function()
+            typing_timer:set_enabled(false)
+          end)
+        end
+        if not is_typing then
+          return
+        end
+        is_typing = false
+        if #get_visible_overlays() > 0 then
+          apply_fg_alpha_all()
+        end
+      end
+
+      local function reset_typing_timer()
+        if typing_timer then
+          local ok = pcall(function()
+            typing_timer:set_timeout(overlay_typing_idle_ms)
+            typing_timer:set_enabled(true)
+          end)
+          if ok then
+            return
+          end
+        end
+        typing_timer = hl.timer(on_typing_idle, {
+          timeout = overlay_typing_idle_ms,
+          type = "repeat",
+        })
+      end
+
+      local function promote_workspace_windows(ws)
+        if not ws then
+          return
+        end
+        local to_float = {}
+        local fg_windows = {}
+        for _, w in ipairs(hl.get_windows() or {}) do
+          if
+            w.workspace
+            and w.workspace.name == ws.name
+            and not window_has_tag(w, overlay_tag)
+            and not window_has_tag(w, overlay_hidden_tag)
+            and not w.pinned
+          then
+            table.insert(fg_windows, w)
+            if not w.floating and not window_has_tag(w, overlay_fg_tiled_tag) then
+              local ax = w.at and (w.at.x or w.at[1])
+              local ay = w.at and (w.at.y or w.at[2])
+              local sw = w.size and (w.size.x or w.size[1])
+              local sh = w.size and (w.size.y or w.size[2])
+              table.insert(to_float, { win = w, x = ax, y = ay, w = sw, h = sh })
+            end
+          end
+        end
+
+        for _, item in ipairs(to_float) do
+          hl.dispatch(hl.dsp.window.tag({ tag = "+" .. overlay_fg_tiled_tag, window = item.win }))
+          hl.dispatch(hl.dsp.window.float({ action = "set", window = item.win }))
+          if item.w and item.h then
+            hl.dispatch(hl.dsp.window.resize({ x = item.w, y = item.h, window = item.win }))
+          end
+          if item.x and item.y then
+            hl.dispatch(hl.dsp.window.move({ x = item.x, y = item.y, window = item.win }))
+          end
+        end
+
+        local pct = current_fg_alpha()
+        for _, w in ipairs(fg_windows) do
+          if not window_has_tag(w, overlay_fg_tag) then
+            hl.dispatch(hl.dsp.window.tag({ tag = "+" .. overlay_fg_tag, window = w }))
+          end
+          set_window_alpha(w, pct)
+        end
+
+        push_overlays_to_bottom()
+      end
+
+      local function demote_foreground_windows(except_ws_name)
+        for _, w in ipairs(hl.get_windows() or {}) do
+          local is_fg = window_has_tag(w, overlay_fg_tag)
+          local is_fg_tiled = window_has_tag(w, overlay_fg_tiled_tag)
+          if is_fg or is_fg_tiled then
+            local keep = except_ws_name and w.workspace and w.workspace.name == except_ws_name
+            if not keep then
+              if is_fg then
+                hl.dispatch(hl.dsp.window.tag({ tag = "-" .. overlay_fg_tag, window = w }))
+                set_window_alpha(w, 100)
+              end
+              if is_fg_tiled then
+                hl.dispatch(hl.dsp.window.tag({ tag = "-" .. overlay_fg_tiled_tag, window = w }))
+                if w.floating then
+                  hl.dispatch(hl.dsp.window.float({ action = "unset", window = w }))
+                end
+              end
+            end
+          end
         end
       end
 
@@ -2988,6 +3155,8 @@ in
       local function toggle_overlay()
         local existing = find_windows_with_tag(overlay_tag)
         if #existing > 0 then
+          stop_typing_timer()
+          demote_foreground_windows(nil)
           local ws = hl.get_active_workspace()
           local target_ws = workspace_selector(ws)
           for _, w in ipairs(existing) do
@@ -3040,9 +3209,11 @@ in
           hl.dispatch(hl.dsp.window.pin({ window = w }))
         end
         hl.dispatch(hl.dsp.window.tag({ tag = "+" .. overlay_tag, window = w }))
-        if window_alpha(w) == 100 then
-          set_window_alpha(w, overlay_default_alpha)
-        end
+        set_window_alpha(w, 100)
+        hl.dispatch(hl.dsp.window.alter_zorder({ mode = "bottom", window = w }))
+
+        local ws = hl.get_active_workspace()
+        promote_workspace_windows(ws)
         focus_underlying_window(w)
       end
 
@@ -3064,11 +3235,18 @@ in
               hl.dispatch(hl.dsp.window.pin({ window = w }))
             end
             hl.dispatch(hl.dsp.window.tag({ tag = "-" .. overlay_hidden_tag, window = w }))
+            hl.dispatch(hl.dsp.window.alter_zorder({ mode = "bottom", window = w }))
           end
+          promote_workspace_windows(ws)
           return
         end
 
         local active_overlays = find_windows_with_tag(overlay_tag)
+        if #active_overlays == 0 then
+          return
+        end
+        stop_typing_timer()
+        demote_foreground_windows(nil)
         for _, w in ipairs(active_overlays) do
           if w.pinned then
             hl.dispatch(hl.dsp.window.pin({ window = w }))
@@ -3091,39 +3269,84 @@ in
       end
 
       local function adjust_translucent(delta)
+        if #get_visible_overlays() > 0 then
+          stop_typing_timer()
+          overlay_fg_alpha = clamp_alpha_step(overlay_fg_alpha + delta, 20, 95)
+          apply_fg_alpha_all()
+          return
+        end
         local active = hl.get_active_window()
-        local targets = {}
-        if active and window_has_tag(active, overlay_tag) then
-          targets = { active }
+        if not active then
+          return
+        end
+        local cur = window_alpha(active)
+        local next_pct = cur + delta
+        if next_pct < 20 then
+          next_pct = 20
+        elseif next_pct >= 100 then
+          next_pct = 100
         else
-          for _, w in ipairs(find_windows_with_tag(overlay_tag)) do
-            if not window_has_tag(w, overlay_hidden_tag) then
-              table.insert(targets, w)
-            end
-          end
-          if #targets == 0 and active then
-            targets = { active }
-          end
+          next_pct = clamp_alpha_step(next_pct, 20, 95)
         end
-        for _, w in ipairs(targets) do
-          local cur = window_alpha(w)
-          local next_pct = cur + delta
-          if next_pct < 20 then
-            next_pct = 20
-          elseif next_pct > 100 then
-            next_pct = 100
-          end
-          set_window_alpha(w, next_pct)
-        end
+        set_window_alpha(active, next_pct)
       end
+
+      hl.on("workspace.active", function()
+        if #get_visible_overlays() == 0 then
+          return
+        end
+        local ws = hl.get_active_workspace()
+        if not ws then
+          return
+        end
+        demote_foreground_windows(ws.name)
+        promote_workspace_windows(ws)
+      end)
+
+      hl.on("window.open", function(w)
+        if #get_visible_overlays() == 0 or not w then
+          return
+        end
+        if window_has_tag(w, overlay_tag) or w.pinned then
+          return
+        end
+        local ws = hl.get_active_workspace()
+        if ws and w.workspace and w.workspace.name == ws.name then
+          promote_workspace_windows(ws)
+        end
+      end)
+
+      hl.on("window.active", function()
+        if #get_visible_overlays() > 0 then
+          push_overlays_to_bottom()
+        end
+      end)
+
+      hl.on("window.close", function()
+        if #find_windows_with_tag(overlay_tag) == 0 then
+          stop_typing_timer()
+          demote_foreground_windows(nil)
+        end
+      end)
+
+      hl.on("input.keyboard.key", function()
+        if #get_visible_overlays() == 0 then
+          return
+        end
+        if not is_typing then
+          is_typing = true
+          apply_fg_alpha_all()
+        end
+        reset_typing_timer()
+      end)
 
       hl.bind(mod .. " + O",              toggle_overlay)
       hl.bind(mod .. " + SHIFT + O",      toggle_overlay_hide)
       hl.bind(mod .. " + ALT + O",        toggle_active_translucent)
-      hl.bind(mod .. " + ALT + up",       function() adjust_translucent(10) end,  { repeating = true })
-      hl.bind(mod .. " + ALT + down",     function() adjust_translucent(-10) end, { repeating = true })
-      hl.bind(mod .. " + ALT + mouse_up",   function() adjust_translucent(10) end)
-      hl.bind(mod .. " + ALT + mouse_down", function() adjust_translucent(-10) end)
+      hl.bind(mod .. " + ALT + up",       function() adjust_translucent(5) end,  { repeating = true })
+      hl.bind(mod .. " + ALT + down",     function() adjust_translucent(-5) end, { repeating = true })
+      hl.bind(mod .. " + ALT + mouse_up",   function() adjust_translucent(5) end)
+      hl.bind(mod .. " + ALT + mouse_down", function() adjust_translucent(-5) end)
 
       -- Window groups (tabbed containers)
       hl.bind(mod .. " + G",           hl.dsp.group.toggle())

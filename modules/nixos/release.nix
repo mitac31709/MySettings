@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "overlay-fullscreen-clickthrough" ];
+  system.nixos.tags = [ "overlay-reverse-typing-fade" ];
 }
