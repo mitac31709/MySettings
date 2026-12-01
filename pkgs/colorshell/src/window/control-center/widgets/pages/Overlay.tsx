@@ -11,21 +11,19 @@ function ToggleRow(props: {
     title: string;
     subtitle: string;
     active: ReturnType<typeof createBinding<OverlayModule, any>>;
-    onToggle: (next: boolean) => void;
+    onToggle: () => void;
 }) {
     return (
-        <Gtk.Box class="ov-row" spacing={8} hexpand>
+        <Gtk.Box class="ov-row" spacing={10} hexpand>
             <Gtk.Box orientation={Gtk.Orientation.VERTICAL} hexpand valign={Gtk.Align.CENTER}>
                 <Gtk.Label class="ov-row-title" label={props.title} xalign={0} wrap />
                 <Gtk.Label class="ov-row-sub" label={props.subtitle} xalign={0} wrap />
             </Gtk.Box>
-            <Gtk.Switch
+            <Gtk.Button
+                class={props.active.as((on) => (on ? "ov-toggle on" : "ov-toggle off"))}
                 valign={Gtk.Align.CENTER}
-                active={props.active}
-                onStateSet={(_sw, state) => {
-                    props.onToggle(state);
-                    return false;
-                }}
+                label={props.active.as((on) => (on ? "ON" : "OFF"))}
+                onClicked={() => props.onToggle()}
             />
         </Gtk.Box>
     );
@@ -107,21 +105,13 @@ export const PageOverlay = () => {
                     title="タイピング中自動くっきり (Auto-fade)"
                     subtitle="キー入力中だけ作業窓を濃くし、停止後に元の透過度へ復帰 (Super+Ctrl+O)"
                     active={createBinding(ov, "autofade")}
-                    onToggle={(next) => {
-                        if (next !== ov.autofade) {
-                            ov.setAutofade(next);
-                        }
-                    }}
+                    onToggle={() => ov.setAutofade(!ov.autofade)}
                 />
                 <ToggleRow
                     title="バーにインジケーター常時表示"
                     subtitle="OFF でもオーバーレイ稼働中は自動で表示されます"
                     active={createBinding(ov, "showBarIcon")}
-                    onToggle={(next) => {
-                        if (next !== ov.showBarIcon) {
-                            ov.setShowBarIcon(next);
-                        }
-                    }}
+                    onToggle={() => ov.setShowBarIcon(!ov.showBarIcon)}
                 />
             </Gtk.Box>
 

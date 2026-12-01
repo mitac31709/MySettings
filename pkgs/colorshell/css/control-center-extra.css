@@ -302,3 +302,19 @@ controlcenter .top-container page.overlay .ov-chip.selected {
   background: var(--bg-tertiary);
   color: #38bdf8;
 }
+controlcenter .top-container page.overlay .ov-toggle {
+  min-width: 52px;
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 11.5px;
+  font-weight: 700;
+  background: var(--bg-secondary);
+  color: var(--fg-disabled);
+}
+controlcenter .top-container page.overlay .ov-toggle:hover {
+  background: var(--bg-tertiary);
+}
+controlcenter .top-container page.overlay .ov-toggle.on {
+  background: var(--bg-tertiary);
+  color: #38bdf8;
+}
