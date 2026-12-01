@@ -41,6 +41,7 @@ interface CapsStatusPayload {
         show_menu_bar_icon?: boolean;
         keep_display_awake?: boolean;
         lock_on_lid_open?: boolean;
+        power_save_on_lid_close?: boolean;
         keep_hotspot_alive?: boolean;
         auto_off_minutes?: number;
         shortcut?: string;
@@ -90,6 +91,9 @@ class KeepAwake extends GObject.Object {
 
     @property(Boolean)
     lockOnLidOpen = false;
+
+    @property(Boolean)
+    powerSaveOnLidClose = true;
 
     @property(Boolean)
     keepHotspotAlive = false;
@@ -278,6 +282,9 @@ class KeepAwake extends GObject.Object {
                 }
                 if (typeof s.lock_on_lid_open === "boolean") {
                     this.lockOnLidOpen = s.lock_on_lid_open;
+                }
+                if (typeof s.power_save_on_lid_close === "boolean") {
+                    this.powerSaveOnLidClose = s.power_save_on_lid_close;
                 }
                 if (typeof s.keep_hotspot_alive === "boolean") {
                     this.keepHotspotAlive = s.keep_hotspot_alive;

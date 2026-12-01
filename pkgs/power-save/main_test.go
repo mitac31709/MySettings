@@ -128,3 +128,36 @@ func TestWatchAutoLowBatteryAndManualDismiss(t *testing.T) {
 		t.Fatalf("expected auto OFF on AC plug-in")
 	}
 }
+
+func TestLidClosedPowerSaveSkipsBrightnessAndPreservesManual(t *testing.T) {
+	sawBrightness := false
+	c := newTestController(t, func(argv []string, _ time.Duration) (int, string, string) {
+		if len(argv) > 0 && strings.HasSuffix(argv[0], "brightnessctl") {
+			sawBrightness = true
+		}
+		return 0, "", ""
+	})
+	t.Setenv("HYPRLAND_INSTANCE_SIGNATURE", "")
+
+	// Lid-closed ON applies CPU/services/etc. but skips brightness (managed by Capsomnia)
+	on := c.turnOn("lid-closed", false)
+	if !on.Active || on.Reason != "lid-closed" {
+		t.Fatalf("expected active lid-closed, got %+v", on)
+	}
+	if on.Applied.Brightness || sawBrightness {
+		t.Fatalf("lid-closed power-save must not touch brightness")
+	}
+
+	// Lid-open OFF turns off lid-closed power-save
+	off := c.turnOff("lid-open", false)
+	if off.Active || off.Reason != "off" {
+		t.Fatalf("expected OFF on lid-open, got %+v", off)
+	}
+
+	// Lid-open OFF must NOT turn off manually enabled power-save
+	c.turnOn("manual", false)
+	stillOn := c.turnOff("lid-open", false)
+	if !stillOn.Active || stillOn.Reason != "manual" {
+		t.Fatalf("expected manual power-save to stay ON on lid-open, got %+v", stillOn)
+	}
+}

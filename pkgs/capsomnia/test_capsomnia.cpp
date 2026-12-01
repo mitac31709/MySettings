@@ -229,6 +229,53 @@ static void test_sync_keep_display_marker_and_dpms_backoff() {
     fs::remove_all(tmp);
 }
 
+static void test_sync_power_save_for_lid() {
+    CapsomniaDaemon daemon;
+    std::vector<bool> calls;
+    bool succeed = true;
+    daemon.test_set_power_save = [&](bool enable) {
+        calls.push_back(enable);
+        return succeed;
+    };
+
+    // Default pref is true; awake_on=false -> no-op
+    assert(daemon.prefs.value("power_save_on_lid_close", false) == true);
+    daemon.awake_on = false;
+    daemon.sync_power_save_for_lid(true, 100.0);
+    assert(calls.empty());
+    assert(!daemon.did_enable_power_save);
+
+    // awake_on=true + lid closed -> enables once
+    daemon.awake_on = true;
+    daemon.sync_power_save_for_lid(true, 101.0);
+    daemon.sync_power_save_for_lid(true, 102.0);
+    assert(calls.size() == 1 && calls[0] == true);
+    assert(daemon.did_enable_power_save);
+
+    // lid opens -> disables once
+    daemon.sync_power_save_for_lid(false, 103.0);
+    daemon.sync_power_save_for_lid(false, 104.0);
+    assert(calls.size() == 2 && calls[1] == false);
+    assert(!daemon.did_enable_power_save);
+
+    // failure respects retry cooldown
+    succeed = false;
+    daemon.sync_power_save_for_lid(true, 200.0);
+    daemon.sync_power_save_for_lid(true, 201.0);
+    assert(calls.size() == 3);
+    assert(!daemon.did_enable_power_save);
+    succeed = true;
+    daemon.sync_power_save_for_lid(true, 205.0);
+    assert(calls.size() == 4 && calls[3] == true);
+    assert(daemon.did_enable_power_save);
+
+    // disabling setting while lid closed turns power-save off
+    daemon.prefs["power_save_on_lid_close"] = false;
+    daemon.sync_power_save_for_lid(true, 206.0);
+    assert(calls.size() == 5 && calls[4] == false);
+    assert(!daemon.did_enable_power_save);
+}
+
 class FakeLedWriter : public LedWriter {
 public:
     std::vector<std::tuple<uint16_t, uint16_t, int32_t>> writes;
@@ -339,6 +386,7 @@ int main() {
     test_inhibitor_release_closes_fd();
     test_sleep_request_skips_when_logind_preparing();
     test_sync_keep_display_marker_and_dpms_backoff();
+    test_sync_power_save_for_lid();
     test_helper_led_and_keyd_events();
     std::cout << "All capsomnia C++ tests passed.\n";
     return 0;

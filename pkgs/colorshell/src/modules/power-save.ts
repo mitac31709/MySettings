@@ -202,7 +202,9 @@ class PowerSave extends GObject.Object {
             this.cssClass = "power-save on";
             this.dotClass = "ps-dot on";
             this.barLabel = "ECO";
-            this.tileDescription = this.reason === "low-battery" ? "有効 · 自動" : "有効";
+            this.tileDescription = this.reason === "low-battery"
+                ? "有効 · 自動"
+                : (this.reason === "lid-closed" ? "有効 · 蓋閉じ" : "有効");
         } else {
             this.cssClass = "power-save off";
             this.dotClass = "ps-dot off";
@@ -212,8 +214,11 @@ class PowerSave extends GObject.Object {
                 : "無効";
         }
 
+        const activeReasonLabel = this.reason === "low-battery"
+            ? "ON (バッテリー低下で自動)"
+            : (this.reason === "lid-closed" ? "ON (蓋閉じで自動)" : "ON");
         const lines: Array<string> = [
-            `省電力モード: ${this.active ? (this.reason === "low-battery" ? "ON (バッテリー低下で自動)" : "ON") : "OFF"}`,
+            `省電力モード: ${this.active ? activeReasonLabel : "OFF"}`,
         ];
         if (this.active && this.appliedSummary) {
             lines.push(`適用中: ${this.appliedSummary}`);

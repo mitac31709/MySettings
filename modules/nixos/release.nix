@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "overlay-indicator-and-settings" ];
+  system.nixos.tags = [ "uniclipboard-v2-flake-update" ];
 }

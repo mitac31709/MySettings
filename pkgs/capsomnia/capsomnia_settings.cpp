@@ -121,6 +121,10 @@ struct CapsomniaUI {
     GtkWidget* lbl_lock_open = nullptr;
     GtkWidget* lbl_lock_open_desc = nullptr;
 
+    GtkWidget* lbl_lid_power_save = nullptr;
+    GtkWidget* lbl_lid_power_save_desc = nullptr;
+    GtkWidget* sw_lid_power_save = nullptr;
+
     GtkWidget* lbl_timer = nullptr;
     GtkWidget* lbl_timer_desc = nullptr;
     GtkWidget* lbl_countdown = nullptr;
@@ -171,6 +175,8 @@ void apply_language(CapsomniaUI* ui, const std::string& lang_pref) {
     gtk_label_set_text(GTK_LABEL(ui->lbl_keep_disp_desc), t("keep_display_awake_desc").c_str());
     gtk_label_set_text(GTK_LABEL(ui->lbl_lock_open), t("lock_on_lid_open").c_str());
     gtk_label_set_text(GTK_LABEL(ui->lbl_lock_open_desc), t("lock_on_lid_open_desc").c_str());
+    gtk_label_set_text(GTK_LABEL(ui->lbl_lid_power_save), t("power_save_on_lid_close").c_str());
+    gtk_label_set_text(GTK_LABEL(ui->lbl_lid_power_save_desc), t("power_save_on_lid_close_desc").c_str());
     gtk_label_set_text(GTK_LABEL(ui->lbl_timer), t("auto_off_timer").c_str());
     gtk_label_set_text(GTK_LABEL(ui->lbl_timer_desc), t("auto_off_timer_desc").c_str());
     gtk_button_set_label(GTK_BUTTON(ui->btn_restart_timer), t("timer_restart").c_str());
@@ -238,6 +244,7 @@ void refresh_state(CapsomniaUI* ui) {
     gtk_switch_set_active(GTK_SWITCH(ui->sw_keep_disp), settings.value("keep_display_awake", true));
     gtk_widget_set_visible(ui->lock_box, TRUE);
     gtk_check_button_set_active(GTK_CHECK_BUTTON(ui->chk_lock_open), settings.value("lock_on_lid_open", false));
+    gtk_switch_set_active(GTK_SWITCH(ui->sw_lid_power_save), settings.value("power_save_on_lid_close", true));
 
     const auto& timer = st["timer"];
     int saved_mins = settings.value("auto_off_minutes", 0);
@@ -520,6 +527,21 @@ void build_settings_view(CapsomniaUI* ui) {
     gtk_box_append(GTK_BOX(ui->lock_box), ui->chk_lock_open);
     gtk_box_append(GTK_BOX(ui->lock_box), lock_txt);
     gtk_box_append(GTK_BOX(daily), ui->lock_box);
+
+    GtkWidget* ps_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
+    GtkWidget* ps_txt = gtk_box_new(GTK_ORIENTATION_VERTICAL, 2);
+    gtk_widget_set_hexpand(ps_txt, TRUE);
+    ui->lbl_lid_power_save = make_label("", true);
+    ui->lbl_lid_power_save_desc = make_label("", true);
+    gtk_widget_add_css_class(ui->lbl_lid_power_save_desc, "sub-lbl");
+    gtk_box_append(GTK_BOX(ps_txt), ui->lbl_lid_power_save);
+    gtk_box_append(GTK_BOX(ps_txt), ui->lbl_lid_power_save_desc);
+    ui->sw_lid_power_save = gtk_switch_new();
+    gtk_widget_set_valign(ui->sw_lid_power_save, GTK_ALIGN_CENTER);
+    connect_switch_setting(ui->sw_lid_power_save, ui, "power-save-on-lid-close");
+    gtk_box_append(GTK_BOX(ps_row), ps_txt);
+    gtk_box_append(GTK_BOX(ps_row), ui->sw_lid_power_save);
+    gtk_box_append(GTK_BOX(daily), ps_row);
 
     gtk_box_append(GTK_BOX(daily), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
 

@@ -20,6 +20,7 @@ inline constexpr int kPollIntervalMs = 250;
 inline constexpr double kSleepVerifyIntervalSec = 10.0;
 inline constexpr double kHelperRetryIntervalSec = 5.0;
 inline constexpr double kDpmsRetryCooldownSec = 5.0;
+inline constexpr double kPowerSaveRetryCooldownSec = 5.0;
 inline constexpr double kHotspotIntervalSec = 60.0;
 inline constexpr double kOffDebounceSec = 0.35;
 inline constexpr double kUserBypassExternalGuardSec = 3.0;
@@ -65,6 +66,7 @@ public:
     void restore_saved_brightness(const std::string& reason);
     void sync_keep_display_marker();
     void sync_display_for_lid(std::optional<bool> lid_closed, std::optional<double> now_override = std::nullopt);
+    void sync_power_save_for_lid(std::optional<bool> lid_closed, std::optional<double> now_override = std::nullopt);
     bool apply_awake_state(bool target_on, const std::string& reason, bool is_user_action = false);
     void write_waybar_status(std::optional<bool> lid_closed, bool force_signal = false);
     void handle_hardware_event(const nlohmann::json& event);
@@ -96,6 +98,8 @@ public:
 
     bool did_power_off_builtin_display = false;
     double next_dpms_retry_at = 0.0;
+    bool did_enable_power_save = false;
+    double next_power_save_retry_at = 0.0;
     std::optional<std::string> dimmed_device;
     std::optional<bool> applied_xkb_dedicated;
     std::optional<std::string> applied_shortcut;
@@ -117,6 +121,7 @@ public:
     std::function<bool()> test_is_sleep_preparing;
     std::function<std::optional<std::string>()> test_get_builtin_output_name;
     std::function<std::pair<bool, std::string>(const std::string&, const std::string&)> test_set_output_dpms;
+    std::function<bool(bool)> test_set_power_save;
     std::function<std::optional<int>()> test_acquire_inhibitor_fd;
 
 private:

@@ -656,7 +656,7 @@ func (c *controller) turnOn(reason string, notify bool) StatusPayload {
 			errs = append(errs, errStr)
 		}
 	}
-	if cfg.Brightness {
+	if cfg.Brightness && reason != "lid-closed" {
 		ok, errStr := c.applyBrightness(true, cfg.BrightnessCap, &st)
 		applied.Brightness = ok
 		if errStr != "" {
@@ -720,8 +720,11 @@ func (c *controller) turnOn(reason string, notify bool) StatusPayload {
 			detail = strings.Join(parts, "・")
 		}
 		title := "省電力モード ON"
-		if reason == "low-battery" {
+		switch reason {
+		case "low-battery":
 			title = "省電力モード ON（バッテリー低下）"
+		case "lid-closed":
+			title = "省電力モード ON（蓋閉じ連動）"
 		}
 		c.notify(title, detail)
 	}
@@ -732,6 +735,9 @@ func (c *controller) turnOff(reason string, notify bool) StatusPayload {
 	cfg := c.loadConfig()
 	st := c.loadState()
 	if !st.Active {
+		return c.writeStatus(cfg, st)
+	}
+	if reason == "lid-open" && st.Reason != "lid-closed" {
 		return c.writeStatus(cfg, st)
 	}
 
@@ -785,8 +791,11 @@ func (c *controller) turnOff(reason string, notify bool) StatusPayload {
 
 	if notify {
 		title := "省電力モード OFF"
-		if reason == "ac" {
+		switch reason {
+		case "ac":
 			title = "省電力モード OFF（AC接続）"
+		case "lid-open":
+			title = "省電力モード OFF（蓋開き復帰）"
 		}
 		c.notify(title, "通常モードに復帰しました")
 	}
@@ -849,9 +858,11 @@ func (c *controller) setConfigKey(key, rawValue string) (StatusPayload, error) {
 				errStr = e
 				st.Applied.Hyprland = val && ok
 			case "brightness":
-				ok, e := c.applyBrightness(val, cfg.BrightnessCap, &st)
-				errStr = e
-				st.Applied.Brightness = val && ok
+				if st.Reason != "lid-closed" {
+					ok, e := c.applyBrightness(val, cfg.BrightnessCap, &st)
+					errStr = e
+					st.Applied.Brightness = val && ok
+				}
 			case "bluetooth":
 				ok, e := c.applyBluetooth(val, &st)
 				errStr = e
@@ -877,7 +888,7 @@ func (c *controller) setConfigKey(key, rawValue string) (StatusPayload, error) {
 		if norm == "brightness_cap" {
 			cfg.BrightnessCap = clampInt(v, 5, 100)
 			c.saveConfig(cfg)
-			if st.Active && cfg.Brightness {
+			if st.Active && st.Reason != "lid-closed" && cfg.Brightness {
 				if bctl := c.lookPath("brightnessctl"); bctl != "" {
 					rc1, curS, _ := c.runCmd([]string{bctl, "get"}, 3*time.Second)
 					rc2, maxS, _ := c.runCmd([]string{bctl, "max"}, 3*time.Second)
@@ -1089,7 +1100,7 @@ func main() {
 					reason = strings.TrimPrefix(rest[i], "--reason=")
 				}
 			}
-			if reason != "manual" && reason != "low-battery" {
+			if reason != "manual" && reason != "low-battery" && reason != "lid-closed" {
 				return fmt.Errorf("invalid --reason: %s", reason)
 			}
 			payload = c.turnOn(reason, notify)
@@ -1107,7 +1118,7 @@ func main() {
 					reason = strings.TrimPrefix(rest[i], "--reason=")
 				}
 			}
-			if reason != "manual" && reason != "ac" {
+			if reason != "manual" && reason != "ac" && reason != "lid-open" {
 				return fmt.Errorf("invalid --reason: %s", reason)
 			}
 			payload = c.turnOff(reason, notify)

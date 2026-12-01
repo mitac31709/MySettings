@@ -141,6 +141,16 @@ export const PageKeepAwake = () => {
                     }}
                 />
                 <ToggleRow
+                    title="蓋閉じ中は自動で省電力"
+                    subtitle="CPU・描画・未接続BT・裏方サービスを抑止（開けたら復帰）"
+                    active={createBinding(ka, "powerSaveOnLidClose")}
+                    onToggle={(next) => {
+                        if (next !== ka.powerSaveOnLidClose) {
+                            ka.setSetting("power-save-on-lid-close", next ? "true" : "false");
+                        }
+                    }}
+                />
+                <ToggleRow
                     title="テザリング接続を維持"
                     subtitle="共有ゲートウェイへ1分ごとに疎通確認"
                     active={createBinding(ka, "keepHotspotAlive")}

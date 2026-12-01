@@ -40,6 +40,7 @@ int main() {
     const auto& timer = st["timer"];
     bool keep_disp = settings.value("keep_display_awake", true);
     bool lock_open = settings.value("lock_on_lid_open", false);
+    bool lid_ps = settings.value("power_save_on_lid_close", true);
     int saved_mins = settings.value("auto_off_minutes", 0);
 
     using ActionFn = std::function<std::optional<nlohmann::json>()>;
@@ -68,6 +69,10 @@ int main() {
         std::string lock_label = lock_open ? "ON" : "OFF";
         actions.push_back({"蓋を開けたら画面をロック [" + lock_label + "] │ 切替",
             [lock_open]() { return capsomnia::send_control({"settings", "set", "lock-on-lid-open", lock_open ? "false" : "true"}); }});
+
+        std::string ps_label = lid_ps ? "ON" : "OFF";
+        actions.push_back({"蓋閉じ中は自動で省電力モード [" + ps_label + "] │ 切替",
+            [lid_ps]() { return capsomnia::send_control({"settings", "set", "power-save-on-lid-close", lid_ps ? "false" : "true"}); }});
 
         if (timer.value("active", false)) {
             actions.push_back({"タイマー │ 今すぐリセット (リスタート)",
@@ -131,6 +136,10 @@ int main() {
         std::string lock_label = lock_open ? "ON" : "OFF";
         actions.push_back({"Lock when lid opens [" + lock_label + "] │ Toggle",
             [lock_open]() { return capsomnia::send_control({"settings", "set", "lock-on-lid-open", lock_open ? "false" : "true"}); }});
+
+        std::string ps_label = lid_ps ? "ON" : "OFF";
+        actions.push_back({"Auto power-save while lid closed [" + ps_label + "] │ Toggle",
+            [lid_ps]() { return capsomnia::send_control({"settings", "set", "power-save-on-lid-close", lid_ps ? "false" : "true"}); }});
 
         if (timer.value("active", false)) {
             actions.push_back({"Timer │ Restart countdown",

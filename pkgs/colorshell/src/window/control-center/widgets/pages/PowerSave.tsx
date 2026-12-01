@@ -42,9 +42,9 @@ export const PagePowerSave = () => {
         (on, reason, err) => {
             if (err && !on) return "エラー";
             if (!on) return "OFF（通常モード）";
-            return reason === "low-battery"
-                ? "ON（バッテリー低下で自動有効化）"
-                : "ON（省電力モード稼働中）";
+            if (reason === "low-battery") return "ON（バッテリー低下で自動有効化）";
+            if (reason === "lid-closed") return "ON（蓋閉じ連動で自動有効化）";
+            return "ON（省電力モード稼働中）";
         },
     );
 

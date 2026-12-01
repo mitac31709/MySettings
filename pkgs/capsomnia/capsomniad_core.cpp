@@ -640,6 +640,54 @@ void CapsomniaDaemon::sync_display_for_lid(std::optional<bool> lid_closed, std::
     }
 }
 
+static bool invoke_power_save_cmd(bool enable) {
+    const char* env_bin = std::getenv("CAPS_POWER_SAVE_CMD");
+    std::string bin = (env_bin && *env_bin) ? std::string(env_bin) : std::string("power-save");
+    std::vector<std::string> argv = enable
+        ? std::vector<std::string>{bin, "on", "--reason=lid-closed", "--no-notify"}
+        : std::vector<std::string>{bin, "off", "--reason=lid-open", "--no-notify"};
+    auto res = run_command(argv, std::nullopt, 5000);
+    if (res.exit_code != 0) {
+        dlog(
+            std::string("power-save ") + (enable ? "on" : "off") + " failed (exit=" +
+            std::to_string(res.exit_code) + "): " + trim_str(res.stderr_str)
+        );
+        return false;
+    }
+    return true;
+}
+
+void CapsomniaDaemon::sync_power_save_for_lid(std::optional<bool> lid_closed, std::optional<double> now_override) {
+    bool want = awake_on &&
+        prefs.value("power_save_on_lid_close", true) &&
+        lid_closed.has_value() &&
+        *lid_closed;
+    double cur = now_override.value_or(monotonic_now());
+
+    auto apply = [&](bool enable) -> bool {
+        return test_set_power_save ? test_set_power_save(enable) : invoke_power_save_cmd(enable);
+    };
+
+    if (want) {
+        if (!did_enable_power_save && cur >= next_power_save_retry_at) {
+            if (apply(true)) {
+                did_enable_power_save = true;
+                next_power_save_retry_at = 0.0;
+                dlog("lid closed while active -> enabled power-save");
+            } else {
+                next_power_save_retry_at = cur + kPowerSaveRetryCooldownSec;
+            }
+        }
+    } else {
+        next_power_save_retry_at = 0.0;
+        if (did_enable_power_save) {
+            apply(false);
+            did_enable_power_save = false;
+            dlog("lid opened or keep-awake off -> restored power-save");
+        }
+    }
+}
+
 bool CapsomniaDaemon::apply_awake_state(bool target_on, const std::string& reason, bool is_user_action) {
     std::lock_guard<std::recursive_mutex> guard(lock_);
     double now = monotonic_now();
@@ -696,6 +744,7 @@ bool CapsomniaDaemon::apply_awake_state(bool target_on, const std::string& reaso
     next_verify_at = now + kSleepVerifyIntervalSec;
     auto lid_closed = test_read_lid_closed ? test_read_lid_closed() : read_lid_closed();
     sync_display_for_lid(lid_closed);
+    sync_power_save_for_lid(lid_closed, now);
     write_waybar_status(lid_closed, true);
     dlog(
         "apply_awake_state target=" + std::string(target_on ? "True" : "False") +
@@ -797,12 +846,14 @@ void CapsomniaDaemon::write_waybar_status(std::optional<bool> lid_closed, bool f
         {"error_message", last_error_msg.has_value() ? nlohmann::json(*last_error_msg) : nlohmann::json(nullptr)},
         {"lid_closed", lid_closed.has_value() ? nlohmann::json(*lid_closed) : nlohmann::json(nullptr)},
         {"hotspot_active", hotspot_active.load()},
+        {"power_save_active", did_enable_power_save},
         {"timer", timer.status_dict(awake_on, now)},
         {"settings", {
             {"dedicated_caps_lock_mode", ded},
             {"show_menu_bar_icon", show_icon},
             {"keep_display_awake", keep_disp},
             {"lock_on_lid_open", prefs.value("lock_on_lid_open", false)},
+            {"power_save_on_lid_close", prefs.value("power_save_on_lid_close", true)},
             {"keep_hotspot_alive", prefs.value("keep_hotspot_alive", false)},
             {"auto_off_minutes", saved_mins},
             {"shortcut", prefs.value("shortcut", "")},
@@ -1002,6 +1053,8 @@ bool CapsomniaDaemon::on_poll_tick() {
         }
     }
 
+    sync_power_save_for_lid(lid_closed, now);
+
     maybe_probe_hotspot(now);
     write_waybar_status(lid_closed);
     return true;
@@ -1024,6 +1077,7 @@ nlohmann::json CapsomniaDaemon::status_payload() {
         {"keyd_connected", h_res.contains("keyd_connected") ? h_res["keyd_connected"] : nlohmann::json(nullptr)},
         {"lid_closed", lid_closed.has_value() ? nlohmann::json(*lid_closed) : nlohmann::json(nullptr)},
         {"hotspot_active", hotspot_active.load()},
+        {"power_save_active", did_enable_power_save},
         {"dimmed_device", dimmed_device.has_value() ? nlohmann::json(*dimmed_device) : nlohmann::json(nullptr)},
         {"timer", timer.status_dict(awake_on, now)},
         {"settings", prefs},
@@ -1178,6 +1232,7 @@ nlohmann::json CapsomniaDaemon::handle_control_request(const nlohmann::json& req
             }
             auto lid = read_lid_closed();
             sync_display_for_lid(lid);
+            sync_power_save_for_lid(lid);
             write_waybar_status(lid, true);
             return ok_response(prefs);
         }
@@ -1255,6 +1310,7 @@ bool CapsomniaDaemon::shutdown() {
     } else {
         release_inhibitor();
         restore_saved_brightness("shutdown");
+        sync_power_save_for_lid(false);
         std::error_code ec;
         fs::remove(keep_display_marker, ec);
     }
@@ -1273,6 +1329,7 @@ static gboolean on_poll_tick_cb(gpointer data) {
 int CapsomniaDaemon::run() {
     std::signal(SIGPIPE, SIG_IGN);
     restore_saved_brightness("startup");
+    invoke_power_save_cmd(false);
     std::error_code ec;
     fs::remove(keep_display_marker, ec);
 

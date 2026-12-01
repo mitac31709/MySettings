@@ -12,6 +12,7 @@
   hyprland,
   hyprlock,
   brightnessctl,
+  bluez,
   rofi,
   libnotify,
   iproute2,
@@ -19,6 +20,7 @@
   procps,
   systemd,
   coreutils,
+  power-save ? null,
 }:
 
 stdenv.mkDerivation {
@@ -92,16 +94,21 @@ stdenv.mkDerivation {
 
         makeWrapper "$out/libexec/capsomnia/capsomniad" "$out/bin/capsomniad" \
           --prefix PATH : "$out/bin:${
-            lib.makeBinPath [
-              hyprland
-              hyprlock
-              brightnessctl
-              iproute2
-              iputils
-              procps
-              systemd
-              coreutils
-            ]
+            lib.makeBinPath (
+              [
+                hyprland
+                hyprlock
+                brightnessctl
+                bluez
+                libnotify
+                iproute2
+                iputils
+                procps
+                systemd
+                coreutils
+              ]
+              ++ lib.optional (power-save != null) power-save
+            )
           }"
 
         makeWrapper "$out/libexec/capsomnia/cpsm" "$out/bin/cpsm" \
