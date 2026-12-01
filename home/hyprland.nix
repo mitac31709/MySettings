@@ -2268,6 +2268,30 @@ let
       section = "周辺";
       label = "警報時は hyprlock 解除→全WS追従(pin)で前面化・最大化（緊急）";
     }
+    {
+      section = "周辺";
+      label = "Grok Bot 表示/非表示トグル (special:grokbot)";
+      run = "${hyprctlBin} dispatch 'hl.dsp.workspace.toggle_special(\"grokbot\")'";
+      mode = "exec";
+    }
+    {
+      section = "周辺";
+      label = "Grok Bot サービス状態（systemd）";
+      run = "systemctl --user status grok-bot";
+      mode = "term";
+    }
+    {
+      section = "周辺";
+      label = "Grok Bot サービス停止（常駐ごと終了）";
+      run = "systemctl --user stop grok-bot";
+      mode = "exec";
+    }
+    {
+      section = "周辺";
+      label = "Grok Bot サービス開始/再起動";
+      run = "systemctl --user restart grok-bot";
+      mode = "exec";
+    }
     # コンテナ
     {
       section = "コンテナ";
