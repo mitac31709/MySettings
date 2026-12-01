@@ -204,6 +204,15 @@ in
     RuntimeMaxUse = "100M";
   };
 
+  # Cap coredump storage (systemd's default allows up to 10% of the filesystem).
+  systemd.coredump.settings.Coredump = {
+    MaxUse = "256M";
+    KeepFree = "2G";
+  };
+
+  # Clear /tmp on reboot (it lives on the root filesystem, not tmpfs).
+  boot.tmp.cleanOnBoot = true;
+
   time.timeZone = "Asia/Tokyo";
   # Chromebook RTC can wake in the past (seen as 2024-01-24) until NTP lands;
   # TLS then fails with "certificate is not yet valid". Keep timesyncd on.
@@ -363,6 +372,10 @@ in
       "nix-command"
       "flakes"
     ];
+    # Trigger automatic GC during builds if free space drops below 2 GiB,
+    # freeing up to 8 GiB so rebuilds don't fail mid-way on smaller SSDs.
+    min-free = 2 * 1024 * 1024 * 1024;
+    max-free = 8 * 1024 * 1024 * 1024;
     # Affinity is not installed (input and overlay removed; see README).
     # Do not hard-depend on cache.forall.systems — a wrong RTC before NTP
     # makes every fetch fail with SSL "certificate is not yet valid", and
@@ -371,6 +384,22 @@ in
     #   extra-trusted-public-keys = [
     #     "cache.forall.systems:5PmD7QO4MSF8YgyRZtkSGXRDo96H3bybIf2SsQh8ScI="
     #   ];
+  };
+
+  # Automatically prune generations older than 14 days and collect unreferenced
+  # store paths weekly (active/booted generations are always kept).
+  nix.gc = {
+    automatic = true;
+    dates = "weekly";
+    persistent = true;
+    options = "--delete-older-than 14d";
+  };
+
+  # Deduplicate identical files in /nix/store via hard links on a weekly schedule
+  # (avoids slowing down every build like auto-optimise-store = true).
+  nix.optimise = {
+    automatic = true;
+    dates = [ "weekly" ];
   };
 
   users.users.mitac = {
