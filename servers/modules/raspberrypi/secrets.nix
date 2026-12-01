@@ -2,22 +2,30 @@
 #
 # Follows the repository's shared master-key pattern (`/etc/agenix/master.key`,
 # recipient rules in `servers/secrets/agenix-rules.nix`). Every secret file is wired
-# conditionally via `builtins.pathExists` so pure flake evaluation succeeds
-# before the `.age` ciphertexts are populated with real credentials.
+# conditionally via `builtins.pathExists` so pure flake evaluation remains safe even
+# if a file is temporarily absent.
 #
-# TODO: Encrypt each placeholder secret listed below via `agenix -e` (using
-# `servers/secrets/agenix-rules.nix`) before switching on the real Pi:
+# Populated `.age` secrets in `servers/secrets/` (encrypted to `master-pubkey.txt`,
+# sourced from the live Raspberry Pi 5):
 #   - servers/secrets/raspberrypi-nm-connections.age
-#       Bundle of NetworkManager keyfiles separated by `# === <name> ===` headers:
-#         * Wired connection 1 (eth0, 802.1x PEAP/MSCHAPv2, tokyo-ct.ac.jp, autoconnect=true, password-flags=0)
-#         * Hazamaru AP-tr     (wlan0, 802.1x PEAP/MSCHAPv2, tokyo-ct.ac.jp, autoconnect=true, route-metric=600)
-#         * eduroam            (wlan0, 802.1x PEAP/MSCHAPv2, autoconnect=true)
-#   - servers/secrets/raspberrypi-freeap-hostapd.age      (/etc/hostapd/freeap.conf with SSID + passphrase)
+#       Bundle of NetworkManager keyfiles separated by `# === <name> ===` headers,
+#       deployed before NetworkManager starts via `raspberrypi-nm-profiles.service`:
+#         * Wired connection 1 (eth0, 802.1x)
+#         * Hazamaru AP-tr, Hazamaru AP-E, Hazamaru AP-Ryo, Hazamaru AP-U (wlan0, 802.1x)
+#           (AP-E / AP-Ryo / AP-U had no on-disk 802.1x password on the live Pi and
+#           share AP-tr's identity; the bundle populates them from AP-tr with
+#           `password-flags=0` so they work headless after migration.)
+#         * eduroam (wlan0, 802.1x)
+#         * Buffalo-A-C268, NSD1K-0820-a, plaza_hotel (wlan0, WPA-PSK)
+#         * povo (GSM APN `povo.jp`, no PSK; included so the live profile is preserved)
+#       Note: `freeap.nmconnection` (NetworkManager AP mode) is intentionally omitted;
+#       FreeAP is served by hostapd via `raspberrypi-freeap-hostapd.age`.
+#   - servers/secrets/raspberrypi-freeap-hostapd.age      (/etc/hostapd/freeap.conf; OWE, no PSK)
 #   - servers/secrets/raspberrypi-usque-config.age        (/etc/usque/config.json with WARP/MASQUE credentials)
 #   - servers/secrets/raspberrypi-freeap-notify-env.age   (/etc/freeap-notify.env containing `WEBHOOK=...`, shared by freeap-count-notify and campus-apload-report)
 #   - servers/secrets/raspberrypi-lecture-timetable-env.age (/etc/lecture-recorder/timetable.env)
 #   - servers/secrets/raspberrypi-lecture-upload-key.age  (/var/lib/lecrec/.ssh/id_ed25519 write-only SSH private key for ubuntu:~/lectures/inbox)
-#   - servers/secrets/raspberrypi-code-server-env.age     (optional PASSWORD/HASHED_PASSWORD env for code-server)
+#   - servers/secrets/raspberrypi-code-server-env.age     (`PASSWORD=` EnvironmentFile derived from shimesaba's code-server `config.yaml`)
 {
   config,
   inputs,

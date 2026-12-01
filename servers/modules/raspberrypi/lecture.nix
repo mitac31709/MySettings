@@ -34,8 +34,9 @@ in
   #   KEY=/var/lib/lecrec/.ssh/id_ed25519
   #   KNOWN_HOSTS=/var/lib/lecrec/.ssh/known_hosts
   #   DEST=mitac@100.124.196.22:
-  # TODO: Populate servers/secrets/raspberrypi-lecture-upload-key.age with the write-only SSH
-  # private key for /var/lib/lecrec/.ssh/id_ed25519, and servers/secrets/raspberrypi-lecture-timetable-env.age.
+  # Both `/var/lib/lecrec/.ssh/id_ed25519` (`servers/secrets/raspberrypi-lecture-upload-key.age`)
+  # and `/etc/lecture-recorder/timetable.env` (`servers/secrets/raspberrypi-lecture-timetable-env.age`)
+  # are deployed declaratively via agenix (see `secrets.nix`).
   systemd.tmpfiles.rules = [
     "d /var/lib/lecrec 0750 lecrec lecrec -"
     "d /var/lib/lecrec/.ssh 0700 lecrec lecrec -"

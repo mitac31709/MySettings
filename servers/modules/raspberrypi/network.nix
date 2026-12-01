@@ -39,8 +39,8 @@ in
 {
   networking.networkmanager = {
     enable = true;
-    # Use wpa_supplicant (not iwd) for wired 802.1x and campus PEAP/MSCHAPv2 Wi-Fi
-    # ("Wired connection 1", "Hazamaru AP-tr", "eduroam").
+    # Use wpa_supplicant (not iwd) for wired 802.1x, campus PEAP/MSCHAPv2 Wi-Fi
+    # ("Wired connection 1", "Hazamaru AP-{tr,E,Ryo,U}", "eduroam"), and WPA-PSK profiles.
     wifi.backend = "wpa_supplicant";
 
     # Keep FreeWiFi AP and WARP TUN interfaces out of NetworkManager
@@ -52,8 +52,9 @@ in
     ];
 
     # Declarative non-secret GSM profile for povo (UX302NC WWAN).
-    # 802.1x profiles (Wired connection 1, Hazamaru AP-tr, eduroam) are deployed
-    # from agenix secret `servers/secrets/raspberrypi-nm-connections.age` (see secrets.nix).
+    # All live NetworkManager profiles (Wired connection 1, Hazamaru AP-{tr,E,Ryo,U},
+    # eduroam, Buffalo-A-C268, NSD1K-0820-a, plaza_hotel, povo) are deployed from
+    # agenix secret `servers/secrets/raspberrypi-nm-connections.age` (see secrets.nix).
     ensureProfiles.profiles.povo = {
       connection = {
         id = "povo";

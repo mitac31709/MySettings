@@ -18,7 +18,7 @@ in
   "gh-hosts.yml.age".publicKeys = masterKeys;
   "ubuntu-win-credentials.age".publicKeys = masterKeys;
 
-  # Raspberry Pi 5 server secrets (placeholders; populate via `agenix -e`).
+  # Raspberry Pi 5 server secrets.
   "raspberrypi-nm-connections.age".publicKeys = masterKeys;
   "raspberrypi-freeap-hostapd.age".publicKeys = masterKeys;
   "raspberrypi-usque-config.age".publicKeys = masterKeys;

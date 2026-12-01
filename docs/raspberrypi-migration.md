@@ -148,11 +148,11 @@ sudo systemctl start redis-server ntopng lecture-recorder.timer lecture-upload.t
 | 退避対象 | パス / 取得方法（実測サイズ目安） | 移行後の使い道 |
 |---|---|---|
 | ホームフォルダ一式 | `/home/mitac`（約 1.7GB）、`/home/shimesaba`（**約 1.9GB**）、`/home/grokbot`（約 1.3MB） | lecture 関連、Drogon リポジトリ（`sangakusenshu`）、code-server 設定（`~/.config/code-server/config.yaml`）、WoL 中継スクリプト（`~/wol`, `~/wol-pc`）等（不要な `factorio.tar`・`.sdkman`、および認証情報が混入している `/home/shimesaba/.bash_history` は除いて OK） |
-| NetworkManager 接続 | `/etc/NetworkManager/system-connections/` | `Wired connection 1`（有線 802.1x）、`Hazamaru AP-tr`、`eduroam` を `servers/secrets/raspberrypi-nm-connections.age` に暗号化登録 |
+| NetworkManager 接続 | `/etc/NetworkManager/system-connections/` | `Wired connection 1`（`eth0`, 802.1x）、`Hazamaru AP-tr` / `AP-E` / `AP-Ryo` / `AP-U`（`wlan0`, 802.1x）、`eduroam`（`wlan0`, 802.1x）、`Buffalo-A-C268` / `NSD1K-0820-a` / `plaza_hotel`（`wlan0`, WPA-PSK）、`povo`（GSM APN `povo.jp`）を `servers/secrets/raspberrypi-nm-connections.age` に暗号化登録済み（`freeap.nmconnection` は hostapd 利用のため意図的に除外） |
 | Tailscale 状態 | `/var/lib/tailscale/` | 同じ Tailscale ノード名・IP（`100.71.240.112`）・exit node 設定を認証キー無しで引き継ぐ |
 | PostgreSQL 17 ダンプ | `sudo -u postgres pg_dumpall -p 5438 > pg17-all.sql`（クラスタ実測 約 39MB） | NixOS の PostgreSQL 17（ポート 5438）へそのままリストア（`/var/lib/postgresql` の生コピーより安全） |
-| usque 設定 | `/etc/usque/`（`config.json`, `up.sh`、約 12KB） | `config.json` は `servers/secrets/raspberrypi-usque-config.age` へ。`up.sh` も配置して `--on-connect` から利用 |
-| hostapd / FreeAP 設定 | `/etc/hostapd/freeap.conf`, `/etc/freeap-notify.env`, `/etc/nftables.d/freeap-usque.nft`, `/var/lib/freeap-notify`（約 964KB） | `freeap.conf` は `servers/secrets/raspberrypi-freeap-hostapd.age` へ、`freeap-notify.env` は `servers/secrets/raspberrypi-freeap-notify-env.age` へ |
+| usque 設定 | `/etc/usque/`（`config.json`, `up.sh`、約 12KB） | `config.json` は `servers/secrets/raspberrypi-usque-config.age` に暗号化登録済み。`up.sh` は Nix 側で配置済み |
+| hostapd / FreeAP 設定 | `/etc/hostapd/freeap.conf`, `/etc/freeap-notify.env`, `/etc/nftables.d/freeap-usque.nft`, `/var/lib/freeap-notify`（約 964KB） | `freeap.conf`（OWE・PSK なし）は `servers/secrets/raspberrypi-freeap-hostapd.age` に、`freeap-notify.env` は `servers/secrets/raspberrypi-freeap-notify-env.age` に暗号化登録済み |
 | ntopng / Redis データ | `/var/lib/ntopng/`（**約 728MB**）、`/var/lib/redis/`（約 100KB）、`/etc/ntopng/ntopng.conf` | 計測履歴の引き継ぎ（`/var/lib/ntopng` は 728MB あるため退避先の空きに注意） |
 | 追加 CA 証明書 | `/usr/local/share/ca-certificates/burp-ca.crt`（939B） | 継続利用する場合、`servers/modules/raspberrypi/default.nix` の `security.pki.certificateFiles` に追加 |
 | SSH ホスト鍵 | `/etc/ssh/ssh_host_*` | 再インストール後も他端末から `REMOTE HOST IDENTIFICATION HAS CHANGED` が出ないように引き継ぐ |
@@ -204,18 +204,25 @@ sudo systemctl start redis-server ntopng
 
 作成したら安全な場所（手元の PC や Google Drive の暗号化保存先など）へコピーし、Pi 上の `/tmp/raspberrypi-migration-data.tar.zst` と `/tmp/pg17-all.sql.zst` は消しておきます。
 
-### 退避データから agenix シークレットと TODO を準備する
+### agenix シークレット構成と残りの確認事項
 
-SD カードを書き換える前に、手元の PC（このリポジトリ `MySettings`）で以下を準備してコミットしておくと移行がスムーズです。
+以下の 7 つの `.age` ファイルはすべて現行 Pi から取得・暗号化済みで、`servers/secrets/` に登録されています（`servers/secrets/master-pubkey.txt` / `servers/secrets/agenix-rules.nix` 利用。今後更新する場合は `cd ~/MySettings/servers/secrets && RULES=./agenix-rules.nix agenix -e ...` を使用）：
 
-1. `servers/secrets/` に以下の `.age` ファイルを `agenix -e`（`servers/secrets/agenix-rules.nix` 利用、`cd ~/MySettings/servers/secrets && RULES=./agenix-rules.nix agenix -e ...`）で作成する：
-   - `servers/secrets/raspberrypi-nm-connections.age`（`Wired connection 1`・`Hazamaru AP-tr`・`eduroam` の 3 つの `.nmconnection` を `# === <名前> ===` 区切りで結合したもの。有線 802.1x がログイン無しで自動接続するよう `autoconnect=true`、`password-flags=0`、ユーザー制限 `permissions=` 無しを確認する）
-   - `servers/secrets/raspberrypi-freeap-hostapd.age`（`/etc/hostapd/freeap.conf` の中身）
-   - `servers/secrets/raspberrypi-usque-config.age`（`/etc/usque/config.json` の中身）
-   - `servers/secrets/raspberrypi-freeap-notify-env.age`（`/etc/freeap-notify.env` の中身：`WEBHOOK=...`。`freeap-count-notify` と `campus-apload-report` / `final` で共通利用）
-   - `servers/secrets/raspberrypi-lecture-timetable-env.age`（`/etc/lecture-recorder/timetable.env` の中身）
-   - `servers/secrets/raspberrypi-lecture-upload-key.age`（`/var/lib/lecrec/.ssh/id_ed25519` に展開される `ubuntu` 書き込み専用 SSH 秘密鍵、`lecrec` 所有）
-   - （任意）`servers/secrets/raspberrypi-code-server-env.age`（`config.yaml` ではなく環境変数でパスワードを渡す場合）
+1. 登録済み agenix シークレット（`servers/secrets/`）：
+   - `servers/secrets/raspberrypi-nm-connections.age`（`# === <名前> ===` 区切りの NetworkManager keyfile バンドル。`raspberrypi-nm-profiles.service` により NetworkManager 起動前に展開される）
+     - `Wired connection 1`（`eth0`, 802.1x）
+     - `Hazamaru AP-tr`, `Hazamaru AP-E`, `Hazamaru AP-Ryo`, `Hazamaru AP-U`（`wlan0`, 802.1x）
+       - ※ 現行 Pi 上の `Hazamaru AP-E` / `AP-Ryo` / `AP-U` の keyfile にはディスク上の 802.1x パスワードが保存されていなかったため（`AP-tr` と同一 ID）、移行後にヘッドレスで接続できるようバンドル内で `AP-tr` のパスワードを流用し `password-flags=0` を設定済み。
+     - `eduroam`（`wlan0`, 802.1x）
+     - `Buffalo-A-C268`, `NSD1K-0820-a`, `plaza_hotel`（`wlan0`, WPA-PSK）
+     - `povo`（GSM APN `povo.jp`、PSK なし。現行プロファイルが失われないよう同梱）
+     - ※ `freeap.nmconnection`（NetworkManager AP モード）は意図的に除外。FreeAP は `raspberrypi-freeap-hostapd.age` 経由で hostapd が提供する（OWE・PSK なし）。
+   - `servers/secrets/raspberrypi-freeap-hostapd.age`（現行 Pi の `/etc/hostapd/freeap.conf`、OWE・PSK なし）
+   - `servers/secrets/raspberrypi-usque-config.age`（現行 Pi の `/etc/usque/config.json`）
+   - `servers/secrets/raspberrypi-freeap-notify-env.age`（現行 Pi の `/etc/freeap-notify.env`：`WEBHOOK=...`。`freeap-count-notify` と `campus-apload-report` / `final` で共通利用）
+   - `servers/secrets/raspberrypi-lecture-timetable-env.age`（現行 Pi の `/etc/lecture-recorder/timetable.env`）
+   - `servers/secrets/raspberrypi-lecture-upload-key.age`（現行 Pi の `/var/lib/lecrec/.ssh/id_ed25519`、`ubuntu` 書き込み専用 SSH 秘密鍵、`lecrec` 所有）
+   - `servers/secrets/raspberrypi-code-server-env.age`（`shimesaba` の `code-server` 用 `config.yaml` から生成した `PASSWORD=` 形式の `EnvironmentFile`）
 2. その他の確認事項・移行時の意図的な差分：
    - （任意 TODO）必要に応じて `/usr/local/share/ca-certificates/burp-ca.crt` を `servers/modules/raspberrypi/default.nix` の `security.pki.certificateFiles` に追加する（その他の udev / nftables / `up.sh` / 運用スクリプト / sudoers / SSH 公開鍵はすでに Nix 側へ反映済み）。
    - **内蔵 Wi-Fi ファームウェア（`cyfmac43455-sdio.bin`）は標準（stock）版を使用**：旧 Raspberry Pi OS で `minimal` 版へ切り替えていたのは内蔵 `wlan0` で AP を試した際の名残のため、NixOS では `minimal` 版に固定せず標準版へ戻して運用する。
@@ -316,7 +323,7 @@ sudo systemctl restart sshd
 
 手元 PC から `nixos-rebuild switch --flake ./servers#raspberrypi --target-host ... --build-host ... --sudo`（または Pi 上で直接 `nixos-rebuild switch --flake /home/mitac/MySettings/servers#raspberrypi`）を実行します。
 
-- `raspberrypi-nm-profiles.service` が `/run/NetworkManager/system-connections/` に `Wired connection 1`・`Hazamaru AP-tr`・`eduroam` を展開します。
+- `raspberrypi-nm-profiles.service` が `/run/NetworkManager/system-connections/` に全プロファイル（`Wired connection 1`・`Hazamaru AP-tr` / `AP-E` / `AP-Ryo` / `AP-U`・`eduroam`・`Buffalo-A-C268`・`NSD1K-0820-a`・`plaza_hotel`・`povo`）を展開します。
 - 再起動して **ログインしない状態のまま** 有線 `eth0` の 802.1x が自動で上がることを確認します。
 
 ```bash
@@ -374,7 +381,7 @@ sudo -u postgres psql -p 5438 -c '\l'
 
 ### ステップ 7：usque・FreeWiFi AP（`freeap0`）の復元と fail-closed 確認
 
-agenix に `raspberrypi-freeap-hostapd.age` と `raspberrypi-usque-config.age` を登録済みなら自動展開されます。`/etc/usque/up.sh` を使う場合は配置して実行権限を付けます。
+`raspberrypi-freeap-hostapd.age` と `raspberrypi-usque-config.age` は agenix に登録済みのため自動展開されます（`/etc/usque/up.sh` も Nix 側で配置済み）。
 
 ```bash
 sudo systemctl restart usque freeap-interface freeap-policy freeap-hostapd dnsmasq
