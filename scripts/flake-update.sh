@@ -124,14 +124,25 @@ prefetch_hash() {
 }
 
 echo "==> Checking .deb URLs (UniClipboard / Grok Bot / Orca IDE)"
-uc_json="$(gh_curl https://api.github.com/repos/UniClipboard/UniClipboard/releases/latest)"
-tag="$(printf '%s\n' "$uc_json" | jq -r '.tag_name // empty')"
-if [[ -z "$tag" ]]; then
-  echo "flake-update: could not parse UniClipboard latest tag" >&2
+uc_json="$(gh_curl "https://api.github.com/repos/UniClipboard/UniClipboard/releases?per_page=50")"
+uc_meta="$(
+  printf '%s\n' "$uc_json" | jq -r '
+    [
+      .[]
+      | select(.draft == false and .prerelease == false)
+      | . as $rel
+      | ($rel.assets // [] | map(select(.name | test("(linux-amd64|_amd64)\\.deb$"))) | first) as $asset
+      | select($asset != null)
+      | [($rel.tag_name | sub("^desktop/"; "") | sub("^v"; "")), $asset.browser_download_url]
+      | @tsv
+    ] | first // empty
+  '
+)"
+IFS=$'\t' read -r uc_ver uc_url <<<"$uc_meta"
+if [[ -z "$uc_ver" || -z "$uc_url" ]]; then
+  echo "flake-update: could not find UniClipboard stable desktop amd64 .deb release" >&2
   exit 1
 fi
-uc_ver="${tag#v}"
-uc_url="https://github.com/UniClipboard/UniClipboard/releases/download/v${uc_ver}/UniClipboard_${uc_ver}_amd64.deb"
 
 grok_bot_url="$(
   curl -fsSL https://cursor.com/download/bot |

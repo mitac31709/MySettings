@@ -4,18 +4,13 @@
   src,
   version,
   dpkg,
-  autoPatchelfHook,
-  makeWrapper,
-  wrapGAppsHook4,
-  dbus,
-  glib,
-  gtk4,
-  gtk4-layer-shell,
+  patchelf,
+  wrapGAppsHook3,
+  gtk3,
   libayatana-appindicator,
-  libsoup_3,
-  openssl,
-  webkitgtk_6_0,
-  libx11,
+  glib,
+  cairo,
+  gdk-pixbuf,
 }:
 
 stdenv.mkDerivation {
@@ -24,61 +19,58 @@ stdenv.mkDerivation {
 
   nativeBuildInputs = [
     dpkg
-    autoPatchelfHook
-    makeWrapper
-    wrapGAppsHook4
+    patchelf
+    wrapGAppsHook3
   ];
 
   buildInputs = [
-    dbus
-    glib
-    gtk4
-    gtk4-layer-shell
+    gtk3
     libayatana-appindicator
-    libsoup_3
-    openssl
-    webkitgtk_6_0
-    libx11
-    stdenv.cc.cc
+    glib
+    cairo
+    gdk-pixbuf
   ];
 
-  # Tauri GUI; wrap only the launchers we create.
+  dontUnpack = true;
+  dontPatchELF = true;
   dontWrapGApps = true;
   dontStrip = true;
-
-  unpackPhase = ''
-    runHook preUnpack
-    dpkg-deb -x $src .
-    runHook postUnpack
-  '';
 
   installPhase = ''
     runHook preInstall
 
-    mkdir -p $out/bin $out/share
-    install -Dm755 usr/bin/uniclipboard $out/bin/uniclipboard
-    # Keep the real argv0/exe name `uniclipd`. The GUI probes /proc/<pid>/exe and
-    # rejects wrapped names like `.uniclipd-wrapped` as a stale/mismatched daemon.
-    install -Dm755 usr/bin/uniclipd $out/bin/uniclipd
-    cp -a usr/share/. $out/share/
-
-    wrapProgram $out/bin/uniclipboard \
-      "''${gappsWrapperArgs[@]}" \
-      --prefix LD_LIBRARY_PATH : "${
-        lib.makeLibraryPath [
-          gtk4-layer-shell
-          libayatana-appindicator
-        ]
-      }" \
-      --set-default WEBKIT_DISABLE_DMABUF_RENDERER 1
+    mkdir -p $out
+    dpkg-deb -x $src unpacked
+    cp -r unpacked/usr/. $out/
+    rm $out/bin/uniclipboard
+    ln -s $out/lib/uniclipboard/unic-desktop $out/bin/uniclipboard
+    ln -s $out/lib/uniclipboard/unic $out/bin/unic
+    ln -s $out/lib/uniclipboard/unic $out/bin/uniclip
+    ln -s $out/lib/uniclipboard/unicd $out/bin/unicd
 
     runHook postInstall
+  '';
+
+  postFixup = ''
+    # Adding RUNPATH relocates Go's writable .dynamic into its executable segment.
+    # Change only the interpreter; the GTK wrapper supplies runtime library paths.
+    patchelf --set-interpreter "${stdenv.cc.bintools.dynamicLinker}" $out/lib/uniclipboard/unic-desktop
+    wrapGApp $out/bin/uniclipboard \
+      --prefix LD_LIBRARY_PATH : "${
+        lib.makeLibraryPath [
+          gtk3
+          libayatana-appindicator
+          glib
+          cairo
+          gdk-pixbuf
+        ]
+      }"
   '';
 
   meta = {
     description = "End-to-end encrypted clipboard sync across devices";
     homepage = "https://uniclipboard.app";
-    license = lib.licenses.mit;
+    license = lib.licenses.agpl3Only;
     sourceProvenance = with lib.sourceTypes; [ binaryNativeCode ];
     platforms = [ "x86_64-linux" ];
     mainProgram = "uniclipboard";

@@ -80,8 +80,17 @@ gh_curl() {
 
 # --- UniClipboard (.deb) ---
 uc_cur="$(current_ver uniclipboardVersion)"
-if uc_json="$(gh_curl https://api.github.com/repos/UniClipboard/UniClipboard/releases/latest 2>/dev/null)"; then
-  uc_ver="$(printf '%s\n' "$uc_json" | jq -r '.tag_name // empty' | sed 's/^v//')"
+if uc_json="$(gh_curl "https://api.github.com/repos/UniClipboard/UniClipboard/releases?per_page=50" 2>/dev/null)"; then
+  uc_ver="$(
+    printf '%s\n' "$uc_json" | jq -r '
+      [
+        .[]
+        | select(.draft == false and .prerelease == false)
+        | select((.assets // []) | any(.name | test("(linux-amd64|_amd64)\\.deb$")))
+        | .tag_name | sub("^desktop/"; "") | sub("^v"; "")
+      ] | first // empty
+    '
+  )"
   if [[ -n "$uc_ver" && -n "$uc_cur" && "$uc_ver" != "$uc_cur" ]]; then
     note $'\uf0ea' "uc" "UniClipboard ${uc_cur}→${uc_ver}"
   fi

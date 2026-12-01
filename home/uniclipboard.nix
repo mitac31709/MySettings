@@ -1,8 +1,8 @@
 # UniClipboard: sync clipboard with Windows (and other devices).
-# Pair once in the GUI (`uniclipboard`); uniclipd keeps syncing in the background.
+# Pair once in the GUI (`uniclipboard`); unicd keeps syncing in the background.
 #
-# uniclipd must remain an unwrapped binary named exactly `uniclipd` — the GUI
-# rejects Nix makeWrapper names (`.uniclipd-wrapped`) as a mismatched daemon.
+# Keep the systemd user unit name `uniclipd.service` so Hyprland/Colorshell/power-save
+# hooks stay stable while executing v2's `unicd` daemon binary.
 #
 # Needs an unlocked org.freedesktop.secrets (gnome-keyring). KWallet's ksecretd
 # rejects UniClipboard's binary integrity probe.
@@ -79,7 +79,7 @@ in
       StartLimitBurst = 3;
     };
     Service = {
-      ExecStart = "${pkgs.uniclipboard}/bin/uniclipd";
+      ExecStart = "${pkgs.uniclipboard}/bin/unicd";
       Restart = "on-failure";
       RestartSec = 3;
     };
