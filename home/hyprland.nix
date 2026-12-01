@@ -2794,10 +2794,11 @@ in
 
       -- Translucent overlay & opacity controls (e.g. watching video while coding in IDE).
       -- State is tracked with static Hyprland tags (`overlay`, `overlay_hidden`, `overlay_tiled`,
-      -- `alpha_20`..`alpha_90`) so reloads never lose track of overlay windows.
+      -- `overlay_fs_*`, `overlay_fsc_*`, `alpha_20`..`alpha_90`) so reloads never lose track.
       local overlay_tag = "overlay"
       local overlay_hidden_tag = "overlay_hidden"
       local overlay_tiled_tag = "overlay_tiled"
+      local overlay_fs_modes = { 1, 2, 3 }
       local overlay_default_alpha = 50
       local translucent_default_alpha = 60
       local alpha_steps = { 20, 30, 40, 50, 60, 70, 80, 90 }
@@ -2934,8 +2935,22 @@ in
         end
       end
 
+      local function pop_mode_tag(w, prefix)
+        local found = 0
+        for _, m in ipairs(overlay_fs_modes) do
+          local tag = prefix .. m
+          if window_has_tag(w, tag) then
+            found = m
+            hl.dispatch(hl.dsp.window.tag({ tag = "-" .. tag, window = w }))
+          end
+        end
+        return found
+      end
+
       local function restore_overlay_window(w, ws, target_ws)
         local restore_tiled = window_has_tag(w, overlay_tiled_tag)
+        local restore_fs = pop_mode_tag(w, "overlay_fs_")
+        local restore_fsc = pop_mode_tag(w, "overlay_fsc_")
         local saved = overlay_saved_geom[w.address]
 
         set_window_alpha(w, 100)
@@ -2958,6 +2973,14 @@ in
           hl.dispatch(hl.dsp.window.resize({ x = saved.w, y = saved.h, window = w }))
           hl.dispatch(hl.dsp.window.move({ x = saved.x, y = saved.y, window = w }))
         end
+        if restore_fs ~= 0 or restore_fsc ~= 0 then
+          hl.dispatch(hl.dsp.window.fullscreen_state({
+            internal = restore_fs,
+            client = restore_fsc,
+            action = "set",
+            window = w,
+          }))
+        end
         overlay_saved_geom[w.address] = nil
         hl.dispatch(hl.dsp.focus({ window = w }))
       end
@@ -2978,6 +3001,8 @@ in
           return
         end
         local was_tiled = not w.floating
+        local orig_fs = w.fullscreen or 0
+        local orig_fsc = w.fullscreen_client or 0
         if was_tiled then
           hl.dispatch(hl.dsp.window.tag({ tag = "+" .. overlay_tiled_tag, window = w }))
           overlay_saved_geom[w.address] = nil
@@ -2990,8 +3015,22 @@ in
             overlay_saved_geom[w.address] = { x = ax, y = ay, w = sw, h = sh }
           end
         end
-        if w.fullscreen and w.fullscreen ~= 0 then
-          hl.dispatch(hl.dsp.window.fullscreen({ action = "unset", window = w }))
+        if orig_fs ~= 0 then
+          hl.dispatch(hl.dsp.window.tag({ tag = "+overlay_fs_" .. orig_fs, window = w }))
+        end
+        if orig_fsc ~= 0 then
+          hl.dispatch(hl.dsp.window.tag({ tag = "+overlay_fsc_" .. orig_fsc, window = w }))
+        end
+        if orig_fs ~= 0 then
+          -- Release Hyprland's internal fullscreen so the window can float/pin/click-through,
+          -- while keeping client fullscreen state so apps (e.g. YouTube/mpv) stay fullscreen.
+          local keep_client = (orig_fsc ~= 0) and orig_fsc or orig_fs
+          hl.dispatch(hl.dsp.window.fullscreen_state({
+            internal = 0,
+            client = keep_client,
+            action = "set",
+            window = w,
+          }))
         end
         if was_tiled then
           hl.dispatch(hl.dsp.window.float({ action = "set", window = w }))
