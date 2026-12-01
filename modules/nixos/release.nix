@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "translucent-overlay" ];
+  system.nixos.tags = [ "t3code-wayland-ime" ];
 }

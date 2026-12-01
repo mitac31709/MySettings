@@ -2,7 +2,7 @@
   lib,
   callPackage,
   symlinkJoin,
-  makeBinaryWrapper,
+  makeWrapper,
   enableAzureDevOps ? false,
   azure-cli,
   azure-cli-extensions,
@@ -73,13 +73,14 @@ symlinkJoin {
 
   paths = [ t3code-unwrapped ];
 
-  nativeBuildInputs = [ makeBinaryWrapper ];
+  nativeBuildInputs = [ makeWrapper ];
 
   postBuild = ''
     for program in "$out/bin"/*; do
       if [[ "$(basename "$program")" == t3code-desktop ]]; then
         wrapProgram "$program" ${lib.escapeShellArgs wrapperArgs} \
-          --set-default T3CODE_DESKTOP_LAUNCHER_PATH "$out/bin/t3code-desktop"
+          --set-default T3CODE_DESKTOP_LAUNCHER_PATH "$out/bin/t3code-desktop" \
+          --add-flags "\''${NIXOS_OZONE_WL:+\''${WAYLAND_DISPLAY:+--ozone-platform-hint=auto --enable-features=WaylandWindowDecorations --enable-wayland-ime=true --wayland-text-input-version=3}}"
       ${lib.optionalString (wrapperArgs != [ ]) ''
         else
           wrapProgram "$program" ${lib.escapeShellArgs wrapperArgs}
