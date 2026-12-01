@@ -919,6 +919,11 @@ let
     }
     {
       section = "ウィンドウ・WS";
+      label = "オーバーレイ Auto-fade（入力中自動くっきり）ON/OFF";
+      keys = "Super+Ctrl+O";
+    }
+    {
+      section = "ウィンドウ・WS";
       label = "アクティブウィンドウの半透明トグルのみ（IDE透過など）";
       keys = "Super+Alt+O";
     }
@@ -2810,11 +2815,89 @@ in
       local overlay_fg_alpha = 60
       local overlay_typing_delta = 20
       local overlay_typing_idle_ms = 1500
+      local overlay_autofade_enabled = true
+      local overlay_show_bar_icon = true
       local translucent_default_alpha = 60
       local alpha_steps = { 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95 }
       local overlay_saved_geom = {}
       local is_typing = false
       local typing_timer = nil
+
+      local overlay_runtime_dir = os.getenv("XDG_RUNTIME_DIR") or "/tmp"
+      local overlay_status_path = overlay_runtime_dir .. "/hypr-overlay-status.json"
+      local overlay_config_dir = (os.getenv("XDG_CONFIG_HOME") or ((os.getenv("HOME") or "") .. "/.config")) .. "/hypr"
+      local overlay_prefs_path = overlay_config_dir .. "/overlay-prefs.json"
+
+      local function json_escape(str)
+        if not str then
+          return ""
+        end
+        return tostring(str)
+          :gsub("\\", "\\\\")
+          :gsub('"', '\\"')
+          :gsub("\n", "\\n")
+          :gsub("\r", "\\r")
+          :gsub("\t", "\\t")
+      end
+
+      local function atomic_write_file(path, content)
+        local tmp = path .. ".tmp"
+        local f = io.open(tmp, "w")
+        if not f then
+          return false
+        end
+        f:write(content)
+        f:close()
+        os.rename(tmp, path)
+        return true
+      end
+
+      local function load_overlay_prefs()
+        local f = io.open(overlay_prefs_path, "r")
+        if not f then
+          return
+        end
+        local content = f:read("*a") or ""
+        f:close()
+        local fg = tonumber(content:match('"fg_alpha"%s*:%s*(%d+)'))
+        if fg and fg >= 20 and fg <= 95 then
+          overlay_fg_alpha = fg
+        end
+        local delta = tonumber(content:match('"typing_delta"%s*:%s*(%d+)'))
+        if delta and delta >= 0 and delta <= 50 then
+          overlay_typing_delta = delta
+        end
+        local idle = tonumber(content:match('"typing_idle_ms"%s*:%s*(%d+)'))
+        if idle and idle >= 300 and idle <= 10000 then
+          overlay_typing_idle_ms = idle
+        end
+        local af = content:match('"autofade"%s*:%s*(%a+)')
+        if af == "true" then
+          overlay_autofade_enabled = true
+        elseif af == "false" then
+          overlay_autofade_enabled = false
+        end
+        local sbi = content:match('"show_bar_icon"%s*:%s*(%a+)')
+        if sbi == "true" then
+          overlay_show_bar_icon = true
+        elseif sbi == "false" then
+          overlay_show_bar_icon = false
+        end
+      end
+
+      local function save_overlay_prefs()
+        local json = string.format(
+          '{"fg_alpha":%d,"typing_delta":%d,"typing_idle_ms":%d,"autofade":%s,"show_bar_icon":%s}\n',
+          overlay_fg_alpha,
+          overlay_typing_delta,
+          overlay_typing_idle_ms,
+          overlay_autofade_enabled and "true" or "false",
+          overlay_show_bar_icon and "true" or "false"
+        )
+        atomic_write_file(overlay_prefs_path, json)
+      end
+
+      load_overlay_prefs()
 
       hl.window_rule({
         name = "translucent-overlay",
@@ -2884,10 +2967,42 @@ in
       end
 
       local function current_fg_alpha()
-        if is_typing then
+        if is_typing and overlay_autofade_enabled then
           return clamp_alpha_step(overlay_fg_alpha + overlay_typing_delta, 20, 95)
         end
         return clamp_alpha_step(overlay_fg_alpha, 20, 95)
+      end
+
+      local function write_overlay_status()
+        local all_overlays = find_windows_with_tag(overlay_tag)
+        local active = #all_overlays > 0
+        local hidden = false
+        local title = ""
+        if active then
+          title = all_overlays[1].title or ""
+          hidden = true
+          for _, ov in ipairs(all_overlays) do
+            if not window_has_tag(ov, overlay_hidden_tag) then
+              hidden = false
+              title = ov.title or title
+              break
+            end
+          end
+        end
+        local json = string.format(
+          '{"active":%s,"hidden":%s,"title":"%s","fg_alpha":%d,"typing_delta":%d,"typing_idle_ms":%d,"autofade":%s,"typing":%s,"effective_alpha":%d,"show_bar_icon":%s}\n',
+          active and "true" or "false",
+          hidden and "true" or "false",
+          json_escape(title),
+          overlay_fg_alpha,
+          overlay_typing_delta,
+          overlay_typing_idle_ms,
+          overlay_autofade_enabled and "true" or "false",
+          (is_typing and overlay_autofade_enabled) and "true" or "false",
+          current_fg_alpha(),
+          overlay_show_bar_icon and "true" or "false"
+        )
+        atomic_write_file(overlay_status_path, json)
       end
 
       local function workspace_selector(ws)
@@ -3015,6 +3130,7 @@ in
         if #get_visible_overlays() > 0 then
           apply_fg_alpha_all()
         end
+        write_overlay_status()
       end
 
       local function reset_typing_timer()
@@ -3163,6 +3279,7 @@ in
           for _, w in ipairs(existing) do
             restore_overlay_window(w, ws, target_ws)
           end
+          write_overlay_status()
           return
         end
 
@@ -3220,6 +3337,7 @@ in
         local ws = hl.get_active_workspace()
         promote_workspace_windows(ws)
         focus_underlying_window(w)
+        write_overlay_status()
       end
 
       local function toggle_overlay_hide()
@@ -3243,6 +3361,7 @@ in
             hl.dispatch(hl.dsp.window.alter_zorder({ mode = "bottom", window = w }))
           end
           promote_workspace_windows(ws)
+          write_overlay_status()
           return
         end
 
@@ -3259,6 +3378,33 @@ in
           hl.dispatch(hl.dsp.window.tag({ tag = "+" .. overlay_hidden_tag, window = w }))
           hl.dispatch(hl.dsp.window.move({ workspace = "special:overlay", follow = false, window = w }))
         end
+        write_overlay_status()
+      end
+
+      local function set_overlay_autofade(enabled, notify)
+        overlay_autofade_enabled = enabled and true or false
+        if not overlay_autofade_enabled then
+          stop_typing_timer()
+          if #get_visible_overlays() > 0 then
+            apply_fg_alpha_all()
+          end
+        end
+        save_overlay_prefs()
+        write_overlay_status()
+        if notify then
+          pcall(function()
+            hl.notification.create({
+              text = overlay_autofade_enabled
+                and ("Overlay Auto-fade: ON (" .. overlay_fg_alpha .. "% -> " .. clamp_alpha_step(overlay_fg_alpha + overlay_typing_delta, 20, 95) .. "%)")
+                or ("Overlay Auto-fade: OFF (" .. overlay_fg_alpha .. "% 固定)"),
+              timeout = 1800,
+            })
+          end)
+        end
+      end
+
+      local function toggle_overlay_autofade()
+        set_overlay_autofade(not overlay_autofade_enabled, true)
       end
 
       local function toggle_active_translucent()
@@ -3278,6 +3424,8 @@ in
           stop_typing_timer()
           overlay_fg_alpha = clamp_alpha_step(overlay_fg_alpha + delta, 20, 95)
           apply_fg_alpha_all()
+          save_overlay_prefs()
+          write_overlay_status()
           return
         end
         local active = hl.get_active_window()
@@ -3294,6 +3442,52 @@ in
           next_pct = clamp_alpha_step(next_pct, 20, 95)
         end
         set_window_alpha(active, next_pct)
+      end
+
+      _G.hypr_overlay_ctl = function(action, value)
+        if action == "toggle" then
+          toggle_overlay()
+        elseif action == "hide" then
+          toggle_overlay_hide()
+        elseif action == "autofade" then
+          set_overlay_autofade(value == true, false)
+        elseif action == "autofade_toggle" then
+          toggle_overlay_autofade()
+        elseif action == "fg_alpha" and type(value) == "number" then
+          stop_typing_timer()
+          overlay_fg_alpha = clamp_alpha_step(value, 20, 95)
+          if #get_visible_overlays() > 0 then
+            apply_fg_alpha_all()
+          end
+          save_overlay_prefs()
+          write_overlay_status()
+        elseif action == "adjust_alpha" and type(value) == "number" then
+          stop_typing_timer()
+          overlay_fg_alpha = clamp_alpha_step(overlay_fg_alpha + value, 20, 95)
+          if #get_visible_overlays() > 0 then
+            apply_fg_alpha_all()
+          end
+          save_overlay_prefs()
+          write_overlay_status()
+        elseif action == "typing_delta" and type(value) == "number" then
+          overlay_typing_delta = clamp_alpha_step(value, 0, 50)
+          if #get_visible_overlays() > 0 and is_typing and overlay_autofade_enabled then
+            apply_fg_alpha_all()
+          end
+          save_overlay_prefs()
+          write_overlay_status()
+        elseif action == "typing_idle_ms" and type(value) == "number" then
+          overlay_typing_idle_ms = math.max(300, math.min(10000, math.floor(value)))
+          save_overlay_prefs()
+          write_overlay_status()
+        elseif action == "show_bar_icon" then
+          overlay_show_bar_icon = value == true
+          save_overlay_prefs()
+          write_overlay_status()
+        elseif action == "sync" then
+          write_overlay_status()
+        end
+        return hl.dsp.no_op()
       end
 
       hl.on("workspace.active", function()
@@ -3318,6 +3512,7 @@ in
         end
         demote_foreground_windows(ws.name)
         promote_workspace_windows(ws)
+        write_overlay_status()
       end)
 
       hl.on("window.open", function(w)
@@ -3344,21 +3539,26 @@ in
           stop_typing_timer()
           demote_foreground_windows(nil)
         end
+        write_overlay_status()
       end)
 
       hl.on("input.keyboard.key", function()
-        if #get_visible_overlays() == 0 then
+        if not overlay_autofade_enabled or #get_visible_overlays() == 0 then
           return
         end
         if not is_typing then
           is_typing = true
           apply_fg_alpha_all()
+          write_overlay_status()
         end
         reset_typing_timer()
       end)
 
+      write_overlay_status()
+
       hl.bind(mod .. " + O",              toggle_overlay)
       hl.bind(mod .. " + SHIFT + O",      toggle_overlay_hide)
+      hl.bind(mod .. " + CTRL + O",       toggle_overlay_autofade)
       hl.bind(mod .. " + ALT + O",        toggle_active_translucent)
       hl.bind(mod .. " + ALT + up",       function() adjust_translucent(5) end,  { repeating = true })
       hl.bind(mod .. " + ALT + down",     function() adjust_translucent(-5) end, { repeating = true })
@@ -3555,6 +3755,7 @@ in
         "COLORSHELL_CAPS_CMD=${capsomniaPkg}/bin/cpsm"
         "COLORSHELL_CAPS_SETTINGS_CMD=${capsomniaPkg}/bin/capsomnia-settings"
         "COLORSHELL_CAPS_MENU_CMD=${capsomniaPkg}/bin/capsomnia-menu"
+        "COLORSHELL_HYPRCTL_CMD=${hyprctlBin}"
         "COLORSHELL_POWER_SAVE_CMD=${lib.getExe config.mitac.scripts.powerSave}"
         "COLORSHELL_JQUAKE_OPEN_CMD=${lib.getExe jquakeOpen}"
         "COLORSHELL_JQUAKE_TOGGLE_CMD=${lib.getExe jquakeToggle}"

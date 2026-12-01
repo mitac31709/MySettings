@@ -305,3 +305,53 @@
 .bar-container .status .battery.charging label {
   color: #52d699;
 }
+
+/* Reverse-layer translucent overlay indicator */
+.bar-container .overlay {
+  padding: 0 7px;
+}
+.bar-container .overlay image {
+  -gtk-icon-size: 14px;
+}
+.bar-container .overlay.off image {
+  color: var(--fg-disabled);
+}
+.bar-container .overlay.on {
+  background: var(--bg-secondary);
+}
+.bar-container .overlay.on image,
+.bar-container .overlay.on .ov-label {
+  color: #38bdf8;
+}
+.bar-container .overlay.on.typing image,
+.bar-container .overlay.on.typing .ov-label {
+  color: #52d699;
+}
+.bar-container .overlay.hidden {
+  background: var(--bg-secondary);
+}
+.bar-container .overlay.hidden image,
+.bar-container .overlay.hidden .ov-label {
+  color: #f0b866;
+}
+.bar-container .overlay .ov-label {
+  font-size: 11px;
+  font-weight: 700;
+}
+.bar-container .overlay .ov-dot {
+  min-width: 7px;
+  min-height: 7px;
+  border-radius: 999px;
+}
+.bar-container .overlay .ov-dot.off {
+  background: var(--fg-disabled);
+  opacity: 0.45;
+}
+.bar-container .overlay .ov-dot.on {
+  background: #38bdf8;
+  box-shadow: 0 0 6px #38bdf8;
+}
+.bar-container .overlay .ov-dot.hidden {
+  background: #f0b866;
+  box-shadow: 0 0 6px #f0b866;
+}

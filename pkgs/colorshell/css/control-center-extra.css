@@ -243,3 +243,62 @@ controlcenter .top-container page.network .net-pass-btn:hover {
 controlcenter .top-container page.network .net-pass-btn.primary {
   background: var(--bg-tertiary);
 }
+
+/* Overlay sub-page */
+controlcenter .top-container page.overlay .ov-hero,
+controlcenter .top-container page.overlay .ov-section {
+  background: var(--bg-primary);
+  border-radius: 14px;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+controlcenter .top-container page.overlay .ov-dot {
+  min-width: 12px;
+  min-height: 12px;
+  border-radius: 999px;
+}
+controlcenter .top-container page.overlay .ov-dot.off {
+  background: var(--fg-disabled);
+  opacity: 0.45;
+}
+controlcenter .top-container page.overlay .ov-dot.on {
+  background: #38bdf8;
+  box-shadow: 0 0 8px #38bdf8;
+}
+controlcenter .top-container page.overlay .ov-dot.hidden {
+  background: #f0b866;
+  box-shadow: 0 0 8px #f0b866;
+}
+controlcenter .top-container page.overlay .ov-headline {
+  font-size: 13px;
+  font-weight: 700;
+}
+controlcenter .top-container page.overlay .ov-meta {
+  font-size: 11px;
+  color: var(--fg-disabled);
+}
+controlcenter .top-container page.overlay .ov-row-title {
+  font-size: 12px;
+  font-weight: 600;
+}
+controlcenter .top-container page.overlay .ov-row-sub {
+  font-size: 10.5px;
+  color: var(--fg-disabled);
+}
+controlcenter .top-container page.overlay .ov-action,
+controlcenter .top-container page.overlay .ov-chip {
+  background: var(--bg-secondary);
+  border-radius: 10px;
+  padding: 6px 8px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+controlcenter .top-container page.overlay .ov-action:hover,
+controlcenter .top-container page.overlay .ov-chip:hover {
+  background: var(--bg-tertiary);
+}
+controlcenter .top-container page.overlay .ov-action.active,
+controlcenter .top-container page.overlay .ov-chip.selected {
+  background: var(--bg-tertiary);
+  color: #38bdf8;
+}

@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "overlay-reverse-typing-fade" ];
+  system.nixos.tags = [ "overlay-indicator-and-settings" ];
 }
