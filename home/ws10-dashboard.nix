@@ -91,6 +91,7 @@ let
         show_unit system restic-backups-home.timer "restic-backup.timer"
 
         printf '\n\033[1;36m── User Services ───────────────────────────\033[0m\n'
+        show_unit user t3code.service "t3code"
         show_unit user colorshell.service "colorshell"
         show_unit user agent-run-status.service "agent-run-status"
         show_unit user uniclipd.service "uniclipd"

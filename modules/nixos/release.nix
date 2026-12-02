@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "vaio-lte-lpm-quirk" ];
+  system.nixos.tags = [ "t3code-boot-service" ];
 }

@@ -616,29 +616,7 @@ in
       claude-code
       # Computer use CLI for AI agents (`agent-desktop`; pkgs/agent-desktop).
       agentDesktop
-      # T3 Code: desktop + `t3` CLI; PATH wraps already-installed agents (including raw `antigravity` CLI).
-      # The Colorshell agent card (pkgs/agent-run-status) speaks this package's
-      # RPC. home/hyprland.nix rejects any version other than 0.1.11.
-      (symlinkJoin {
-        name = "t3code-${t3code.version}";
-        paths = [
-          (t3code.override {
-            enableClaude = true;
-            enableCursor = true;
-            enableCursorCli = true;
-            enableOpencode = true;
-          })
-        ];
-        nativeBuildInputs = [ makeBinaryWrapper ];
-        postBuild = ''
-          for program in "$out/bin"/*; do
-            if [ -e "$program" ]; then
-              wrapProgram "$program" --prefix PATH : ${lib.makeBinPath [ antigravity ]}
-            fi
-          done
-        '';
-        inherit (t3code) meta;
-      })
+      # T3 Code package and boot-time user service are declared in home/t3code.nix.
       # Google Antigravity CLI (`agy` / `antigravity`; pkgs/antigravity).
       antigravity
       # ChatGPT desktop (Codex included). App menu: ChatGPT.

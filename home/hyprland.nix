@@ -660,6 +660,7 @@ let
               ${ghosttyBin} -e ${pkgs.bash}/bin/bash -lc "$cmd; printf '\n[Enter で閉じる] '; IFS= read -r _ || true"
             }
 
+            t3_s="$(u_state t3code.service)"
             uc_s="$(u_state uniclipd.service)"
             lm_s="$(u_state lan-mouse.service)"
             td_s="$(u_state taildrop-receive.service)"
@@ -674,6 +675,10 @@ let
             rt_s="$(s_state restic-backups-home.timer)"
 
             menu="$(cat <<EOF
+      T3 Code [$t3_s] │ 再起動
+      T3 Code [$t3_s] │ $(toggle_verb "$t3_s")
+      T3 Code │ Web UI を開く (127.0.0.1:3773)
+      T3 Code │ ペアリング URL / QR 発行 (t3 pair)
       UniClipboard [$uc_s] │ 再起動
       UniClipboard [$uc_s] │ $(toggle_verb "$uc_s")
       UniClipboard │ GUI を開く
@@ -698,6 +703,21 @@ let
             [ -n "$choice" ] || exit 0
 
             case "$choice" in
+              *"T3 Code"*"再起動")
+                systemctl --user restart t3code.service
+                ;;
+              *"T3 Code"*"開始")
+                systemctl --user start t3code.service
+                ;;
+              *"T3 Code"*"停止")
+                systemctl --user stop t3code.service
+                ;;
+              *"T3 Code"*"Web UI"*)
+                exec ${hyprExecBin} "${xdgOpenBin}" "http://127.0.0.1:3773"
+                ;;
+              *"T3 Code"*"t3 pair"*)
+                run_term "t3 pair"
+                ;;
               *"UniClipboard"*"再起動")
                 systemctl --user restart uniclipd.service
                 ;;
@@ -1237,7 +1257,7 @@ let
     # Colorshell・日常
     {
       section = "Colorshell・日常";
-      label = "サービス管理メニュー（UniClipboard / LAN Mouse / Taildrop / Cliphist / Tailscale / Restic）";
+      label = "サービス管理メニュー（T3 Code / UniClipboard / LAN Mouse / Taildrop / Cliphist / Tailscale / Restic）";
       run = lib.getExe servicesMenu;
       mode = "exec";
     }
@@ -1431,19 +1451,19 @@ let
     }
     {
       section = "開発";
-      label = "T3 Code（サーバ + Web）";
-      run = "t3";
-      mode = "term";
-    }
-    {
-      section = "開発";
-      label = "T3 Code Desktop";
-      run = "t3code-desktop";
+      label = "T3 Code Web UI (http://127.0.0.1:3773)";
+      run = "xdg-open http://127.0.0.1:3773";
       mode = "exec";
     }
     {
       section = "開発";
-      label = "T3 Code LAN: http://<LAN-IP>:3773（192.168.0.0/18 のみ許可）";
+      label = "T3 Code ペアリング URL / QR 発行 (t3 pair)";
+      run = "t3 pair";
+      mode = "term";
+    }
+    {
+      section = "開発";
+      label = "T3 Code リモート: http://<LAN-IP or Tailscale-IP>:3773（起動時自動起動: t3code.service）";
     }
     {
       section = "開発";

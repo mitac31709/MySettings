@@ -721,9 +721,9 @@ in
     5353
   ];
 
-  # T3 Code desktop backend listens on 0.0.0.0:3773 (serverExposureMode =
-  # "network-accessible" in ~/.local/share/t3/userdata/desktop-settings.json). Allow the
-  # web GUI from the home LAN only, not from the internet at large.
+  # T3 Code server (`t3code.service`, `t3 serve --lan --port 3773` in home/t3code.nix)
+  # listens on 0.0.0.0:3773. Allow the web GUI from the home LAN (Tailscale is
+  # already trusted via tailscale0 above), not from the internet at large.
   networking.firewall.extraCommands = ''
     iptables -A nixos-fw -p tcp -s 192.168.0.0/18 --dport 3773 -j nixos-fw-accept
   '';
