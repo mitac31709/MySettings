@@ -1372,7 +1372,7 @@ let
     }
     {
       section = "NixOS";
-      label = "適用（sudo 後・nom ETA）";
+      label = "適用（sudo 後・nh のビルドツリー）";
       run = "rebuild";
       mode = "term";
     }

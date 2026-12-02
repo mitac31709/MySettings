@@ -48,7 +48,7 @@ in
       trayscale = "gui trayscale";
     };
     # Top ~10 lines: command output; bottom: btop. Usage: runbtop <cmd> [args...]
-    # rebuild: sudo on this TTY first; then human-readable logs + nom ETA while building.
+    # rebuild: sudo on this TTY first; then nh os switch (build tree + ETA).
     initExtra = ''
       runbtop() {
         if [ "$#" -eq 0 ]; then
@@ -66,25 +66,25 @@ in
       rebuild() {
         local defaultTarget=${lib.escapeShellArg defaultHost}
         local target="''${1:-$defaultTarget}"
-        local flakeUri=${lib.escapeShellArg repoPath}"#$target"
-        # Ask for the password on the real TTY (|& nom swallows/hides the prompt).
+        local flakePath=${lib.escapeShellArg repoPath}
+        # Ask for the password on the real TTY so nh's later sudo is cached.
         sudo -v || return $?
-        # Resolve nom at call time (PATH) so GC of an old store path cannot break
+        # Resolve nh at call time (PATH) so GC of an old store path cannot break
         # a long-lived shell that still has this function body.
-        local nom
-        nom="$(command -v nom)" || {
-          printf 'rebuild: nom not on PATH (nix-output-monitor)\n' >&2
+        local nh
+        nh="$(command -v nh)" || {
+          printf 'rebuild: nh not on PATH\n' >&2
           return 127
         }
-        # Human-readable mode: pass-through eval/activation; ETA only while building.
         # pathExists of the Hiragino directory is false in pure eval. Pass
-        # --impure only when the OTFs are actually on disk.
-        local -a rebuildArgs=(--flake "$flakeUri")
+        # --impure only when the OTFs are actually on disk (nh 4.5 forwards
+        # args after -- to nix).
+        local -a nhArgs=(os switch "$flakePath" -H "$target")
         if [ -d ${lib.escapeShellArg hiraginoDir} ]; then
-          rebuildArgs+=(--impure)
+          nhArgs+=(-- --impure)
         fi
-        sudo nixos-rebuild switch "''${rebuildArgs[@]}" |& "$nom"
-        local rc="''${PIPESTATUS[0]}"
+        "$nh" "''${nhArgs[@]}"
+        local rc=$?
         # 終了後に SGR と端末のパレット・動的色上書きを既定へ戻す (OSC 104 = palette,
         # OSC 110/111/112 = fg/bg/cursor)。根本原因 (colorshell の pywal16 が /dev/pts/* へ
         # OSC 4/10/11 を流し込む問題) は pkgs/colorshell/default.nix の `wal -s` で抑止済み。

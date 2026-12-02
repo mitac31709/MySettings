@@ -353,15 +353,19 @@ if [[ -t 0 ]]; then
   fi
 
   echo ""
-  printf 'この変更で rebuild (sudo nixos-rebuild switch --flake %s#%s%s) を実行しますか？ [y/N]: ' \
-    "$root" "$host" "${impure_args:+ ${impure_args[*]}}"
+  printf 'この変更で rebuild (nh os switch %s -H %s%s) を実行しますか？ [y/N]: ' \
+    "$root" "$host" "${impure_args:+ -- ${impure_args[*]}}"
   IFS= read -r answer || answer=""
   case "$answer" in
     [yY]|[yY][eE][sS])
       sudo -v
       set +e
-      sudo nixos-rebuild switch --flake "$root#$host" "${impure_args[@]+"${impure_args[@]}"}" |& nom
-      rc="${PIPESTATUS[0]}"
+      nh_args=(os switch "$root" -H "$host")
+      if ((${#impure_args[@]})); then
+        nh_args+=(-- "${impure_args[@]}")
+      fi
+      nh "${nh_args[@]}"
+      rc=$?
       set -e
       if [[ -t 1 ]]; then
         printf '\033[0m\033]110\033\\\033]111\033\\\033]112\033\\'

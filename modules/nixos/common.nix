@@ -402,6 +402,13 @@ in
     dates = [ "weekly" ];
   };
 
+  # nh: rebuild / `nh os switch` show a build tree and ETA (rom in nh 4.5).
+  # Leave programs.nh.clean off; nix.gc.automatic already prunes weekly.
+  programs.nh = {
+    enable = true;
+    flake = machine.repoPath;
+  };
+
   users.users.mitac = {
     isNormalUser = true;
     description = "mitac";
@@ -437,6 +444,8 @@ in
       podman-compose # Multi-container labs (YAML) on top of Podman
       distrobox # Seamless host-integrated Linux containers (e.g. Kali) on Podman
       (callPackage ../../pkgs/disktui { }) # TUI disk & partition manager (wrapped with parted/cryptsetup/mkfs/smartctl)
+      # nom stays available for the manual JSON pipeline; nh is added by programs.nh.
+      nix-output-monitor
     ]
     ++ lib.optionals hasBtrfs [ compsize ];
 

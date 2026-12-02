@@ -313,7 +313,7 @@ sudo nixos-rebuild switch --flake .#chromebook
 passwd mitac
 ```
 
-`flake.lock` はリポジトリに含まれます。シェル関数 `rebuild`（既定ターゲットは各ホストの `flakeTarget`／未指定時のフォールバックは `lib/machine.nix` の `flakeHost`、引数で `.#vaio` / `.#chromebook` の切り替え可。先に `sudo` 認証、通常表示のままビルド中だけ `nom` ETA）とエイリアス `generations` は `home/shell.nix` で定義されます。flake の作業コピーは `lib/machine.nix` の `repoPath`（既定 `/home/mitac/MySettings`）だけです。Home Manager の `mitac.repoPath` / `mitac.flakeHost` で上書きできます。`rebuild` / `flake-update` はそのパスの `flake.nix` を使います。スクリプト本体は Nix ストアのコマンドで、チェックアウトの `scripts/` を直接実行しません。
+`flake.lock` はリポジトリに含まれます。シェル関数 `rebuild`（既定ターゲットは各ホストの `flakeTarget`／未指定時のフォールバックは `lib/machine.nix` の `flakeHost`、引数で `rebuild vaio` / `rebuild chromebook` の切り替え可。先に `sudo` 認証し、`nh os switch` でビルドツリーと ETA を表示。`/home/mitac/.local/share/fonts/hiragino-otf/` があるときだけ `-- --impure` を付ける）とエイリアス `generations` は `home/shell.nix` で定義されます。`programs.nh.flake`（`modules/nixos/common.nix`）は同じ `repoPath`（既定 `/home/mitac/MySettings`）を `NH_FLAKE` に出します。Home Manager の `mitac.repoPath` / `mitac.flakeHost` で上書きできます。`rebuild` / `flake-update` はそのパスの `flake.nix` を使います。スクリプト本体は Nix ストアのコマンドで、チェックアウトの `scripts/` を直接実行しません。初回インストールなど `nh` がまだ無いときは、従来どおり `sudo nixos-rebuild switch --flake .#vaio`（または `.#chromebook`）を使います。
 
 ## flake の更新
 
@@ -323,7 +323,7 @@ passwd mitac
 2. `pkgs/` の独自パッケージ更新（**Meltype** / **OpenCode** / **Antigravity** / **wol-pc**。`nix store prefetch-file` でハッシュ再計算）
 3. `nix flake update` により `flake.lock` の全入力更新（`nixpkgs` / `nixpkgs-cursor` / `colorshell` / `bootvine` / `home-manager` 等）
 4. `~/.local/share/npm-global` に導入済みの場合、`@deepseek-ai/dsh` / `@deepseek-harness-tui/dsh-tui` の `npm` 更新
-5. `rebuild`（`nixos-rebuild switch`）をそのまま実行するかの対話確認
+5. `rebuild`（`nh os switch`）をそのまま実行するかの対話確認
 
 Cursor（`code-cursor` / `cursor-cli`）だけ先行更新したいときは `flake-update-cursor`（または `nix flake update nixpkgs-cursor`）も引き続き使えます。
 

@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "nix-builder-failfast" ];
+  system.nixos.tags = [ "nh-rebuild" ];
 }

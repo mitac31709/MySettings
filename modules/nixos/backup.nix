@@ -781,7 +781,7 @@ let
       --from HOST     復元元ホスト指定（例: --from vaio / --from chromebook）
       --repo REPO     restic リポジトリ URI を明示指定
       --new-device    新端末・再構築向けに端末 ID / トークン / Bluetooth / WARP を初期化して復元
-      --rebuild       ステージング後に nixos-rebuild switch を実行してから予約を確定
+      --rebuild       ステージング後に nh os switch を実行してから予約を確定
                       （agenix マスター鍵やヒラギノフォントを同時に反映したいとき）
       --target HOST   --rebuild 時の flake ターゲット上書き（既定: 現在のホスト）
       --reboot        予約完了後に自動で sudo reboot
@@ -849,19 +849,28 @@ let
               "$restore_bin" --stage-for-boot --defer-commit "''${restore_args[@]}" || exit $?
               sudo -v || exit $?
               target="''${rebuild_target:-$default_target}"
-              rebuild_args=(--flake "''${repo_path}#''${target}")
+              nh_args=(os switch "''${repo_path}" -H "$target")
               if [ -d "$hiragino_dir" ]; then
-                rebuild_args+=(--impure)
+                nh_args+=(-- --impure)
               fi
-              if command -v nom >/dev/null 2>&1; then
-                sudo nixos-rebuild switch "''${rebuild_args[@]}" |& nom
-                rc="''${PIPESTATUS[0]}"
-              else
-                sudo nixos-rebuild switch "''${rebuild_args[@]}"
+              if command -v nh >/dev/null 2>&1; then
+                nh "''${nh_args[@]}"
                 rc=$?
+              else
+                rebuild_args=(--flake "''${repo_path}#''${target}")
+                if [ -d "$hiragino_dir" ]; then
+                  rebuild_args+=(--impure)
+                fi
+                if command -v nom >/dev/null 2>&1; then
+                  sudo nixos-rebuild switch "''${rebuild_args[@]}" |& nom
+                  rc="''${PIPESTATUS[0]}"
+                else
+                  sudo nixos-rebuild switch "''${rebuild_args[@]}"
+                  rc=$?
+                fi
               fi
               if [ "$rc" -ne 0 ]; then
-                printf '\n警告: nixos-rebuild が失敗したため、次回起動時の復元予約は確定していません。\n' >&2
+                printf '\n警告: nh os switch / nixos-rebuild が失敗したため、次回起動時の復元予約は確定していません。\n' >&2
                 printf '残骸を削除する場合は `backup full-restore --cancel` を実行してください。\n' >&2
                 exit "$rc"
               fi
