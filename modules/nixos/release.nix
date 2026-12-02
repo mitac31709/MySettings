@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "uniclipboard-v2-flake-update" ];
+  system.nixos.tags = [ "fix-colorshell-workspace-splice" ];
 }

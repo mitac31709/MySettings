@@ -140,25 +140,15 @@ baseColorshell.overrideAttrs (old: {
         '    TileNightLight' \
         $'    TileNightLight,\n    TileKeepAwake,\n    TilePowerSave,\n    TileOverlay'
 
-    # Fix Chinese strings left in upstream ja_JP locale
-    substituteInPlace src/i18n/lang/ja_JP.ts \
-      --replace-fail 'more: "更多",' 'more: "その他",' \
-      --replace-fail 'more_settings: "更多设置",' 'more_settings: "詳細設定",'
-
     # Fix Control Center sub-page overlay sizing so tall pages (e.g. Network Wi-Fi list)
     # scroll inside the card instead of pushing the header out of view.
-    # FILL + vexpand makes the closed Revealer cover the whole Pages widget, so
-    # keep canTarget=false while closed or tile/slider clicks never reach the child.
     substituteInPlace src/window/control-center/widgets/pages/index.tsx \
       --replace-fail \
         $'        this.#stack = new Gtk.Stack({\n            visible: true,' \
         $'        this.#stack = new Gtk.Stack({\n            visible: true,\n            vhomogeneous: false,' \
       --replace-fail \
         $'            vexpand: false,\n            hexpand: false,\n            valign: Gtk.Align.CENTER,' \
-        $'            vexpand: true,\n            hexpand: false,\n            valign: Gtk.Align.FILL,\n            canTarget: false,' \
-      --replace-fail \
-        $'                if(this.isOpen) {\n                    !this.has_css_class("overlay-open") &&\n                        this.add_css_class("overlay-open");\n\n                    if(this.child)\n                        this.child.canTarget = false;\n                } else {\n                    this.remove_css_class("overlay-open");\n                    if(this.child)\n                        this.child.canTarget = true;\n                }' \
-        $'                if(this.isOpen) {\n                    !this.has_css_class("overlay-open") &&\n                        this.add_css_class("overlay-open");\n\n                    this.#revealer.canTarget = true;\n                    if(this.child)\n                        this.child.canTarget = false;\n                } else {\n                    this.remove_css_class("overlay-open");\n                    this.#revealer.canTarget = false;\n                    if(this.child)\n                        this.child.canTarget = true;\n                }'
+        $'            vexpand: true,\n            hexpand: false,\n            valign: Gtk.Align.FILL,'
 
     substituteInPlace src/window/control-center/widgets/Page.tsx \
       --replace-fail \
@@ -174,10 +164,41 @@ baseColorshell.overrideAttrs (old: {
         '        bottomButtons?: Array<Page.Button>;' \
         $'        bottomButtons?: Array<Page.Button>;\n        overlay?: Gtk.Widget | JSX.Element;'
 
+    # Fix Hyprland 0.57+ workspace/client desync in Colorshell's compositor adapter:
+    # - Guard against findIndex === -1 in workspace-removed / client-removed / monitor-removed
+    #   (without it, splice(-1, 1) deletes the last valid workspace when a special workspace
+    #   without a numeric id emits workspace-removed with id 0).
+    # - Self-heal missing focused workspace in notify::focused-workspace.
+    # - Guard against null client.workspace on client-added / client-moved and undefined lastFocusedClient.
     substituteInPlace src/compositor/interface/hyprland/compositor.ts \
       --replace-fail \
         'this.hyprctl(`dispatch hl.dsp.exec_cmd("''${cmd}")`);' \
-        'this.hyprctl(`dispatch hl.dsp.exec_cmd(''${JSON.stringify(cmd)})`);'
+        'this.hyprctl(`dispatch hl.dsp.exec_cmd(''${JSON.stringify(cmd)})`);' \
+      --replace-fail \
+        'ws.id === this.#inst.get_focused_workspace().get_id()' \
+        'ws.id === this.#inst.get_focused_workspace()?.get_id()' \
+      --replace-fail \
+        $'        this.#inst.connect("client-removed", (_, addr) => {\n            const i = this._clients.findIndex(cl => cl.address === addr);\n            const client = this._clients.splice(i, 1)[0];\n\n            (client as Client).run_dispose();\n            this.emit("client-removed", client);\n            this.notify("clients");\n        });' \
+        $'        this.#inst.connect("client-removed", (_, addr) => {\n            const i = this._clients.findIndex(cl => cl.address === addr);\n            if(i < 0)\n                return;\n            const client = this._clients.splice(i, 1)[0];\n\n            this.emit("client-removed", client);\n            this.notify("clients");\n            (client as Client).run_dispose();\n        });' \
+      --replace-fail \
+        $'        this.#inst.connect("workspace-removed", (_, id) => {\n            const i = this._workspaces.findIndex(w => w.id === id);\n            const workspace = this._workspaces.splice(i, 1)[0];\n\n            (workspace as Workspace).run_dispose();\n            this.emit("workspace-removed", workspace);\n            this.notify("workspaces");\n        });\n        this.#inst.connect("notify::focused-workspace", () => {\n            const focused = this.#inst.get_focused_workspace();\n\n            if(!focused) {\n                this._focusedWorkspace &&= null;\n                this.notify("focused-workspace");\n                return;\n            }\n\n            this._focusedWorkspace = this.workspaces.find(ws =>\n                ws.id === focused.get_id()\n            )!;\n            this.notify("focused-workspace");\n        });' \
+        $'        this.#inst.connect("workspace-removed", (_, id) => {\n            const i = this._workspaces.findIndex(w => w.id === id);\n            if(i < 0)\n                return;\n            const workspace = this._workspaces.splice(i, 1)[0];\n\n            this.emit("workspace-removed", workspace);\n            this.notify("workspaces");\n            (workspace as Workspace).run_dispose();\n        });\n        this.#inst.connect("notify::focused-workspace", () => {\n            const focused = this.#inst.get_focused_workspace();\n\n            if(!focused) {\n                this._focusedWorkspace &&= null;\n                this.notify("focused-workspace");\n                return;\n            }\n\n            let ws = this.workspaces.find(w => w.id === focused.get_id()) ?? null;\n            if(!ws) {\n                ws = new Workspace(this, focused);\n                this._workspaces.push(ws);\n                this.notify("workspaces");\n            }\n            this._focusedWorkspace = ws;\n            this.notify("focused-workspace");\n        });' \
+      --replace-fail \
+        $'        this.#inst.connect("monitor-removed", (_, id) => {\n            const i = this._monitors.findIndex(m => m.id === id);\n            const monitor = this._monitors.splice(i, 1)[0];\n\n            (monitor as Monitor).run_dispose();\n            this.notify("monitors");\n            this.emit("monitor-removed", monitor);\n        });' \
+        $'        this.#inst.connect("monitor-removed", (_, id) => {\n            const i = this._monitors.findIndex(m => m.id === id);\n            if(i < 0)\n                return;\n            const monitor = this._monitors.splice(i, 1)[0];\n\n            this.notify("monitors");\n            this.emit("monitor-removed", monitor);\n            (monitor as Monitor).run_dispose();\n        });'
+
+    substituteInPlace src/compositor/interface/hyprland/client.ts \
+      --replace-fail \
+        'const workspace = this.compositor.workspaces.find(ws => ws.id === this.client.workspace.id);' \
+        $'const wsId = this.client.workspace?.id;\n        const workspace = wsId !== undefined ? this.compositor.workspaces.find(ws => ws.id === wsId) : undefined;' \
+      --replace-fail \
+        'if(c.get_address() !== this.address)' \
+        'if(c.get_address() !== this.address || !ws)'
+
+    substituteInPlace src/compositor/interface/hyprland/workspace.ts \
+      --replace-fail \
+        'this._lastFocusedClient = this.compositor.clients.find(cl => cl.address === client.address)!;' \
+        'this._lastFocusedClient = this.compositor.clients.find(cl => cl.address === client.address) ?? null;'
 
     substituteInPlace src/widget/BackgroundWindow.tsx \
       --replace-fail \
