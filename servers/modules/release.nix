@@ -2,5 +2,5 @@
 { ... }:
 
 {
-  system.nixos.tags = [ "ubuntu-service-fixes" ];
+  system.nixos.tags = [ "ubuntu-restic-pgdump" ];
 }

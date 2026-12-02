@@ -457,7 +457,7 @@ docker ps
    systemctl status hermes-gateway siesta-bot lecture-asr.path lecture-asr.timer lecture-publish.timer znc-tailscale-cert.timer
    ```
 3. `lecture-asr` の `publish_hook` は `~/lectures/bin/publish-transcripts.sh` を直接実行します。この shebang は `#!/bin/bash` です。NixOS には `/bin/sh` しか無いので、`servers/modules/ubuntu.nix` の `systemd.tmpfiles.rules` で `/bin/bash` を `pkgs.bash` へのリンクとして作っています。スクリプトの書き換えは要りません。
-4. `lecture-asr` は uv の venv（`~/.local/share/lecture-asr/venv`）を使わなくなりました。nixpkgs の `python3.withPackages`（faster-whisper / ctranslate2 / onnxruntime / av / pyyaml）で動きます。手で動かすときは `lecture-asr transcribe <ファイル>` のように、`lecture-asr` コマンドを使います。古い venv は消してかまいません。`~/.cache/huggingface` を戻していない場合は、最初の実行で kotoba-whisper のモデルを取り直します。
+4. `lecture-asr` は uv の venv（`~/.local/share/lecture-asr/venv`）を使わなくなりました。nixpkgs の `python3.withPackages`（faster-whisper / ctranslate2 / onnxruntime / av / pyyaml）で動きます。手で動かすときは `lecture-asr transcribe <ファイル>` のように、`lecture-asr` コマンドを使います。古い venv は消してかまいません。モデルは `~/.local/share/lecture-asr/models/kotoba-whisper-v2.0-faster` を使います。ホームの復元でこのディレクトリが戻っていれば、最初の実行でダウンロードし直す必要はありません。
 5. `siesta-bot` は Go のバイナリ `~/siesta-bot/siesta-bot` を直接起動します（`programs.nix-ld` で動きます）。トークンは `~/siesta-bot/.env` から読みます。
 
 ### AdGuard Home
@@ -480,8 +480,20 @@ java -version
 # 例: cd ~/minecraft/ATM9-Eureka && screen -S mc bash ./startserver.sh
 
 # restic 日次バックアップ（保存先: rclone:gdrive:restic/ubuntu-home）
+# ユニットは root で動く。Docker が作った mitac では読めないファイル
+#（~/AdGuardHome/data、~/ntopng/data、redis の dump.rdb など）も対象に含めるため。
+# Immich の Postgres データディレクトリ（~/immich-app/postgres）は除外し、
+# 直前に `pg_dumpall` で ~/backups/immich/immich-db.sql.gz へ書き出してからバックアップする。
+# パスワードと rclone 設定の agenix 実体は mitac 所有の 0400 のまま（root も、手で使う `backup` も読める）。
 su - mitac -c 'backup about'
-su - mitac -c 'backup run && backup log'
+sudo systemctl start restic-backups-home
+# 終了コード 0 であること（読めないファイルがあると 3 で終わる）
+systemctl show restic-backups-home -p ExecMainStatus -p Result --no-pager
+journalctl -u restic-backups-home --no-pager -n 80
+# スナップショットと、dump が入っていることを確認
+su - mitac -c 'backup snapshots'
+# dump の中身を一部取り出す（SQL の先頭だけ見る。パスワードはログに出さない）
+su - mitac -c 'backup dump latest /home/mitac/backups/immich/immich-db.sql.gz | gzip -dc | head -n 40'
 ```
 
 すべて問題なく動いたら、念のため 1 回 `sudo reboot` して、再起動後に LAN IP（`192.168.1.50`）・SSH・Tailscale・SoftEther・Docker・各常駐サービスが自動で戻ることを確認してください。

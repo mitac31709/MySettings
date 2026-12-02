@@ -1,4 +1,9 @@
 # Headless server restic backup to Google Drive (`rclone:gdrive:restic/<host>-home`).
+#
+# restic は root で動かす。Docker コンテナが作った、mitac では読めないファイル
+#（~/AdGuardHome/data、~/ntopng/data、redis の dump.rdb など）をバックアップに含めるため。
+# Immich の Postgres データディレクトリは、動いているファイルをそのままコピーせず、
+# バックアップの直前に pg_dumpall で SQL を書き出して、そのファイルを対象に含める。
 {
   config,
   lib,
@@ -6,13 +11,71 @@
   ...
 }:
 let
-  user = "mitac";
+  homeUser = "mitac";
   unit = "restic-backups-home.service";
   repository = "rclone:gdrive:restic/${config.networking.hostName}-home";
   passwordFile = config.age.secrets."restic-home-password".path;
   agenixRcloneConf = config.age.secrets."rclone-conf".path;
   # Copy read-only agenix rclone.conf into systemd's RuntimeDirectory so rclone can refresh OAuth tokens.
   runtimeRcloneConf = "/run/restic-backups-home/rclone.conf";
+
+  immichEnvFile = "/home/${homeUser}/immich-app/.env";
+  immichDumpDir = "/home/${homeUser}/backups/immich";
+  immichDumpFile = "${immichDumpDir}/immich-db.sql.gz";
+  immichContainer = "immich_postgres";
+
+  # 失敗したらバックアップ全体を失敗させる（pre-start の set -e に加えて、ここでも pipefail）。
+  dumpImmichDb = pkgs.writeShellScript "dump-immich-db" ''
+    set -euo pipefail
+
+    env_file=${lib.escapeShellArg immichEnvFile}
+    dump_dir=${lib.escapeShellArg immichDumpDir}
+    dump_file=${lib.escapeShellArg immichDumpFile}
+    tmp_file="$dump_file.tmp.$$"
+    docker=${lib.escapeShellArg "${pkgs.docker}/bin/docker"}
+    gzip=${lib.escapeShellArg "${pkgs.gzip}/bin/gzip"}
+
+    cleanup() { ${pkgs.coreutils}/bin/rm -f "$tmp_file"; }
+    trap cleanup EXIT
+
+    if [ ! -f "$env_file" ]; then
+      echo "dump-immich-db: Immich の設定ファイルがありません: $env_file" >&2
+      exit 1
+    fi
+
+    # パスワードなど他の値は使わず、ユーザー名の行だけ読む。
+    db_user="$(${pkgs.gnugrep}/bin/grep -E '^DB_USERNAME=' "$env_file" \
+      | ${pkgs.coreutils}/bin/tail -n 1 \
+      | ${pkgs.coreutils}/bin/cut -d= -f2- \
+      | ${pkgs.coreutils}/bin/tr -d '[:space:]"')"
+    if [ -z "$db_user" ]; then
+      echo "dump-immich-db: $env_file に DB_USERNAME がありません" >&2
+      exit 1
+    fi
+
+    if ! "$docker" inspect -f '{{.State.Running}}' ${lib.escapeShellArg immichContainer} 2>/dev/null \
+      | ${pkgs.gnugrep}/bin/grep -qx true; then
+      echo "dump-immich-db: コンテナ ${immichContainer} が起動していません" >&2
+      exit 1
+    fi
+
+    ${pkgs.coreutils}/bin/install -d -m 0700 "$dump_dir"
+    ${pkgs.coreutils}/bin/chmod 0700 "$dump_dir"
+
+    "$docker" exec ${lib.escapeShellArg immichContainer} \
+      pg_dumpall --clean --if-exists -U "$db_user" \
+      | "$gzip" -c > "$tmp_file"
+
+    if [ ! -s "$tmp_file" ]; then
+      echo "dump-immich-db: 書き出したファイルが空です" >&2
+      exit 1
+    fi
+
+    ${pkgs.coreutils}/bin/chmod 0600 "$tmp_file"
+    ${pkgs.coreutils}/bin/mv -f "$tmp_file" "$dump_file"
+    ${pkgs.coreutils}/bin/chmod 0600 "$dump_file"
+    echo "dump-immich-db: wrote $dump_file ($(${pkgs.coreutils}/bin/stat -c %s "$dump_file") bytes)"
+  '';
 
   backupCmd = pkgs.writeShellScriptBin "backup" ''
     set -euo pipefail
@@ -47,7 +110,9 @@ let
       *)
         export RESTIC_REPOSITORY="''${RESTIC_REPOSITORY:-${repository}}"
         export RESTIC_PASSWORD_FILE="''${RESTIC_PASSWORD_FILE:-${passwordFile}}"
-        export RESTIC_CACHE_DIR="/var/cache/restic-backups-home"
+        # サービスは root 所有の /var/cache/restic-backups-home を使う。
+        # 手で動かすときは mitac が書ける場所を使う。
+        export RESTIC_CACHE_DIR="''${RESTIC_CACHE_DIR:-''${XDG_CACHE_HOME:-$HOME/.cache}/restic-backups-home}"
         rclone_conf
         exec restic "$@" ;;
     esac
@@ -61,17 +126,20 @@ in
   ];
 
   services.restic.backups.home = {
-    inherit user repository passwordFile;
+    user = "root";
+    inherit repository passwordFile;
     rcloneConfigFile = runtimeRcloneConf;
     createWrapper = false;
-    paths = [ "/home/${user}" ];
+    paths = [ "/home/${homeUser}" ];
     exclude = [
-      "/home/${user}/.cache"
-      "/home/${user}/**/node_modules"
-      "/home/${user}/.npm"
-      "/home/${user}/.bash_history"
-      "/home/${user}/.config/gh/hosts.yml"
-      "/home/${user}/.config/rclone/rclone.conf"
+      "/home/${homeUser}/.cache"
+      "/home/${homeUser}/**/node_modules"
+      "/home/${homeUser}/.npm"
+      "/home/${homeUser}/.bash_history"
+      "/home/${homeUser}/.config/gh/hosts.yml"
+      "/home/${homeUser}/.config/rclone/rclone.conf"
+      # 稼働中の Postgres データファイルはコピーせず、backupPrepareCommand の dump を使う。
+      "/home/${homeUser}/immich-app/postgres"
     ];
     initialize = true;
     pruneOpts = [
@@ -81,6 +149,7 @@ in
     ];
     backupPrepareCommand = ''
       ${pkgs.coreutils}/bin/install -m 0600 ${lib.escapeShellArg agenixRcloneConf} ${lib.escapeShellArg runtimeRcloneConf}
+      ${dumpImmichDb}
     '';
     timerConfig = {
       OnCalendar = "daily";
@@ -89,5 +158,9 @@ in
     };
   };
 
-  systemd.services.restic-backups-home.path = [ pkgs.rclone ];
+  systemd.services.restic-backups-home = {
+    path = [ pkgs.rclone ];
+    after = [ "docker.service" ];
+    wants = [ "docker.service" ];
+  };
 }

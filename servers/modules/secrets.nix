@@ -28,6 +28,8 @@ in
   age.identityPaths = [ "/etc/agenix/master.key" ];
 
   age.secrets = {
+    # mitac 所有の 0400 のままにする。restic サービスは root で動くが、
+    # ローカルでは root がこのファイルを読める。mitac が手で `backup` を使うときも読めるようにするため。
     "restic-home-password" = userSecret "restic-home-password.age";
     "rclone-conf" = userSecret "rclone-conf.age";
     "gh-hosts.yml" = userSecret "gh-hosts.yml.age";
