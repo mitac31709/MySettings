@@ -2,5 +2,5 @@
 { ... }:
 
 {
-  system.nixos.tags = [ "ubuntu-initial" ];
+  system.nixos.tags = [ "ubuntu-service-fixes" ];
 }

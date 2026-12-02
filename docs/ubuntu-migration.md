@@ -204,7 +204,7 @@ sudo systemctl start docker vpnserver
 | 項目 | 現行 Ubuntu 上のパス / コマンド | 権限・備考 |
 |---|---|---|
 | ホーム全体 | `/home/mitac/` | `.hermes`（3.3G）、`siesta-bot`、`lectures`（モデル 1.5G 含む）、`repos/Teiki-Test`（`lecture-publish` の push 先）、`minecraft`（6 インスタンス + `mcl` シンボリックリンク・`ATM9-server-fixes`）、`znc`、`ntopng`、`FindSenryu4Discord`、`slowflow-vpn`、`ts-ubuntu-at-exit`、`bin/`、`.ssh/`、`.gnupg/`、`.config/gh/`、`.config/lecture-asr/`、`.config/btop/`、`.config/systemd/user/` などを含む |
-| 停止中アプリのデータ（退避のみ） | `~/immich-app`（+ volume `immich_model-cache` 5.6G）、`~/AdGuardHome`、`~/kikoune`、`~/CloudflareOS`、`~/DiscordShogi` | NixOS 側には設定を作らずデータだけ保持 |
+| 停止中アプリのデータ（退避のみ） | `~/immich-app`（+ volume `immich_model-cache` 5.6G）、`~/AdGuardHome`、`~/kikoune`、`~/CloudflareOS`、`~/DiscordShogi` | NixOS 側には設定を作らずデータだけ保持（AdGuard Home は後から nixpkgs の `services.adguardhome` で起動するようにした。下の「AdGuard Home」を参照） |
 | 廃止予定アプリのデータ（任意） | `~/NFAS26`、`~/.config/code-server` | 意図的に廃止する対象。念のため残したい場合のみ退避（`/home/mitac` 丸ごとコピーなら自動的に含まれる） |
 | SoftEther 設定・証明書 | `/usr/local/vpnserver/vpn_server.config` と同フォルダ内の証明書・`chain_certs` 等 | root 所有。`sudo` が必要 |
 | SSH ホスト鍵 | `/etc/ssh/ssh_host_*` | 再インストール後も他端末から `WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED` を出さないため。root 所有 |
@@ -456,11 +456,17 @@ docker ps
    systemctl start hermes-gateway siesta-bot
    systemctl status hermes-gateway siesta-bot lecture-asr.path lecture-asr.timer lecture-publish.timer znc-tailscale-cert.timer
    ```
-3. `lecture-asr` の `publish_hook` が直接呼ぶ `~/lectures/bin/publish-transcripts.sh`（および手動実行する `~/bin/renew-znc-tailscale-cert.sh`）の先頭 shebang が `#!/bin/bash` のままだと NixOS では `/bin/bash` が無いため、復元後に `#!/usr/bin/env bash` へ直しておきます:
-   ```bash
-   su - mitac -c 'sed -i "1s|^#!/bin/bash$|#!/usr/bin/env bash|" ~/lectures/bin/publish-transcripts.sh ~/bin/renew-znc-tailscale-cert.sh'
-   ```
-4. `lecture-asr` の venv（`~/.local/share/lecture-asr/venv`）や `siesta-bot/.venv` が古い Ubuntu の `/usr/bin/python3` への壊れたシンボリックリンクを指している場合は、`uv` で venv を張り直します（`programs.nix-ld` が有効なので `ctranslate2` / `onnxruntime` の wheel もそのまま動きます）。
+3. `lecture-asr` の `publish_hook` は `~/lectures/bin/publish-transcripts.sh` を直接実行します。この shebang は `#!/bin/bash` です。NixOS には `/bin/sh` しか無いので、`servers/modules/ubuntu.nix` の `systemd.tmpfiles.rules` で `/bin/bash` を `pkgs.bash` へのリンクとして作っています。スクリプトの書き換えは要りません。
+4. `lecture-asr` は uv の venv（`~/.local/share/lecture-asr/venv`）を使わなくなりました。nixpkgs の `python3.withPackages`（faster-whisper / ctranslate2 / onnxruntime / av / pyyaml）で動きます。手で動かすときは `lecture-asr transcribe <ファイル>` のように、`lecture-asr` コマンドを使います。古い venv は消してかまいません。`~/.cache/huggingface` を戻していない場合は、最初の実行で kotoba-whisper のモデルを取り直します。
+5. `siesta-bot` は Go のバイナリ `~/siesta-bot/siesta-bot` を直接起動します（`programs.nix-ld` で動きます）。トークンは `~/siesta-bot/.env` から読みます。
+
+### AdGuard Home
+
+- nixpkgs の `services.adguardhome` で動きます。状態は `/var/lib/AdGuardHome`（DynamicUser なので実体は `/var/lib/private/AdGuardHome`）です。
+- Web UI は `3001` 番です。`3000` 番は ntopng が使っています。
+- 戻した `~/AdGuardHome` には `AdGuardHome.yaml` が無く、`data/` だけでした。このため、最初の起動では初期設定ウィザードが開きます。`http://192.168.1.50:3001` で管理ユーザーを作ってください。
+- DNS（53 番）は「すべてのインターフェース」ではなく、`192.168.1.50`（必要なら `100.124.196.22` も）を選んでください。`127.0.0.53` と `127.0.0.54` の 53 番は systemd-resolved が使っています。
+- 古い `AdGuardHome.yaml` が見つかったときは、`systemctl stop adguardhome` のあと `/var/lib/private/AdGuardHome/` へ `AdGuardHome.yaml` と `data/` を置きます。`dns.bind_hosts` を上の具体的なアドレスに直してから起動します。持ち主は起動時に systemd が直します。
 
 ### 手順 8: CIFS マウント・Minecraft・restic バックアップの確認
 

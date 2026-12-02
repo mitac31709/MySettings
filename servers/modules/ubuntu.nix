@@ -33,6 +33,22 @@ let
     gnused
     gnugrep
   ];
+
+  # lecture-asr runtime from nixpkgs (replaces the Ubuntu uv venv whose python
+  # symlinked to /usr/bin/python3.12). All of these come from cache.nixos.org;
+  # ctranslate2 is built with Ruy, so compute_type=int8 works on CPU.
+  lectureAsrPython = pkgs.python3.withPackages (
+    ps: with ps; [
+      faster-whisper # pulls ctranslate2, onnxruntime, huggingface-hub, tokenizers, av, numpy
+      av
+      pyyaml
+    ]
+  );
+
+  # `lecture-asr run|transcribe F|classify F|refilter F|gemini F` for systemd and manual runs.
+  lectureAsr = pkgs.writeShellScriptBin "lecture-asr" ''
+    exec ${lectureAsrPython}/bin/python /home/mitac/lectures/bin/lecture_asr.py "$@"
+  '';
 in
 {
   services.fstrim.enable = true;
@@ -229,23 +245,21 @@ in
       };
     };
 
-    # TODO: Discord bot token lives under ~/siesta-bot/.env.
+    # TODO: Discord bot token lives under ~/siesta-bot/.env (read by godotenv from WorkingDirectory).
+    # The bot is a prebuilt Go binary (github.com/mitac31709/siesta-bot), not the old Python venv.
+    # It is dynamically linked against /lib64/ld-linux-x86-64.so.2, so it runs via programs.nix-ld.
     siesta-bot = {
       description = "シエスタ公国 Discord Bot";
       after = [ "network-online.target" ];
       wants = [ "network-online.target" ];
       wantedBy = [ "multi-user.target" ];
-      unitConfig.ConditionPathExists = "/home/mitac/siesta-bot/.venv/bin/python";
+      unitConfig.ConditionFileIsExecutable = "/home/mitac/siesta-bot/siesta-bot";
       serviceConfig = {
         User = "mitac";
         Group = "users";
         WorkingDirectory = "/home/mitac/siesta-bot";
-        Environment = [
-          "HOME=/home/mitac"
-          "PYTHONUNBUFFERED=1"
-          "PATH=/home/mitac/siesta-bot/.venv/bin:/run/current-system/sw/bin"
-        ];
-        ExecStart = "/home/mitac/siesta-bot/.venv/bin/python bot.py";
+        Environment = [ "HOME=/home/mitac" ];
+        ExecStart = "/home/mitac/siesta-bot/siesta-bot";
         Restart = "on-failure";
         RestartSec = 30;
       };
@@ -258,7 +272,7 @@ in
       wants = [ "network-online.target" ];
       unitConfig = {
         StartLimitIntervalSec = 0;
-        ConditionPathExists = "/home/mitac/.local/share/lecture-asr/venv/bin/python";
+        ConditionPathExists = "/home/mitac/lectures/bin/lecture_asr.py";
       };
       path = lecturePath;
       serviceConfig = {
@@ -267,7 +281,7 @@ in
         Group = "users";
         # Wait so sidecar + audio of one upload are processed together.
         ExecStartPre = "${pkgs.coreutils}/bin/sleep 30";
-        ExecStart = "/home/mitac/.local/share/lecture-asr/venv/bin/python /home/mitac/lectures/bin/lecture_asr.py run";
+        ExecStart = "${lib.getExe lectureAsr} run";
         Nice = 15;
         CPUWeight = 20;
         IOSchedulingClass = "idle";
@@ -336,6 +350,26 @@ in
     docker-ts-ubuntu-at-exit.unitConfig.ConditionPathExists = "/home/mitac/ts-ubuntu-at-exit/entrypoint.sh";
   };
 
+  # lecture_asr.py execs ~/lectures/bin/publish-transcripts.sh directly (shebang #!/bin/bash);
+  # NixOS only ships /bin/sh, so provide /bin/bash for restored home scripts.
+  systemd.tmpfiles.rules = [ "L+ /bin/bash - - - - ${pkgs.bash}/bin/bash" ];
+
+  # AdGuard Home from nixpkgs (state in /var/lib/AdGuardHome, DynamicUser).
+  # settings = null keeps AdGuardHome.yaml fully mutable: the restored ~/AdGuardHome had no
+  # AdGuardHome.yaml (only data/), so the first start runs the setup wizard, which creates the
+  # admin user without putting a password hash into this repo.
+  # Port 3000 is taken by ntopng (network_mode host, -w 3000), so the web UI moves to 3001.
+  # DNS :53 must be bound to concrete addresses (e.g. 192.168.1.50 / 100.124.196.22) in the
+  # wizard, because systemd-resolved's stub already holds 127.0.0.53:53 and 127.0.0.54:53.
+  services.adguardhome = {
+    enable = true;
+    mutableSettings = true;
+    extraArgs = [
+      "--web-addr"
+      "0.0.0.0:3001"
+    ];
+  };
+
   systemd.paths.lecture-asr = {
     description = "Start transcription when lecture audio arrives in ~/lectures/inbox";
     wantedBy = [ "multi-user.target" ];
@@ -391,5 +425,7 @@ in
     psmisc
     docker-compose
     rsync
+    e2fsprogs # chattr/lsattr (nodatacow check for ~/immich-app/postgres on btrfs)
+    lectureAsr
   ];
 }
