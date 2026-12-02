@@ -325,6 +325,7 @@ sudo systemctl restart sshd
 
 - `raspberrypi-nm-profiles.service` が `/run/NetworkManager/system-connections/` に全プロファイル（`Wired connection 1`・`Hazamaru AP-tr` / `AP-E` / `AP-Ryo` / `AP-U`・`eduroam`・`Buffalo-A-C268`・`NSD1K-0820-a`・`plaza_hotel`・`povo`）を展開します。
 - 再起動して **ログインしない状態のまま** 有線 `eth0` の 802.1x が自動で上がることを確認します。
+- 内蔵 NIC は `servers/modules/raspberrypi/network.nix` の `systemd.network.links` で MAC から `eth0` / `wlan0` に固定しています（NixOS の予測可能名だと `end0` / `wld0` になり、NM プロファイルや ntopng・campus-apload が外れます）。USB AP は従来どおり `freeap0` です。一時的に同じパスへ手置きした `.link` がある場合、初回 `switch` で store へのシンボリックリンクに置き換わります。置き換えに失敗したら、その 2 ファイルを消してから再適用してください。
 
 ```bash
 nmcli connection show --active
