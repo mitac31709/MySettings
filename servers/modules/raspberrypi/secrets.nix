@@ -41,6 +41,7 @@ let
   # Deploy decrypted NetworkManager profiles into /run/NetworkManager/system-connections
   # BEFORE NetworkManager starts so wired eth0 802.1x comes up at boot without login.
   # Unlike the laptop script, preserve `interface-name=` so eth0 / wlan0 bindings stay intact.
+  # Onboard names are pinned to eth0/wlan0 in network.nix (systemd.network.links).
   nmProfilesScript = pkgs.writeScript "raspberrypi-nm-profiles" ''
     #!${pkgs.python3}/bin/python3
     import os
