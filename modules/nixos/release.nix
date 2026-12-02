@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "nh-rebuild" ];
+  system.nixos.tags = [ "warp-mobile-auto" ];
 }

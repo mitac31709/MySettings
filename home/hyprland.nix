@@ -1794,6 +1794,18 @@ let
     }
     {
       section = "ネット・BT・WARP";
+      label = "WARP トンネル統計 (MASQUE/QUIC・ロス)";
+      run = "warp-cli --accept-tos tunnel stats";
+      mode = "term";
+    }
+    {
+      section = "ネット・BT・WARP";
+      label = "WARP モバイル自動切替ログ";
+      run = "journalctl -t warp-mobile-auto -n 30 --no-pager";
+      mode = "term";
+    }
+    {
+      section = "ネット・BT・WARP";
       label = "bluetoothctl";
       run = "bluetoothctl";
       mode = "term";

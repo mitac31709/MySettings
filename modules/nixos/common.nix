@@ -471,6 +471,177 @@ in
     };
   };
 
+  # Auto-connect Cloudflare WARP over MASQUE (HTTP/3 QUIC) when the active
+  # default route switches to a mobile link (built-in WWAN/LTE, Bluetooth PAN,
+  # metered Wi-Fi hotspot, or Android/iPhone USB tethering), and disconnect on
+  # return to non-mobile links only if this hook initiated the connection.
+  networking.networkmanager.dispatcherScripts = [
+    {
+      source = pkgs.writeShellScript "90-warp-mobile" ''
+        set -euo pipefail
+        export LC_ALL=C
+        export PATH="${
+          lib.makeBinPath [
+            pkgs.cloudflare-warp
+            pkgs.coreutils
+            pkgs.iproute2
+            pkgs.jq
+            pkgs.networkmanager
+            pkgs.util-linux
+          ]
+        }:$PATH"
+
+        iface="''${1:-}"
+        action="''${2:-}"
+
+        case "$action" in
+          up | down | dhcp4-change | dhcp6-change | connectivity-change | reapply) ;;
+          *) exit 0 ;;
+        esac
+
+        case "$iface" in
+          lo | CloudflareWARP | tailscale* | docker* | podman* | veth* | br-* | virbr* | vboxnet* | tun* | tap*)
+            exit 0
+            ;;
+        esac
+
+        if [ ! -S /run/cloudflare-warp/warp_service ]; then
+          exit 0
+        fi
+
+        STATE_DIR="/run/warp-mobile-auto"
+        MODE_FILE="$STATE_DIR/mode"
+        AUTO_FILE="$STATE_DIR/auto-connected"
+        mkdir -p "$STATE_DIR"
+
+        exec 9>"$STATE_DIR/lock"
+        flock -w 10 9 || exit 0
+
+        log() {
+          logger -t warp-mobile-auto "$*"
+        }
+
+        pick_default_iface() {
+          local family="$1"
+          ip -j -"$family" route show default 2>/dev/null \
+            | jq -r '
+                map(select(
+                  .dev != null and
+                  (.dev | test("^(lo|CloudflareWARP|tailscale|docker|podman|veth|br-|virbr|vboxnet|tun|tap)") | not)
+                ))
+                | sort_by(.metric // 0)
+                | .[0].dev // empty
+              '
+        }
+
+        is_mobile_iface() {
+          local target="$1"
+          local dev="" ip_iface="" dev_type="" metered=""
+          local matched_type="" matched_metered=""
+
+          while IFS=: read -r key val; do
+            if [ -z "$key" ]; then
+              if [ "$ip_iface" = "$target" ] || [ "$dev" = "$target" ]; then
+                matched_type="$dev_type"
+                matched_metered="$metered"
+                break
+              fi
+              dev=""
+              ip_iface=""
+              dev_type=""
+              metered=""
+              continue
+            fi
+            case "$key" in
+              GENERAL.DEVICE) dev="$val" ;;
+              GENERAL.IP-IFACE) ip_iface="$val" ;;
+              GENERAL.TYPE) dev_type="$val" ;;
+              GENERAL.METERED) metered="$val" ;;
+            esac
+          done < <(nmcli -t -f GENERAL.DEVICE,GENERAL.IP-IFACE,GENERAL.TYPE,GENERAL.METERED device show 2>/dev/null; printf '\n')
+
+          case "$matched_type" in
+            gsm | cdma | bt) return 0 ;;
+          esac
+
+          case "$matched_metered" in
+            yes*) return 0 ;;
+          esac
+
+          # Smartphone USB tethering (Android rndis_host / iPhone ipheth)
+          if [ -L "/sys/class/net/$target/device/driver" ]; then
+            local drv
+            drv="$(basename "$(readlink -f "/sys/class/net/$target/device/driver")")"
+            case "$drv" in
+              rndis_host | ipheth) return 0 ;;
+            esac
+          fi
+
+          return 1
+        }
+
+        primary_iface="$(pick_default_iface 4)"
+        if [ -z "$primary_iface" ]; then
+          primary_iface="$(pick_default_iface 6)"
+        fi
+
+        # Offline / mid-handover: keep state until a physical default route exists.
+        if [ -z "$primary_iface" ]; then
+          exit 0
+        fi
+
+        if is_mobile_iface "$primary_iface"; then
+          new_mode="mobile"
+        else
+          new_mode="non-mobile"
+        fi
+
+        prev_mode=""
+        if [ -f "$MODE_FILE" ]; then
+          prev_mode="$(cat "$MODE_FILE")"
+        fi
+
+        if [ "$new_mode" = "$prev_mode" ]; then
+          exit 0
+        fi
+
+        warp_status="$(warp-cli --accept-tos --no-ansi --json status 2>/dev/null | jq -r '.status // empty' 2>/dev/null || true)"
+
+        if [ "$new_mode" = "mobile" ]; then
+          case "$warp_status" in
+            Connected | Connecting)
+              printf '%s\n' "$new_mode" > "$MODE_FILE"
+              log "switched to mobile ($primary_iface); WARP already $warp_status"
+              ;;
+            *)
+              log "switched to mobile ($primary_iface); connecting WARP (MASQUE/QUIC)"
+              warp-cli --accept-tos --no-ansi tunnel protocol set MASQUE >/dev/null 2>&1 || true
+              if warp-cli --accept-tos --no-ansi connect >/dev/null 2>&1; then
+                printf '%s\n' "$new_mode" > "$MODE_FILE"
+                touch "$AUTO_FILE"
+              else
+                log "failed to connect WARP on $primary_iface"
+              fi
+              ;;
+          esac
+        else
+          printf '%s\n' "$new_mode" > "$MODE_FILE"
+          if [ -f "$AUTO_FILE" ]; then
+            rm -f "$AUTO_FILE"
+            case "$warp_status" in
+              Connected | Connecting)
+                log "switched to non-mobile ($primary_iface); disconnecting auto-started WARP"
+                warp-cli --accept-tos --no-ansi disconnect >/dev/null 2>&1 || true
+                ;;
+            esac
+          else
+            log "switched to non-mobile ($primary_iface); leaving WARP untouched ($warp_status)"
+          fi
+        fi
+      '';
+    }
+  ];
+
   # Tailscale daemon; Trayscale (GUI) is in home.packages.
   # --operator lets the login user run `tailscale file get` (Taildrop) and
   # `tailscale up/down/set` without sudo. Mirror it in extraUpFlags so
