@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "warp-mobile-auto" ];
+  system.nixos.tags = [ "vaio-lte-lpm-quirk" ];
 }
