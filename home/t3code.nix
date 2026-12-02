@@ -36,6 +36,23 @@ let
     inherit (pkgs.t3code) meta;
   };
 
+  openWebScript = pkgs.writeShellApplication {
+    name = "t3code-open-web";
+    runtimeInputs = [ pkgs.xdg-utils ];
+    text = ''
+      url="http://127.0.0.1:3773"
+      case "''${1:-}" in
+        t3code://app/*)
+          url="http://127.0.0.1:3773/''${1#t3code://app/}"
+          ;;
+        http://* | https://*)
+          url="$1"
+          ;;
+      esac
+      exec xdg-open "$url"
+    '';
+  };
+
   syncScript = pkgs.writeShellApplication {
     name = "t3code-sync-declared-config";
     runtimeInputs = [
@@ -94,7 +111,23 @@ let
   };
 in
 {
-  home.packages = [ t3codePkg ];
+  home.packages = [
+    t3codePkg
+    openWebScript
+  ];
+
+  # Override t3codePkg's t3code.desktop (which launches t3code-desktop and would
+  # collide with t3code.service's server-owner.sqlite lock) so Super+D (rofi drun)
+  # and t3code:// links open the running server's Web UI instead.
+  xdg.desktopEntries.t3code = {
+    name = "T3 Code";
+    comment = "Minimal web GUI for coding agents (http://127.0.0.1:3773)";
+    exec = "${openWebScript}/bin/t3code-open-web %U";
+    icon = "t3code";
+    terminal = false;
+    categories = [ "Development" ];
+    mimeType = [ "x-scheme-handler/t3code" ];
+  };
 
   home.activation.syncT3CodeConfig = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     ${syncScript}/bin/t3code-sync-declared-config || true
