@@ -123,7 +123,7 @@ let
           cmd+="''${cmd:+ }$(printf '%q' "$arg")"
         done
       fi
-      lua_expr="$(jq -Rn --arg c "$cmd" '"hl.dsp.exec_cmd(" + ($c | tojson) + ")"')"
+      lua_expr="$(jq -rn --arg c "$cmd" '"hl.dsp.exec_cmd(" + ($c | tojson) + ")"')"
       exec ${hyprctlBin} dispatch "$lua_expr" >/dev/null
     '';
   };

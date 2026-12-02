@@ -478,7 +478,7 @@ let
           for arg in "$@"; do
             cmd+="''${cmd:+ }$(printf '%q' "$arg")"
           done
-          lua_expr="$(jq -Rn --arg c "$cmd" '"hl.dsp.exec_cmd(" + ($c | tojson) + ")"')"
+          lua_expr="$(jq -rn --arg c "$cmd" '"hl.dsp.exec_cmd(" + ($c | tojson) + ")"')"
           ${pkgs.hyprland}/bin/hyprctl dispatch "$lua_expr" >/dev/null
         else
           "$@" </dev/null >/dev/null 2>&1 &
