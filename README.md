@@ -191,7 +191,7 @@ GUI インストーラを経由せず、USB のターミナルから直接この
 5. **ヒラギノフォント（任意）**:
    `/home/mitac/.local/share/fonts/hiragino-otf/` に OTF ファイルを配置し、`rebuild` を実行する（ディレクトリが存在すると `rebuild` が自動で `--impure` を付けて同梱します）。
 6. **その他の任意設定と実機確認**:
-   - **リモートビルダー**（`modules/nixos/remote-builder.nix`）: `id-wsl-builder.age` を登録済みなら `/run/agenix/id-wsl-builder-root`（`nix-daemon` 用）と `/run/agenix/id-wsl-builder-user`（`ssh` / `~/.ssh/id_wsl_builder`）が自動展開されます（公開鍵は `galleria-mitac` 側へ登録）。未配置でもタイムアウト後にローカルビルドへフォールバック。待ち時間を省くなら `sudo nixos-rebuild switch --flake .#vaio --option builders ""` を実行。
+   - **リモートビルダー**（`modules/nixos/remote-builder.nix`）: `id-wsl-builder.age` を登録済みなら `/run/agenix/id-wsl-builder-root`（`nix-daemon` 用）と `/run/agenix/id-wsl-builder-user`（`ssh` / `~/.ssh/id_wsl_builder`）が自動展開されます（公開鍵は `galleria-mitac` 側へ登録）。`nix.conf` の `connect-timeout` はバイナリキャッシュ（curl）にしか効かないため、GALLERIA の電源が切れていると SSH が分単位で待ち続けることがあります。SSH 側に `ConnectTimeout=5` を置き、`nix-daemon` にも同じ値を `NIX_SSHOPTS` で渡すので、つながらなければ数秒で諦めてこのマシンだけでビルドを続けます。いま動いているビルドをすぐローカルだけにしたいときは、`sudo nixos-rebuild switch --flake .#vaio --impure --option builders ""` を実行。vaio はメモリ 15GiB のため、同時ジョブは 2、1 ジョブあたりの CPU は 4 に抑えています（リモート側の `maxJobs` は 8 のまま）。
    - **dsh-TUI**: `npm i -g @deepseek-ai/dsh @deepseek-harness-tui/dsh-tui`
    - **ハードウェア確認**: 下記「VAIO オーディオ確認」「Chromebook オーディオ確認」「VA-API / Parsec 確認」を実行する。
 

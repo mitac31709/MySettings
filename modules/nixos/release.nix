@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "fix-colorshell-workspace-splice" ];
+  system.nixos.tags = [ "nix-builder-failfast" ];
 }
