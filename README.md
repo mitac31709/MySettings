@@ -368,6 +368,7 @@ flake-update-cursor   # Cursor (nixpkgs-cursor) だけ更新
 - **LocalSend** — LAN ファイル転送（`programs.localsend`、ファイアウォール 53317）
 - **RQuickShare** — Google Quick Share / Nearby Share の Linux クライアント（`rquickshare`）
 - **wol-pc** — Wake-on-LAN クライアント（`pkgs/wol-pc` により `github:mitac-31709/wol-pc` をパッケージ化し、`wake-pc` / `wake-pc-relay` / `.desktop` を同梱。依存 `sshpass` / `rofi-prompt` 等をラップ済み）。設定は `WOL_PC_CONFIG` → `/run/agenix/wol-pc-env`（`secrets import-wol`）→ `~/.config/wol-pc/config.env` → `~/Projects/wol-pc/config.env` の順に読み込み、秘密値はストアへ含めない
+- **X いいね壁紙（vaio のみ・`x-likes-wallpaper`）** — X でいいねしたイラストを壁紙にする。詳しくは下の「X いいね壁紙」。
 - **7-Zip** — `_7zip-zstd`（コマンド `7z` / `7zz`、Zstd ほか対応）+ GUI `peazip`（PeaZip）
 - **tmux** — `runbtop <cmd>` で上部に実行出力（約 10 行）、下部に `btop`
 - **Meltype** — Fcitx5 エンジン（日本語／英語の自動打ち分け。縦型候補・意味/翻訳ペイン付き。IME は Meltype のみ）
@@ -379,6 +380,43 @@ flake-update-cursor   # Cursor (nixpkgs-cursor) だけ更新
 - **起動音（`startup-sound`）** — ログイン時に `startup-sound.service` が歴代 Windows（3.1 / 95 / 98 / 2000 / XP / 7 / 11）・Mac・GameCube・Nintendo Wii・Wii Sports・ブルーアーカイブ・マリオカート8・お風呂が沸きましたチャイム（[お風呂のメロディー集【新新版】](https://youtu.be/alRIEBuUcKk)から抽出した新バージョン中心のノーリツ／リンナイ／パロマ／パーパス／パナソニック／コロナ／日立／トートー／タカラスタンダード／ダイキン／長府の計14種）・原神メインテーマ曲と `~/.local/share/startup-sounds/`（または `home/startup-sounds/`）の音声からランダム再生（`home/startup-sound.nix`）。チートシート `Super+/` や CLI から `startup-sound --list` / `--menu` / `--toggle` が利用可能
 - **gui** — ディスプレイ無し時は `cage` で単一 GUI アプリを起動（`gui firefox` など）。引数なしは `apps` を起動
 - **apps** — `fzf` アプリ一覧（`gui` 経由起動）。TTY やシェルから利用可。Hyprland の Super+D は Colorshell Runner
+
+## X いいね壁紙（vaio のみ）
+
+X（Twitter）でいいねしたイラストを、Hyprland の壁紙に自動で出します（`home/x-likes-wallpaper.nix` / `home/x-likes-wallpaper.sh`）。
+
+### しくみ
+
+1. **取得**: `gallery-dl` が `https://x.com/<ユーザー名>/likes` を、cookies.txt でログインした状態で読み、**画像だけ**（動画・GIF は除く）を `~/Pictures/x-likes/` へ保存します。取得済みの画像は `~/.local/state/x-likes-wallpaper/archive.sqlite3` に記録するので、次からは新しいいいねだけを取ります。1 回に見るのは新しい順に `perRun`（既定 200）件までで、取得済みが 20 件続いたら打ち切ります。
+2. **加工**: ImageMagick が、長辺が 1000px より小さい画像を除き、残りを画面の大きさ（Hyprland のモニタ解像度。取れないときは 1920x1080）の JPEG にします。画面とほぼ同じ形の画像は切り抜き（cover）、縦長など形が大きく違う画像は、**ぼかして暗くした同じ絵を背景に敷き、原寸の絵を中央に置きます**。出力は `~/.cache/x-likes-wallpaper/processed/`、元画像はそのまま残します。
+3. **表示**: 加工済みからランダムに 1 枚選び、**hyprpaper** に `hyprctl hyprpaper wallpaper` で設定します。Colorshell（`Super+W`）も同じ hyprpaper と `~/.config/hypr/hyprpaper.conf` を使うので、別のデーモンと背景を取り合いません。設定した壁紙は `hyprpaper.conf` にも書くので、再ログイン後も同じ壁紙です。
+4. **タイマー**（systemd user）: `x-likes-wallpaper-sync.timer` が 1 時間ごと（`Persistent=true`。電源が切れていた分は起動後に実行）に取得＋加工、`x-likes-wallpaper-rotate.timer` が 15 分ごとに壁紙を入れ替えます。user のタイマーは system の `network-online.target` を待てないので、取得の前にスクリプトが x.com への接続を最大 1 分待ちます。
+
+画像がまだ 1 枚も無い間は壁紙を変えないので、今の壁紙（`~/wallpapers` の Nocturne Slate など）がそのまま残ります。cookies が無いときも取得だけをメッセージ付きでスキップし、エラーにはしません。
+
+### cookies の用意（初回だけ）
+
+cookies は **X にログインしているのと同じ強さの秘密**です。平文のまま git やチャットに置かず、agenix で暗号化します。
+
+1. ブラウザで X にログインした状態で、拡張機能（例: 「Get cookies.txt LOCALLY」）から `x.com` の cookies を **Netscape 形式の cookies.txt** で書き出す（`auth_token` と `ct0` が入っていれば足ります）。
+2. vaio で `secrets edit x-likes-cookies.txt.age` を実行し、エディタが開いたら cookies.txt の中身を貼って保存する（内部では `agenix -e` が動きます）。
+3. `git add secrets/x-likes-cookies.txt.age && rebuild`（`/run/agenix/x-likes-cookies.txt` に複号されます）。
+4. `x-likes-wallpaper sync` で、すぐに取得・加工・設定まで動かせます。
+
+cookies は X 側でログアウトやパスワード変更をすると使えなくなります。取得が `AuthRequired` で失敗するようになったら、1〜3 をやり直してください。取得に使うユーザー名は `mitac.xLikesWallpaper.user`（既定 `Mitac31709`）で変更できます。
+
+### コマンド
+
+```bash
+x-likes-wallpaper sync        # 取得 → 加工 → （未設定なら）壁紙を設定
+x-likes-wallpaper sync --all  # 初回だけ。件数の上限なしで過去のいいねを全部さかのぼる
+x-likes-wallpaper next        # 今すぐ次のランダムな 1 枚へ
+x-likes-wallpaper status      # 枚数・cookies の有無・今の壁紙
+systemctl --user stop x-likes-wallpaper-rotate.timer   # 自動入れ替えを止める（Super+W で選んだ壁紙を保ちたいとき）
+journalctl --user -u x-likes-wallpaper-sync            # 取得のログ
+```
+
+注意: Colorshell の配色（pywal16）は、Colorshell 自身が壁紙を設定したときに更新されます。自動で入れ替わるときは配色が追従せず、`Super+W` で選ぶか Colorshell を再起動したときに、そのときの壁紙に合わせて更新されます。
 
 ## 日本語入力（Meltype / Fcitx5）
 
@@ -456,6 +494,7 @@ Nerd Font のアイコンが空白に見える場合: `fc-cache -rf` を実行�
 | `adbkey.age` | `/run/agenix/adbkey` | ADB USB デバッグ秘密鍵 `~/.android/adbkey`（`secrets/adbkey.pub` があれば `~/.android/adbkey.pub` もリンク） |
 | `opencode-service.json.age` | `/run/agenix/opencode-service.json` | OpenCode ローカルサービスパスワード `~/.config/opencode/service.json` |
 | `lan-mouse-{chromebook,vaio}.pem.age` | `/run/agenix/lan-mouse-{,greeter-}pem` | 端末別 Lan Mouse TLS 秘密鍵（`mitac` `~/.config/lan-mouse/lan-mouse.pem` と `greeter` 用で同一ホスト鍵を共有） |
+| `x-likes-cookies.txt.age` | `/run/agenix/x-likes-cookies.txt`（vaio のみ） | X（Twitter）の cookies.txt（Netscape 形式）。`x-likes-wallpaper` の gallery-dl が「いいね」一覧を読むためのログイン情報。ログインと同じ強さの秘密なので必ず agenix で暗号化する |
 
 ### 初回セットアップ・日常運用（`secrets` CLI）
 
