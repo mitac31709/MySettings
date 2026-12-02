@@ -38,7 +38,6 @@ let
 
   openWebScript = pkgs.writeShellApplication {
     name = "t3code-open-web";
-    runtimeInputs = [ pkgs.xdg-utils ];
     text = ''
       url="http://127.0.0.1:3773"
       case "''${1:-}" in
@@ -49,7 +48,7 @@ let
           url="$1"
           ;;
       esac
-      exec xdg-open "$url"
+      exec ${pkgs.vivaldi}/bin/vivaldi --profile-directory=Default --app="$url"
     '';
   };
 

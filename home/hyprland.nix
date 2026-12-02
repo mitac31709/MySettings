@@ -713,7 +713,7 @@ let
                 systemctl --user stop t3code.service
                 ;;
               *"T3 Code"*"Web UI"*)
-                exec ${hyprExecBin} "${xdgOpenBin}" "http://127.0.0.1:3773"
+                exec ${hyprExecBin} t3code-open-web
                 ;;
               *"T3 Code"*"t3 pair"*)
                 run_term "t3 pair"
@@ -1451,8 +1451,8 @@ let
     }
     {
       section = "開発";
-      label = "T3 Code Web UI (http://127.0.0.1:3773)";
-      run = "xdg-open http://127.0.0.1:3773";
+      label = "T3 Code Web UI / PWA (http://127.0.0.1:3773)";
+      run = "t3code-open-web";
       mode = "exec";
     }
     {
