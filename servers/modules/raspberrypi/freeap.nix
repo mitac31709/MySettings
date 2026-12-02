@@ -163,9 +163,8 @@ in
   # Keep stock hostapd disabled (just as hostapd.service is masked on Pi OS).
   services.hostapd.enable = false;
 
-  # Custom freeap-hostapd reading SSID & passphrase from agenix (or /etc/hostapd/freeap.conf).
-  # TODO: Populate servers/secrets/raspberrypi-freeap-hostapd.age with /etc/hostapd/freeap.conf
-  # (interface=freeap0, hw_mode=a, channel=36, country_code=JP, WPA2, SSID, passphrase).
+  # Custom freeap-hostapd reading /etc/hostapd/freeap.conf from agenix
+  # (`servers/secrets/raspberrypi-freeap-hostapd.age`; OWE, no PSK).
   systemd.services.freeap-hostapd = {
     description = "FreeWiFi Access Point (hostapd on freeap0)";
     wantedBy = [ "multi-user.target" ];
@@ -259,7 +258,7 @@ in
 
   # Cloudflare WARP / MASQUE TUN upstream (usque0 @ 172.16.0.2/32), matching the live Pi flags.
   # Ordered after freeap-policy.service so fail-closed rules exist before usque connects.
-  # TODO: Populate servers/secrets/raspberrypi-usque-config.age (or restore /etc/usque/config.json).
+  # Config is deployed via agenix (`servers/secrets/raspberrypi-usque-config.age`).
   systemd.services.usque = {
     description = "Usque Cloudflare WARP/MASQUE TUN (usque0)";
     wantedBy = [ "multi-user.target" ];
@@ -317,7 +316,7 @@ in
   };
 
   # Periodic FreeAP client-count notifier (every minute, matching live Pi timer).
-  # Reads `WEBHOOK=...` from /etc/freeap-notify.env (agenix placeholder: servers/secrets/raspberrypi-freeap-notify-env.age).
+  # Reads `WEBHOOK=...` from /etc/freeap-notify.env (deployed from servers/secrets/raspberrypi-freeap-notify-env.age).
   systemd.services.freeap-count-notify = {
     description = "FreeWiFi connected client count notifier";
     after = [ "network-online.target" ];
