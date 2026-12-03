@@ -5,9 +5,17 @@
   background: transparent;
 }
 
-.agent-run-card {
+.agent-run-scroll {
   background: #151515;
   border-radius: 18px;
+}
+
+.agent-run-scroll > viewport {
+  background: transparent;
+}
+
+.agent-run-card {
+  background: transparent;
   padding: 14px 14px 12px;
   font-family: "JetBrainsMono Nerd Font", "JetBrains Mono", monospace;
   color: #f4f4f5;
@@ -53,10 +61,35 @@
   opacity: 0.35;
 }
 
+.agent-title,
 .agent-action {
   font-size: 13px;
   font-weight: 650;
   color: #f4f4f5;
+}
+
+.agent-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 6px;
+  background: #272220;
+  color: #ff8c73;
+}
+
+.agent-badge.approval {
+  background: #1b2440;
+  color: #7db0ff;
+}
+
+.agent-badge.done {
+  background: #172a23;
+  color: #5ee6ab;
+}
+
+.agent-badge.error {
+  background: #2d1b20;
+  color: #f78d9a;
 }
 
 .agent-clock,
@@ -67,8 +100,53 @@
 }
 
 .agent-meta {
-  font-size: 12px;
+  font-size: 11px;
   color: #9a9a9a;
+}
+
+.agent-context {
+  background: #1c1c1f;
+  border-radius: 10px;
+  padding: 7px 9px;
+  border-left: 2px solid #ff6b4a;
+}
+
+.agent-context.approval {
+  border-left-color: #3b82f6;
+}
+
+.agent-context.done {
+  border-left-color: #3ddc97;
+}
+
+.agent-context.error {
+  border-left-color: #f06d7d;
+}
+
+.agent-info-key {
+  font-size: 11px;
+  font-weight: 700;
+  color: #8f939e;
+  min-width: 28px;
+  padding-top: 1px;
+}
+
+.agent-info-key.status-key {
+  color: #b7bdc9;
+}
+
+.agent-info-value {
+  font-size: 12px;
+  color: #d4d4d8;
+}
+
+.agent-info-value.status {
+  color: #f4f4f5;
+}
+
+.agent-action-sub {
+  font-size: 11px;
+  color: #9ca3af;
 }
 
 .agent-bar {
