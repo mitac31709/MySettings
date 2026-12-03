@@ -3,6 +3,11 @@ import Page from "../Page";
 import Windows from "../../../../window";
 import Notifications from "../../../../modules/notifications";
 import { openNmtui, openPovoOasis } from "../../../../modules/sysstats";
+import {
+    mobileNetwork,
+    setWwanEnabled,
+    toggleMobileConnection,
+} from "../../../../modules/mobile-network";
 import { variableToBoolean } from "../../../../modules/utils";
 import { createBinding, createComputed, createState, For, With } from "ags";
 import { execAsync } from "ags/process";
@@ -69,6 +74,10 @@ function deviceIconName(type: NM.DeviceType): string {
     switch (type) {
         case NM.DeviceType.WIFI:
             return "network-wireless-symbolic";
+        case NM.DeviceType.MODEM:
+            return "network-cellular-symbolic";
+        case NM.DeviceType.BT:
+            return "bluetooth-active-symbolic";
         case NM.DeviceType.TUN:
         case NM.DeviceType.WIREGUARD:
             return "network-vpn-symbolic";
@@ -147,8 +156,20 @@ export const PageNetwork = () => {
         [
             createBinding(net, "primary"),
             wifiBinding,
+            mobileNetwork,
         ],
-        (primary, wifi) => {
+        (primary, wifi, mobile) => {
+            if (mobile.active) {
+                const status = mobile.connecting ? "接続中..." : "接続中";
+                const info = [
+                    mobile.operator || mobile.connectionName,
+                    mobile.accessTech,
+                    mobile.signal !== null ? `${mobile.signal}%` : "",
+                ]
+                    .filter(Boolean)
+                    .join(" · ");
+                return info ? `モバイル通信 ${status}: ${info}` : `モバイル通信 ${status}`;
+            }
             if (primary === AstalNetwork.Primary.WIFI && wifi?.ssid) {
                 return `Wi-Fi 接続中: ${wifi.ssid}`;
             }
@@ -304,6 +325,68 @@ export const PageNetwork = () => {
             ]}
             onClosed={() => setPromptSsid(null)}
         >
+            <Gtk.Box
+                class={"mobile-section"}
+                hexpand
+                orientation={Gtk.Orientation.VERTICAL}
+                visible={mobileNetwork((m) => m.modemPresent)}
+                spacing={6}
+            >
+                <Gtk.Box class={"wifi-header"} hexpand spacing={8}>
+                    <Gtk.Label
+                        class={"sub-header"}
+                        label={"モバイル通信"}
+                        xalign={0}
+                        hexpand
+                        valign={Gtk.Align.CENTER}
+                    />
+                    <Gtk.Switch
+                        valign={Gtk.Align.CENTER}
+                        active={mobileNetwork((m) => m.wwanEnabled)}
+                        onStateSet={(_sw, state) => {
+                            if (mobileNetwork.peek().wwanEnabled !== state) {
+                                void setWwanEnabled(state).catch((e: unknown) => {
+                                    notifyNetwork(
+                                        "モバイル通信の切替に失敗しました",
+                                        e instanceof Error ? e.message : String(e),
+                                    );
+                                });
+                            }
+                            return false;
+                        }}
+                    />
+                </Gtk.Box>
+                <Page.DecoratedButton
+                    class={mobileNetwork((m) => (m.connected ? "selected" : ""))}
+                    title={mobileNetwork((m) => m.tileTitle)}
+                    description={mobileNetwork((m) => m.tileDescription)}
+                    icon={mobileNetwork((m) => m.iconName)}
+                    extraButtons={
+                        <Gtk.Button
+                            iconName={"window-close-symbolic"}
+                            tooltipText={tr("disconnect")}
+                            visible={mobileNetwork((m) => m.connected || m.connecting)}
+                            onClicked={() => {
+                                void toggleMobileConnection().catch((e: unknown) => {
+                                    notifyNetwork(
+                                        "モバイル通信の切断に失敗しました",
+                                        e instanceof Error ? e.message : String(e),
+                                    );
+                                });
+                            }}
+                        />
+                    }
+                    actionClicked={() => {
+                        void toggleMobileConnection().catch((e: unknown) => {
+                            notifyNetwork(
+                                "モバイル通信の接続に失敗しました",
+                                e instanceof Error ? e.message : String(e),
+                            );
+                        });
+                    }}
+                />
+            </Gtk.Box>
+
             <Gtk.Box
                 class={"devices"}
                 hexpand

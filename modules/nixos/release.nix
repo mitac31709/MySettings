@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "warp-dns-fix" ];
+  system.nixos.tags = [ "mobile-network-icon" ];
 }

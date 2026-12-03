@@ -13,6 +13,7 @@
 # - 2-9: Left vertical side-bar window (Updates / StartupSound / JQuake / Services / Tray)
 # - 2-10: X-likes wallpaper ON/OFF pill (hidden unless COLORSHELL_X_LIKES_CMD is set; vaio)
 # - 2-11: povo Data Oasis / data management launcher pill + Control Center PageNetwork button
+# - 2-12: Mobile network (WWAN/USB/BT) cellular icon & status in bar Status, TileNetwork, PageNetwork
 {
   baseColorshell,
   glib,
@@ -34,6 +35,7 @@ baseColorshell.overrideAttrs (old: {
     cp ${./src/modules/sysstats.ts} src/modules/sysstats.ts
     cp ${./src/modules/agent-run.ts} src/modules/agent-run.ts
     cp ${./src/modules/x-likes-wallpaper.ts} src/modules/x-likes-wallpaper.ts
+    cp ${./src/modules/mobile-network.ts} src/modules/mobile-network.ts
 
     cp ${./src/window/bar/widgets/Cheatsheet.tsx} src/window/bar/widgets/Cheatsheet.tsx
     cp ${./src/window/bar/widgets/Clock.tsx} src/window/bar/widgets/Clock.tsx
@@ -61,6 +63,7 @@ baseColorshell.overrideAttrs (old: {
     cp ${./src/window/control-center/widgets/tiles/KeepAwake.tsx} src/window/control-center/widgets/tiles/KeepAwake.tsx
     cp ${./src/window/control-center/widgets/tiles/PowerSave.tsx} src/window/control-center/widgets/tiles/PowerSave.tsx
     cp ${./src/window/control-center/widgets/tiles/Overlay.tsx} src/window/control-center/widgets/tiles/Overlay.tsx
+    cp ${./src/window/control-center/widgets/tiles/Network.tsx} src/window/control-center/widgets/tiles/Network.tsx
     cp ${./src/window/control-center/widgets/pages/KeepAwake.tsx} src/window/control-center/widgets/pages/KeepAwake.tsx
     cp ${./src/window/control-center/widgets/pages/PowerSave.tsx} src/window/control-center/widgets/pages/PowerSave.tsx
     cp ${./src/window/control-center/widgets/pages/Overlay.tsx} src/window/control-center/widgets/pages/Overlay.tsx

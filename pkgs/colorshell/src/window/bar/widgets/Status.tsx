@@ -2,6 +2,7 @@ import { Gdk, Gtk } from "ags/gtk4";
 import Wireplumber from "../../../modules/volume";
 import Battery from "../../../modules/battery";
 import { sysfsBattery } from "../../../modules/sysfs-battery";
+import { mobileNetwork } from "../../../modules/mobile-network";
 import { openNmtui } from "../../../modules/sysstats";
 import Notifications from "../../../modules/notifications";
 import Windows from "../../../window";
@@ -171,6 +172,40 @@ function BatteryStatus(props: {
 }
 
 function StatusIcons() {
+    const net = AstalNetwork.get_default();
+    const primaryBinding = createBinding(net, "primary");
+    const wifiBinding = createBinding(net, "wifi");
+
+    const networkMode = createComputed(
+        [mobileNetwork, primaryBinding],
+        (mobile, primary) => (mobile.active ? "mobile" : primary),
+    );
+
+    const networkClass = mobileNetwork((m) => {
+        if (!m.active) return "network-status";
+        if (m.connecting) return "network-status mobile connecting";
+        if (m.signal !== null && m.signal < 30) return "network-status mobile weak";
+        return "network-status mobile";
+    });
+
+    const networkTooltip = createComputed(
+        [mobileNetwork, primaryBinding, wifiBinding],
+        (mobile, primary, wifi) => {
+            if (mobile.active && mobile.tooltip) {
+                return mobile.tooltip;
+            }
+            if (primary === AstalNetwork.Primary.WIFI && wifi) {
+                const ssid = wifi.ssid || "Wi-Fi";
+                const strength = Number.isFinite(wifi.strength) ? ` (${wifi.strength}%)` : "";
+                return `Wi-Fi: ${ssid}${strength}\n左クリック: コントロールセンター / 右クリック: nmtui`;
+            }
+            if (primary === AstalNetwork.Primary.WIRED) {
+                return "有線ネットワーク: 接続済み\n左クリック: コントロールセンター / 右クリック: nmtui";
+            }
+            return "ネットワーク: 未接続\n左クリック: コントロールセンター / 右クリック: nmtui";
+        },
+    );
+
     return (
         <Gtk.Box class={"status-icons"} spacing={8}>
             <Gtk.Image
@@ -192,7 +227,9 @@ function StatusIcons() {
             />
 
             <Gtk.Box
-                tooltipText="ネットワーク（左クリック: コントロールセンター / 右クリック: nmtui）"
+                class={networkClass}
+                spacing={3}
+                tooltipText={networkTooltip}
                 $={(self) => {
                     const rightClick = Gtk.GestureClick.new();
                     rightClick.set_button(Gdk.BUTTON_SECONDARY);
@@ -205,12 +242,27 @@ function StatusIcons() {
                     });
                 }}
             >
-                <With value={createBinding(AstalNetwork.get_default(), "primary")}>
-                    {(primary: AstalNetwork.Primary) => {
-                        const net = AstalNetwork.get_default();
-                        const device = primary === AstalNetwork.Primary.WIRED
+                <With value={networkMode}>
+                    {(mode: "mobile" | AstalNetwork.Primary) => {
+                        if (mode === "mobile") {
+                            return (
+                                <Gtk.Box spacing={3}>
+                                    <Gtk.Image
+                                        class={"mobile-icon"}
+                                        iconName={mobileNetwork((m) => m.iconName)}
+                                    />
+                                    <Gtk.Label
+                                        class={"mobile-label"}
+                                        visible={mobileNetwork((m) => m.barLabel.length > 0)}
+                                        label={mobileNetwork((m) => m.barLabel)}
+                                    />
+                                </Gtk.Box>
+                            );
+                        }
+
+                        const device = mode === AstalNetwork.Primary.WIRED
                             ? net.wired
-                            : primary === AstalNetwork.Primary.WIFI
+                            : mode === AstalNetwork.Primary.WIFI
                                 ? net.wifi
                                 : null;
                         if (!device) {
