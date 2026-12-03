@@ -14,6 +14,7 @@
 # - 2-10: X-likes wallpaper ON/OFF pill (hidden unless COLORSHELL_X_LIKES_CMD is set; vaio)
 # - 2-11: povo Data Oasis / data management launcher pill + Control Center PageNetwork button
 # - 2-12: Mobile network (WWAN/USB/BT) cellular icon & status in bar Status, TileNetwork, PageNetwork
+# - 2-13: Apple iCloud Calendar (CalDAV) event marks & daily agenda in CenterWindow
 {
   baseColorshell,
   glib,
@@ -35,6 +36,7 @@ baseColorshell.overrideAttrs (old: {
     cp ${./src/modules/sysstats.ts} src/modules/sysstats.ts
     cp ${./src/modules/agent-run.ts} src/modules/agent-run.ts
     cp ${./src/modules/x-likes-wallpaper.ts} src/modules/x-likes-wallpaper.ts
+    cp ${./src/modules/calendar.ts} src/modules/calendar.ts
     cp ${./src/modules/mobile-network.ts} src/modules/mobile-network.ts
 
     cp ${./src/window/bar/widgets/Cheatsheet.tsx} src/window/bar/widgets/Cheatsheet.tsx

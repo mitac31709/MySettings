@@ -501,6 +501,7 @@ Nerd Font のアイコンが空白に見える場合: `fc-cache -rf` を実行�
 | `opencode-service.json.age` | `/run/agenix/opencode-service.json` | OpenCode ローカルサービスパスワード `~/.config/opencode/service.json` |
 | `lan-mouse-{chromebook,vaio}.pem.age` | `/run/agenix/lan-mouse-{,greeter-}pem` | 端末別 Lan Mouse TLS 秘密鍵（`mitac` `~/.config/lan-mouse/lan-mouse.pem` と `greeter` 用で同一ホスト鍵を共有） |
 | `x-likes-cookies.txt.age` | `/run/agenix/x-likes-cookies.txt`（vaio のみ） | X（Twitter）の cookies.txt（Netscape 形式）。`x-likes-wallpaper` の gallery-dl が「いいね」一覧を読むためのログイン情報。ログインと同じ強さの秘密なので必ず agenix で暗号化する |
+| `icloud-calendar-env.age` | `/run/agenix/icloud-calendar-env` | Apple iCloud CalDAV 認証情報（`ICLOUD_CALDAV_USERNAME` / `ICLOUD_CALDAV_PASSWORD`）。`icloud-calendar-sync`（`vdirsyncer` 読み取り専用同期）が Colorshell カレンダー表示用に参照 |
 
 ### 初回セットアップ・日常運用（`secrets` CLI）
 

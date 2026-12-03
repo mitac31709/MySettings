@@ -144,6 +144,15 @@ in
         mode = "0400";
       };
     })
+    # Apple iCloud CalDAV credentials (ICLOUD_CALDAV_USERNAME / ICLOUD_CALDAV_PASSWORD).
+    (lib.optionalAttrs (hasSecretFile "icloud-calendar-env.age") {
+      "icloud-calendar-env" = {
+        file = secretsDir + "/icloud-calendar-env.age";
+        owner = user;
+        group = "users";
+        mode = "0400";
+      };
+    })
   ];
 
   systemd = {

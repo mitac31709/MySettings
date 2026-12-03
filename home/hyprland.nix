@@ -3875,6 +3875,7 @@ in
         "COLORSHELL_STARTUP_SOUND_CMD=${lib.getExe config.mitac.scripts.startupSound}"
         "COLORSHELL_CHEATSHEET_CMD=${showCheatsheet}"
         "COLORSHELL_POVO_CMD=${lib.getExe config.mitac.povoOasis.package}"
+        "COLORSHELL_CALENDAR_SYNC_CMD=${lib.getExe config.mitac.icloudCalendar.package}"
         "COLORSHELL_BTOP_CMD=${openBtop}"
         "COLORSHELL_NMTUI_CMD=${openNmtui}"
         "COLORSHELL_GHOSTTY_CMD=${ghosttyBin}"

@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "mobile-network-icon" ];
+  system.nixos.tags = [ "icloud-calendar" ];
 }
