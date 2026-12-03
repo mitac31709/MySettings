@@ -178,9 +178,21 @@ in
     enable = true;
     wifi.backend = "iwd";
   };
-  # Use systemd-resolved so NetworkManager, Tailscale, and Cloudflare WARP
-  # coordinate per-interface DNS via D-Bus instead of fighting over /etc/resolv.conf.
+  # Use systemd-resolved so NetworkManager and Tailscale coordinate per-interface
+  # DNS via D-Bus instead of fighting over /etc/resolv.conf.
   services.resolved.enable = true;
+  # Drop nss-resolve (`resolve [!UNAVAIL=return]`) so glibc resolves via
+  # /etc/resolv.conf (`dns` -> 127.0.0.53 when WARP is off, 127.0.2.2 when on).
+  # Cloudflare WARP (warp-svc) fails to parse NixOS's hyphen-less systemd D-Bus
+  # version (e.g. `262.2`) and falls back to overwriting /etc/resolv.conf; with
+  # nss-resolve active, glibc bypasses /etc/resolv.conf and WARP's internal
+  # `connectivity-check.warp-svc.` lookup fails indefinitely.
+  system.nssDatabases.hosts = lib.mkForce [
+    "mymachines"
+    "files"
+    "myhostname"
+    "dns"
+  ];
 
   # Avoid leaving networking down if activation stops NM then fails mid-switch
   # (seen with switch-to-configuration exit 101).

@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "povo-oasis" ];
+  system.nixos.tags = [ "warp-dns-fix" ];
 }
