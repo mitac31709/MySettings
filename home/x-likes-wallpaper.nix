@@ -4,6 +4,11 @@
 #   ImageMagick                          → ~/.cache/x-likes-wallpaper/   加工済み壁紙
 #   hyprctl hyprpaper wallpaper          → 画面（Colorshell と同じ hyprpaper を使う）
 #
+# 自動入れ替えの ON/OFF は ~/.local/state/x-likes-wallpaper/disabled で持つ。
+# off はこのフラグを作り、rotate タイマーを止め、既定の壁紙（nocturne-slate）に戻す。
+# ログインや rebuild で timers.target がタイマーを戻しても、next がフラグを見て何もしない。
+# 取得タイマーは止めない。Colorshell のバーボタンは COLORSHELL_X_LIKES_CMD があるときだけ出る。
+#
 # 壁紙の設定は Colorshell (Super+W) と同じ hyprpaper + ~/.config/hypr/hyprpaper.conf
 # 経由にして、別のデーモン（swww など）と背景レイヤーを取り合わないようにしている。
 # cookies.txt は agenix（secrets/x-likes-cookies.txt.age → /run/agenix/x-likes-cookies.txt）。
@@ -62,6 +67,7 @@ let
       pkgs.findutils
       pkgs.coreutils
       pkgs.util-linux
+      pkgs.libnotify
     ];
     runtimeEnv = {
       X_LIKES_USER = cfg.user;
@@ -70,6 +76,7 @@ let
       X_LIKES_MIN_LONG_SIDE = toString cfg.minLongSide;
       X_LIKES_FALLBACK_SIZE = cfg.fallbackSize;
       X_LIKES_GALLERY_DL_CONFIG = toString galleryDlConfig;
+      X_LIKES_DEFAULT_WALLPAPER = "${config.home.homeDirectory}/wallpapers/nocturne-slate.png";
     };
     text = builtins.readFile ./x-likes-wallpaper.sh;
   };
@@ -114,6 +121,12 @@ in
       default = "15min";
       description = "壁紙を入れ替える間隔（systemd 時間表記）。";
     };
+    package = lib.mkOption {
+      type = lib.types.package;
+      readOnly = true;
+      default = xLikesWallpaper;
+      description = "ビルド済みの x-likes-wallpaper コマンド。";
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -151,6 +164,8 @@ in
       };
       Service = {
         Type = "oneshot";
+        # 無効フラグがあるときはスクリプトが何もせず終了する。
+        # タイマー自体はログインで timers.target から戻るので、停止だけでは OFF を保てない。
         ExecStart = "${exe} next";
       };
     };

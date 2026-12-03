@@ -15,4 +15,4 @@ Colorshell（`Super+W` / `colorshell runner -t "#"`）と `hyprpaper` で切り�
 
 ## X でいいねしたイラストの自動壁紙（vaio のみ）
 
-`x-likes-wallpaper`（`home/x-likes-wallpaper.nix`）は、加工した壁紙を同じ hyprpaper に 15 分ごとに設定します。`Super+W` で選んだ壁紙を保ちたいときは `systemctl --user stop x-likes-wallpaper-rotate.timer` で自動入れ替えを止めてください。詳しくは `README.md` の「X いいね壁紙」。
+`x-likes-wallpaper`（`home/x-likes-wallpaper.nix`）は、加工した壁紙を同じ hyprpaper に 15 分ごとに設定します。止めたいときはバーの **X壁紙** ボタンか `Super+Shift+W`（`x-likes-wallpaper toggle`）で OFF にします。OFF は `~/.local/state/x-likes-wallpaper/disabled` を残すので、ログインで入れ替えタイマーが戻っても壁紙は変わりません。既定の壁紙 `nocturne-slate.png` に戻り、いいねの取得だけは続きます。詳しくは `README.md` の「X いいね壁紙」。

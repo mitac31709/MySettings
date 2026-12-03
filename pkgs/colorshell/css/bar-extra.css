@@ -355,3 +355,26 @@
   background: #f0b866;
   box-shadow: 0 0 6px #f0b866;
 }
+
+/* X likes wallpaper auto-rotate. Hidden unless COLORSHELL_X_LIKES_CMD is set. */
+.bar-container .x-likes {
+  padding: 0 7px;
+}
+.bar-container .x-likes image {
+  -gtk-icon-size: 14px;
+}
+.bar-container .x-likes .xl-label {
+  font-size: 11px;
+  font-weight: 700;
+}
+.bar-container .x-likes.off image,
+.bar-container .x-likes.off .xl-label {
+  color: var(--fg-disabled);
+}
+.bar-container .x-likes.on {
+  background: var(--bg-secondary);
+}
+.bar-container .x-likes.on image,
+.bar-container .x-likes.on .xl-label {
+  color: #52d699;
+}

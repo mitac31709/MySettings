@@ -11,6 +11,7 @@
 # - 2-6: Direct bar launchers (Cheatsheet `?`, CPU/Mem -> btop, Network right-click & PageNetwork -> nmtui)
 # - 2-7: T3 Code agent-run pill + card (watches XDG_RUNTIME_DIR/agent-run-status.json)
 # - 2-9: Left vertical side-bar window (Updates / StartupSound / JQuake / Services / Tray)
+# - 2-10: X-likes wallpaper ON/OFF pill (hidden unless COLORSHELL_X_LIKES_CMD is set; vaio)
 {
   baseColorshell,
   glib,
@@ -31,6 +32,7 @@ baseColorshell.overrideAttrs (old: {
     cp ${./src/modules/startup-sound.ts} src/modules/startup-sound.ts
     cp ${./src/modules/sysstats.ts} src/modules/sysstats.ts
     cp ${./src/modules/agent-run.ts} src/modules/agent-run.ts
+    cp ${./src/modules/x-likes-wallpaper.ts} src/modules/x-likes-wallpaper.ts
 
     cp ${./src/window/bar/widgets/Cheatsheet.tsx} src/window/bar/widgets/Cheatsheet.tsx
     cp ${./src/window/bar/widgets/Clock.tsx} src/window/bar/widgets/Clock.tsx
@@ -45,6 +47,7 @@ baseColorshell.overrideAttrs (old: {
     cp ${./src/window/bar/widgets/SystemStats.tsx} src/window/bar/widgets/SystemStats.tsx
     cp ${./src/window/bar/widgets/Updates.tsx} src/window/bar/widgets/Updates.tsx
     cp ${./src/window/bar/widgets/AgentRun.tsx} src/window/bar/widgets/AgentRun.tsx
+    cp ${./src/window/bar/widgets/XLikes.tsx} src/window/bar/widgets/XLikes.tsx
     mkdir -p src/window/agent-run
     cp ${./src/window/agent-run/index.tsx} src/window/agent-run/index.tsx
     mkdir -p src/window/side-bar
@@ -102,13 +105,13 @@ baseColorshell.overrideAttrs (old: {
         'heightRequest={42}' \
       --replace-fail \
         'import { Tray } from "./widgets/Tray";' \
-        $'import { Cheatsheet } from "./widgets/Cheatsheet";\nimport { ResticBackup } from "./widgets/ResticBackup";\nimport { SystemStats } from "./widgets/SystemStats";\nimport { KeepAwake } from "./widgets/KeepAwake";\nimport { PowerSave } from "./widgets/PowerSave";\nimport { Overlay } from "./widgets/Overlay";\nimport { AgentRun } from "./widgets/AgentRun";' \
+        $'import { Cheatsheet } from "./widgets/Cheatsheet";\nimport { ResticBackup } from "./widgets/ResticBackup";\nimport { SystemStats } from "./widgets/SystemStats";\nimport { KeepAwake } from "./widgets/KeepAwake";\nimport { PowerSave } from "./widgets/PowerSave";\nimport { Overlay } from "./widgets/Overlay";\nimport { AgentRun } from "./widgets/AgentRun";\nimport { XLikes } from "./widgets/XLikes";' \
       --replace-fail \
         '<Apps />' \
         $'<Apps />\n                    <Cheatsheet />' \
       --replace-fail \
         '<Tray />' \
-        $'<AgentRun />\n                    <ResticBackup />\n                    <SystemStats />\n                    <Overlay />\n                    <PowerSave />\n                    <KeepAwake />'
+        $'<AgentRun />\n                    <ResticBackup />\n                    <SystemStats />\n                    <Overlay />\n                    <PowerSave />\n                    <KeepAwake />\n                    <XLikes />'
 
     substituteInPlace src/widget/Notification.tsx \
       --replace-fail \
