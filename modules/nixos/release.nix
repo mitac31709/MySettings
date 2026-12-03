@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "bmp-mpv" ];
+  system.nixos.tags = [ "vaio-lte-mbim-autoswitch" ];
 }

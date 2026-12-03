@@ -1854,6 +1854,12 @@ let
     }
     {
       section = "ネット・BT・WARP";
+      label = "LTE 自動切替ログ (vaio)";
+      run = "journalctl -t lte-auto-switch -n 30 --no-pager";
+      mode = "term";
+    }
+    {
+      section = "ネット・BT・WARP";
       label = "bluetoothctl";
       run = "bluetoothctl";
       mode = "term";

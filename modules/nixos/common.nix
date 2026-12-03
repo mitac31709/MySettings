@@ -510,9 +510,10 @@ in
         fi
 
         STATE_DIR="/run/warp-mobile-auto"
+        PERSIST_DIR="/var/lib/warp-mobile-auto"
         MODE_FILE="$STATE_DIR/mode"
-        AUTO_FILE="$STATE_DIR/auto-connected"
-        mkdir -p "$STATE_DIR"
+        AUTO_FILE="$PERSIST_DIR/auto-connected"
+        mkdir -p "$STATE_DIR" "$PERSIST_DIR"
 
         exec 9>"$STATE_DIR/lock"
         flock -w 10 9 || exit 0
@@ -629,8 +630,9 @@ in
           if [ -f "$AUTO_FILE" ]; then
             rm -f "$AUTO_FILE"
             case "$warp_status" in
-              Connected | Connecting)
-                log "switched to non-mobile ($primary_iface); disconnecting auto-started WARP"
+              Disconnected | "") ;;
+              *)
+                log "switched to non-mobile ($primary_iface); disconnecting auto-started WARP ($warp_status)"
                 warp-cli --accept-tos --no-ansi disconnect >/dev/null 2>&1 || true
                 ;;
             esac
