@@ -28,6 +28,7 @@
     ./activitywatch.nix
     ./whatpulse.nix
     ./hyprland.nix
+    ./x-likes-wallpaper.nix
     ./ws10-dashboard.nix
     ./niri.nix
   ];

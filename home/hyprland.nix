@@ -1308,6 +1308,27 @@ let
       label = "壁紙追加（即反映 / 同期）→ Super+W 切替";
       keys = "~/wallpapers/ / home/wallpapers/";
     }
+    # vaio only (home/x-likes-wallpaper.nix)
+    (lib.optionals (!isChromebook) [
+      {
+        section = "Colorshell・日常";
+        label = "X いいね壁紙: 今すぐ取得して反映";
+        run = "x-likes-wallpaper sync";
+        mode = "term";
+      }
+      {
+        section = "Colorshell・日常";
+        label = "X いいね壁紙: 次の 1 枚へ";
+        run = "x-likes-wallpaper next";
+        mode = "exec";
+      }
+      {
+        section = "Colorshell・日常";
+        label = "X いいね壁紙の自動切替を止める（Super+W で選んだ壁紙を保つ）";
+        run = "systemctl --user stop x-likes-wallpaper-rotate.timer";
+        mode = "show";
+      }
+    ])
     {
       section = "Colorshell・日常";
       label = "カーソル追加・変更（仮テスト: hyprctl setcursor）";

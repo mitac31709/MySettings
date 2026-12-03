@@ -12,3 +12,7 @@ Colorshell（`Super+W` / `colorshell runner -t "#"`）と `hyprpaper` で切り�
 
 対応拡張子: `.png`, `.jpg`, `.jpeg`, `.webp`, `.avif`, `.bmp`, `.gif`
 （選択した壁紙は `~/.config/hypr/hyprpaper.conf` に永続化され、Colorshell の `pywal16` 配色も自動で追従します）
+
+## X でいいねしたイラストの自動壁紙（vaio のみ）
+
+`x-likes-wallpaper`（`home/x-likes-wallpaper.nix`）は、加工した壁紙を同じ hyprpaper に 15 分ごとに設定します。`Super+W` で選んだ壁紙を保ちたいときは `systemctl --user stop x-likes-wallpaper-rotate.timer` で自動入れ替えを止めてください。詳しくは `README.md` の「X いいね壁紙」。

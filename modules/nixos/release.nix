@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "t3code-boot-service" ];
+  system.nixos.tags = [ "x-likes-wallpaper" ];
 }

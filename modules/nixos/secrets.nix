@@ -135,6 +135,15 @@ in
         mode = "0400";
       };
     })
+    # X (Twitter) cookies.txt for gallery-dl; only vaio's x-likes-wallpaper uses it.
+    (lib.optionalAttrs (flakeTarget == "vaio" && hasSecretFile "x-likes-cookies.txt.age") {
+      "x-likes-cookies.txt" = {
+        file = secretsDir + "/x-likes-cookies.txt.age";
+        owner = user;
+        group = "users";
+        mode = "0400";
+      };
+    })
   ];
 
   systemd = {
