@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "vaio-lte-mbim-autoswitch" ];
+  system.nixos.tags = [ "agent-card-summary" ];
 }
