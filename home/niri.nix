@@ -216,11 +216,6 @@ in
         clip-to-geometry true
     }
 
-    window-rule {
-        match app-id="^mpv-image$"
-        open-floating true
-    }
-
     // Niri-only session helpers (do not auto-start in Hyprland).
     spawn-at-startup "${lib.getExe pkgs.swaybg}" "-i" "${config.home.homeDirectory}/wallpapers/nocturne-slate.png" "-m" "fill"
     spawn-at-startup "${lib.getExe pkgs.waybar}" "-c" "${waybarConfig}" "-s" "${waybarStyle}"

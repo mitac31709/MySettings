@@ -2771,13 +2771,6 @@ in
           };
           float = true;
         }
-        {
-          name = "mpv-image-float";
-          match = {
-            class = "^(mpv-image)$";
-          };
-          float = true;
-        }
       ];
 
       layer_rule = [

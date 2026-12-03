@@ -19,15 +19,6 @@ let
 
   ghostty = "${pkgs.ghostty}/bin/ghostty";
   yazi = "${pkgs.yazi}/bin/yazi";
-  mpvImage = pkgs.writeShellScript "mitac-mpv-image" ''
-    exec ${pkgs.mpv}/bin/mpv \
-      --player-operation-mode=pseudo-gui \
-      --image-display-duration=inf \
-      --autofit-larger=85%x85% \
-      --wayland-app-id=mpv-image \
-      --x11-name=mpv-image \
-      -- "$@"
-  '';
   lazyPlugins = import ./lazy-plugins.nix { inherit pkgs lib; };
   agentDesktop = pkgs.callPackage ../pkgs/agent-desktop { };
 
@@ -500,19 +491,19 @@ in
     StartupNotify=true
   '';
 
-  # Floating mpv image viewer (default handler for BMP files).
+  # mpv still-image handler (default handler for BMP files; keeps image open).
   xdg.dataFile."applications/mitac-mpv-image.desktop".text = ''
     [Desktop Entry]
     Type=Application
     Name=mpv (Image)
-    Comment=View still images in a floating mpv window
-    Exec=${mpvImage} %U
+    Comment=View still images with mpv
+    Exec=${pkgs.mpv}/bin/mpv --player-operation-mode=pseudo-gui --image-display-duration=inf -- %U
     Icon=mpv
     Terminal=false
     NoDisplay=true
     Categories=Graphics;Viewer;
     MimeType=image/bmp;image/x-bmp;image/x-ms-bmp;
-    StartupWMClass=mpv-image
+    StartupWMClass=mpv
   '';
 
   xdg.mimeApps = {

@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "opt-in-remote-builder" ];
+  system.nixos.tags = [ "bmp-mpv" ];
 }
