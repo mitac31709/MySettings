@@ -1,5 +1,8 @@
-# Telit LN940 WWAN. The factory USB config 2 is ECM (cdc_ether), which
-# ModemManager cannot drive; config 1 exposes QMI plus the AT ports.
+# Telit LN940 WWAN (1bc7:1900) exposes 3 USB configurations:
+#   1: QMI (qmi_wwan) + AT ports — suffers from rx_over_errors / continuous
+#      rx_errors floods and NETDEV WATCHDOG TX hangs on this host/firmware.
+#   2: ECM (cdc_ether, factory default) — ModemManager cannot drive it.
+#   3: MBIM (cdc_mbim) — standard NTB framing, natively driven by ModemManager.
 { pkgs, ... }:
 
 let
@@ -23,6 +26,15 @@ let
           echo 0 > "$dev/authorized"
           sleep 1
           echo 1 > "$dev/authorized"
+          # Re-authorizing reverts to factory config 2 (cdc_ether) without firing
+          # an ACTION=="add" udev event, so switch back to config 3 (MBIM) explicitly.
+          sleep 1
+          if [ -w "$dev/bConfigurationValue" ] && [ "$(cat "$dev/bConfigurationValue")" != "3" ]; then
+            echo 3 > "$dev/bConfigurationValue"
+          fi
+          if [ -w "$dev/power/control" ]; then
+            echo on > "$dev/power/control"
+          fi
         fi
       done
 
@@ -39,7 +51,7 @@ let
 in
 {
   # Disable USB 3.0 LPM (U1/U2) for Telit LN940: device-initiated U1 fails on
-  # this host and qmi_wwan can get stuck in NETDEV WATCHDOG TX timeouts.
+  # this host.
   boot.kernelParams = [ "usbcore.quirks=1bc7:1900:k" ];
 
   networking.modemmanager.enable = true;
@@ -50,7 +62,7 @@ in
   environment.systemPackages = [ lteReset ];
 
   services.udev.extraRules = ''
-    ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="1bc7", ATTR{idProduct}=="1900", ATTR{bConfigurationValue}!="1", RUN+="${pkgs.bash}/bin/sh -c 'echo 1 > /sys$env{DEVPATH}/bConfigurationValue'"
+    ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="1bc7", ATTR{idProduct}=="1900", ATTR{bConfigurationValue}!="3", RUN+="${pkgs.bash}/bin/sh -c 'echo 3 > /sys$env{DEVPATH}/bConfigurationValue'"
     ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="1bc7", ATTR{idProduct}=="1900", TEST=="power/control", ATTR{power/control}="on"
   '';
 

@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "x-likes-toggle" ];
+  system.nixos.tags = [ "vaio-lte-mbim" ];
 }
