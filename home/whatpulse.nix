@@ -6,6 +6,21 @@
 {
   home.packages = [ pkgs.whatpulse ];
 
+  # WhatPulse writes an XDG autostart file pointing at the unwrapped AppImage
+  # store binary (missing libGL.so.1), causing app-whatpulse@autostart.service
+  # to fail with exit 127 on every login. Mask it declaratively because the
+  # systemd user service below already manages WhatPulse.
+  xdg.configFile."autostart/whatpulse.desktop" = {
+    force = true;
+    text = ''
+      [Desktop Entry]
+      Type=Application
+      Name=WhatPulse
+      Hidden=true
+      X-GNOME-Autostart-enabled=false
+    '';
+  };
+
   systemd.user.services.whatpulse = {
     Unit = {
       Description = "WhatPulse activity tracker (tray client + collector)";

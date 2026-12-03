@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "android-offload" ];
+  system.nixos.tags = [ "system-log-fixes" ];
 }

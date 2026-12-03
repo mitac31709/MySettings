@@ -7,6 +7,18 @@
 # when user linger is enabled).
 { pkgs, ... }:
 
+let
+  waitAwServer = pkgs.writeShellScript "wait-aw-server" ''
+    for _ in $(${pkgs.coreutils}/bin/seq 1 30); do
+      if ${pkgs.curl}/bin/curl -fsS --max-time 1 -o /dev/null http://127.0.0.1:5600/api/0/info 2>/dev/null; then
+        exit 0
+      fi
+      ${pkgs.coreutils}/bin/sleep 0.5
+    done
+    echo "wait-aw-server: aw-server did not become ready within 15s" >&2
+    exit 1
+  '';
+in
 {
   home.packages = with pkgs; [
     activitywatch
@@ -29,7 +41,7 @@
       Requires = [ "activitywatch.service" ];
     };
     Service = {
-      ExecStartPre = "${pkgs.coreutils}/bin/sleep 3";
+      ExecStartPre = "${waitAwServer}";
       ExecStart = "${pkgs.awatcher}/bin/awatcher";
       Restart = "on-failure";
       RestartSec = 5;

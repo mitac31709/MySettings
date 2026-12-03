@@ -3972,6 +3972,9 @@ in
     Service = {
       Type = "oneshot";
       ExecStart = flakeUpdateCheck;
+      TimeoutStartSec = "3min";
+      Nice = 15;
+      IOSchedulingClass = "idle";
     };
   };
   systemd.user.timers.flake-update-check = {
