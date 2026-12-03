@@ -51,9 +51,23 @@ let
         logger -t lte-auto-switch "$*"
       }
 
+      # Ignore Wi-Fi AP / shared connections (e.g. mobile hotspot) so tethering
+      # LTE over Wi-Fi does not look like an active non-mobile uplink.
       has_non_mobile_uplink() {
-        nmcli -t -f DEVICE,TYPE,STATE device status 2>/dev/null \
-          | awk -F: '($2 == "wifi" || $2 == "ethernet") && $3 == "connected" { found = 1; exit } END { exit (found ? 0 : 1) }'
+        local uuid type mode ipv4_method
+        while IFS=: read -r uuid type; do
+          case "$type" in
+            802-11-wireless | 802-3-ethernet) ;;
+            *) continue ;;
+          esac
+          mode="$(nmcli -g 802-11-wireless.mode connection show uuid "$uuid" 2>/dev/null || true)"
+          ipv4_method="$(nmcli -g ipv4.method connection show uuid "$uuid" 2>/dev/null || true)"
+          if [ "$mode" = "ap" ] || [ "$ipv4_method" = "shared" ]; then
+            continue
+          fi
+          return 0
+        done < <(nmcli -t -f UUID,TYPE connection show --active 2>/dev/null || true)
+        return 1
       }
 
       has_active_gsm() {
@@ -257,9 +271,23 @@ in
           logger -t lte-auto-switch "$*"
         }
 
+        # Ignore Wi-Fi AP / shared connections (e.g. mobile hotspot) so tethering
+        # LTE over Wi-Fi does not trigger disconnecting GSM.
         has_non_mobile_uplink() {
-          nmcli -t -f DEVICE,TYPE,STATE device status 2>/dev/null \
-            | awk -F: '($2 == "wifi" || $2 == "ethernet") && $3 == "connected" { found = 1; exit } END { exit (found ? 0 : 1) }'
+          local uuid type mode ipv4_method
+          while IFS=: read -r uuid type; do
+            case "$type" in
+              802-11-wireless | 802-3-ethernet) ;;
+              *) continue ;;
+            esac
+            mode="$(nmcli -g 802-11-wireless.mode connection show uuid "$uuid" 2>/dev/null || true)"
+            ipv4_method="$(nmcli -g ipv4.method connection show uuid "$uuid" 2>/dev/null || true)"
+            if [ "$mode" = "ap" ] || [ "$ipv4_method" = "shared" ]; then
+              continue
+            fi
+            return 0
+          done < <(nmcli -t -f UUID,TYPE connection show --active 2>/dev/null || true)
+          return 1
         }
 
         disconnect_gsm() {

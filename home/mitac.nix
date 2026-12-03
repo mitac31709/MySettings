@@ -7,6 +7,7 @@
     ./agent-skills.nix
     ./local-llm.nix
     ./povo-oasis.nix
+    ./hotspot.nix
     ./icloud-calendar.nix
     ./hermes.nix
     ./secrets.nix

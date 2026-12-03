@@ -738,8 +738,13 @@ in
   # T3 Code server (`t3code.service`, `t3 serve --lan --port 3773` in home/t3code.nix)
   # listens on 0.0.0.0:3773. Allow the web GUI from the home LAN (Tailscale is
   # already trusted via tailscale0 above), not from the internet at large.
+  # Also allow DHCP (UDP 67 on wireless AP interfaces) and DNS (TCP/UDP 53 from
+  # 10.42.0.0/24) for NetworkManager mobile hotspot (`ipv4.method = shared`).
   networking.firewall.extraCommands = ''
     iptables -A nixos-fw -p tcp -s 192.168.0.0/18 --dport 3773 -j nixos-fw-accept
+    iptables -A nixos-fw -i wl+ -p udp --dport 67 -j nixos-fw-accept
+    iptables -A nixos-fw -s 10.42.0.0/24 -p udp --dport 53 -j nixos-fw-accept
+    iptables -A nixos-fw -s 10.42.0.0/24 -p tcp --dport 53 -j nixos-fw-accept
   '';
 
   hardware.enableRedistributableFirmware = true;

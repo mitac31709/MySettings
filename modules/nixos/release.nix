@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "icloud-calendar" ];
+  system.nixos.tags = [ "mobile-hotspot" ];
 }

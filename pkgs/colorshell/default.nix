@@ -15,6 +15,7 @@
 # - 2-11: povo Data Oasis / data management launcher pill + Control Center PageNetwork button
 # - 2-12: Mobile network (WWAN/USB/BT) cellular icon & status in bar Status, TileNetwork, PageNetwork
 # - 2-13: Apple iCloud Calendar (CalDAV) event marks & daily agenda in CenterWindow
+# - 2-14: Mobile hotspot toggle, client count & QR launcher in bar Status and Control Center PageNetwork
 {
   baseColorshell,
   glib,
@@ -38,6 +39,7 @@ baseColorshell.overrideAttrs (old: {
     cp ${./src/modules/x-likes-wallpaper.ts} src/modules/x-likes-wallpaper.ts
     cp ${./src/modules/calendar.ts} src/modules/calendar.ts
     cp ${./src/modules/mobile-network.ts} src/modules/mobile-network.ts
+    cp ${./src/modules/hotspot.ts} src/modules/hotspot.ts
 
     cp ${./src/window/bar/widgets/Cheatsheet.tsx} src/window/bar/widgets/Cheatsheet.tsx
     cp ${./src/window/bar/widgets/Clock.tsx} src/window/bar/widgets/Clock.tsx

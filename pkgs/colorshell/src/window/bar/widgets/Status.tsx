@@ -3,6 +3,7 @@ import Wireplumber from "../../../modules/volume";
 import Battery from "../../../modules/battery";
 import { sysfsBattery } from "../../../modules/sysfs-battery";
 import { mobileNetwork } from "../../../modules/mobile-network";
+import { hotspot } from "../../../modules/hotspot";
 import { openNmtui } from "../../../modules/sysstats";
 import Notifications from "../../../modules/notifications";
 import Windows from "../../../window";
@@ -225,6 +226,22 @@ function StatusIcons() {
                 class={"bluetooth state"}
                 visible={createBinding(Bluetooth.getDefault(), "adapter").as(Boolean)}
             />
+
+            <Gtk.Box
+                class={"hotspot state"}
+                spacing={2}
+                visible={hotspot((h) => h.active)}
+                tooltipText={hotspot((h) =>
+                    `モバイルホットスポット稼働中\nSSID: ${h.ssid}\n接続台数: ${h.clients}台\n左クリック: コントロールセンター`,
+                )}
+            >
+                <Gtk.Image iconName={"network-wireless-hotspot-symbolic"} />
+                <Gtk.Label
+                    class={"hotspot-clients number"}
+                    visible={hotspot((h) => h.clients > 0)}
+                    label={hotspot((h) => `${h.clients}`)}
+                />
+            </Gtk.Box>
 
             <Gtk.Box
                 class={networkClass}

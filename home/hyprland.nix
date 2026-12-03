@@ -1818,6 +1818,30 @@ let
     }
     {
       section = "ネット・BT・WARP";
+      label = "モバイルホットスポット ON/OFF 切替";
+      run = "${lib.getExe config.mitac.hotspot.package} toggle";
+      mode = "exec";
+    }
+    {
+      section = "ネット・BT・WARP";
+      label = "モバイルホットスポット状態・接続一覧";
+      run = "${lib.getExe config.mitac.hotspot.package} status";
+      mode = "term";
+    }
+    {
+      section = "ネット・BT・WARP";
+      label = "モバイルホットスポット QRコード表示";
+      run = "${lib.getExe config.mitac.hotspot.package} qr";
+      mode = "term";
+    }
+    {
+      section = "ネット・BT・WARP";
+      label = "モバイルホットスポット SSID/PW 変更";
+      run = "hotspot config --ssid 'SSID' --password 'PASSWORD'";
+      mode = "show";
+    }
+    {
+      section = "ネット・BT・WARP";
       label = "LTE モデム状態（SIM/電波）";
       run = "mmcli -L && mmcli -m 0";
       mode = "term";
@@ -3875,6 +3899,7 @@ in
         "COLORSHELL_STARTUP_SOUND_CMD=${lib.getExe config.mitac.scripts.startupSound}"
         "COLORSHELL_CHEATSHEET_CMD=${showCheatsheet}"
         "COLORSHELL_POVO_CMD=${lib.getExe config.mitac.povoOasis.package}"
+        "COLORSHELL_HOTSPOT_CMD=${lib.getExe config.mitac.hotspot.package}"
         "COLORSHELL_CALENDAR_SYNC_CMD=${lib.getExe config.mitac.icloudCalendar.package}"
         "COLORSHELL_BTOP_CMD=${openBtop}"
         "COLORSHELL_NMTUI_CMD=${openNmtui}"
