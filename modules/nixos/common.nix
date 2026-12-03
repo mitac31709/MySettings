@@ -813,4 +813,13 @@ in
     ) knownHostSpecs;
 
   services.openssh.enable = false;
+
+  # Virtual gamepad / input remapping (keyboard+mouse -> virtual Xbox controller via /dev/uinput)
+  # for playing controller-enabled Android games (Genshin, Endfield, etc.) over `scrcpy --gamepad=uhid`.
+  services.input-remapper.enable = true;
+
+  # Ensure Nubia / RedMagic USB devices (VID 19d2) are accessible to the logged-in user via uaccess.
+  services.udev.extraRules = ''
+    SUBSYSTEM=="usb", ATTR{idVendor}=="19d2", MODE="0660", TAG+="uaccess"
+  '';
 }

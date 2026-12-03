@@ -2327,6 +2327,48 @@ let
     # 周辺
     {
       section = "周辺";
+      label = "RedMagic 接続・温度・LLM 状態 (phone status)";
+      run = "phone status";
+      mode = "term";
+    }
+    {
+      section = "周辺";
+      label = "RedMagic ゲーム起動 (120fps / UHID)";
+      run = "phone game";
+      mode = "exec";
+    }
+    {
+      section = "周辺";
+      label = "RedMagic ゲームパッド専用起動 (仮想/物理パッド)";
+      run = "phone game --gamepad-only";
+      mode = "exec";
+    }
+    {
+      section = "周辺";
+      label = "RedMagic 仮想ディスプレイ (重いブラウザ/アプリ)";
+      run = "phone app";
+      mode = "exec";
+    }
+    {
+      section = "周辺";
+      label = "RedMagic Termux SSH (USB優先/Tailscale)";
+      run = "phone ssh";
+      mode = "term";
+    }
+    {
+      section = "周辺";
+      label = "RedMagic LLM 起動 (local-llm 自動連携)";
+      run = "phone llm start";
+      mode = "term";
+    }
+    {
+      section = "周辺";
+      label = "仮想ゲームパッド設定 (input-remapper)";
+      run = "phone remapper";
+      mode = "exec";
+    }
+    {
+      section = "周辺";
       label = "QtScrcpy";
       run = "QtScrcpy";
       mode = "exec";

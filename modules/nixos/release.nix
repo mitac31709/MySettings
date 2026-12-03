@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "mobile-hotspot" ];
+  system.nixos.tags = [ "android-offload" ];
 }

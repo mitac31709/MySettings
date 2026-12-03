@@ -5,6 +5,7 @@
   imports = [
     ./flake-tools.nix
     ./agent-skills.nix
+    ./android-offload.nix
     ./local-llm.nix
     ./povo-oasis.nix
     ./hotspot.nix

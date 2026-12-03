@@ -867,6 +867,38 @@ ts-home-routes off        # 帰宅後は必ず off（オンのまま自宅 Wi-Fi
 
 常時 `--accept-routes` は入れない（自宅で同じ `192.168.1.0/24` を受けて Wi-Fi が死ぬため）。
 
+## RedMagic / Android オフロード（`phone` CLI・scrcpy・仮想ゲームパッド）
+
+高性能な Android スマホ（RedMagic 想定・非 root + F-Droid 版 Termux）を USB（ADB 優先）＋ Tailscale（無線フォールバック）で接続し、ローカル LLM 推論・`ffmpeg`/Python 計算・仮想ディスプレイ・120fps 低遅延ゲーミングをオフロードする構成です（`home/android-offload.nix`、`scripts/phone-offload.sh`、`scripts/termux/setup-redmagic.sh`、`modules/nixos/common.nix`）。
+
+### 初回セットアップ（RedMagic 側・非 root）
+
+1. RedMagic に F-Droid 版 **Termux** を導入し、開発者向けオプションで **USB デバッグ** を有効にする。
+2. USB 接続して PC 側で `phone bootstrap` を実行し、Termux 上で案内されたコマンドを実行する：
+   ```bash
+   # PC 側
+   phone bootstrap
+
+   # RedMagic の Termux 側
+   termux-setup-storage
+   bash ~/storage/downloads/setup-redmagic.sh
+   ```
+3. 無線フォールバックを使う場合は、Tailscale IP を `~/.config/phone-offload/config.env` に記載する（例: `PHONE_TS_HOST="100.x.y.z"`）。
+4. 長時間の LLM・動画エンコード・ゲーム時は、RedMagic OS の **充電分離（Charge Separation）** と **内蔵空冷ファン** を有効にしておく。
+
+### 主なコマンド（チートシート `Super+/` からも起動可）
+
+| コマンド | 用途 |
+|---|---|
+| `phone status` | USB/ADB 接続・バッテリー残量/温度/充電分離状態・Tailscale・Termux SSH・スマホ LLM 状態を表示 |
+| `phone ssh` / `phone run <cmd>` | USB 優先（`127.0.0.1:8022`）→ Tailscale フォールバックで Termux へ接続・実行 |
+| `phone offload-ffmpeg <in> <out> [...]` | 入力をスマホへ `rsync` → Termux の `ffmpeg` で処理 → 結果を回収・自動掃除 |
+| `phone mount` / `phone umount` | スマホの `~/offload` を `~/mnt/phone` に `sshfs` マウント／解除 |
+| `phone app [package]` | `scrcpy --new-display=1920x1080/240` で重いブラウザや Android アプリを独立ウィンドウ表示 |
+| `phone game [--screen-off] [--gamepad-only]` | 120fps / H.265 / Opus 音声 / UHID 入力の低遅延ゲーミングミラー（`--gamepad-only` は物理パッドまたは `input-remapper` 仮想 Xbox パッド専用） |
+| `phone llm start\|stop\|status\|bench` | スマホ側 `llama-server`（`:18923`）をオンデマンド起動・停止。起動中は `local-llm`（CLI / WebUI / T3 Code ACP）が自動でスマホ推論へルーティング（オフライン時は PC ローカル `:18922` にフォールバック） |
+| `phone remapper` | `input-remapper-gtk` を起動し、PC のキーボード／マウスを `/dev/uinput` 仮想 Xbox コントローラへ変換（原神・エンドフィールド等の公式コントローラ対応タイトルを `phone game --gamepad-only` で操作） |
+
 ## 構成
 
 ```
