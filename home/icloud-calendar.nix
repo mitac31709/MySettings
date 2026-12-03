@@ -53,6 +53,11 @@ in
           "graphical-session.target"
           "network-online.target"
         ];
+        # Skip timer runs with zero overhead when no credentials file is configured.
+        ConditionPathExists = [
+          "|/run/agenix/icloud-calendar-env"
+          "|%h/.config/icloud-calendar/env"
+        ];
       };
       Service = {
         Type = "oneshot";

@@ -135,6 +135,8 @@ in
     systemd.user.services.x-likes-wallpaper-sync = {
       Unit = {
         Description = "Fetch liked illustrations from X and prepare wallpapers";
+        # 自動入れ替えが OFF の間は取得・加工をスキップして CPU/RAM を消費しない。
+        ConditionPathExists = "!%h/.local/state/x-likes-wallpaper/disabled";
         # user unit は system の network-online.target を待てないので、
         # スクリプト側が x.com への疎通を最大 1 分待つ。
       };
@@ -164,6 +166,7 @@ in
       Unit = {
         Description = "Rotate wallpaper to a random processed X-liked illustration";
         After = [ "graphical-session.target" ];
+        ConditionPathExists = "!%h/.local/state/x-likes-wallpaper/disabled";
       };
       Service = {
         Type = "oneshot";

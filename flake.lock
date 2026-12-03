@@ -312,22 +312,6 @@
         "type": "github"
       }
     },
-    "hyprendfield": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1796006151,
-        "narHash": "sha256-eBM8RiBlwLHbOf7H4w4gov9mQyGPQyjz7yAvro3zZu8=",
-        "owner": "OctoberPrayRain",
-        "repo": "HyprEndfield",
-        "rev": "20ff5b3a4e25499dec615ccab667e54b5241441f",
-        "type": "github"
-      },
-      "original": {
-        "owner": "OctoberPrayRain",
-        "repo": "HyprEndfield",
-        "type": "github"
-      }
-    },
     "hyprshell": {
       "inputs": {
         "crane": "crane_2",
@@ -552,7 +536,6 @@
         "grok-bot-deb": "grok-bot-deb",
         "hermes-agent": "hermes-agent",
         "home-manager": "home-manager_2",
-        "hyprendfield": "hyprendfield",
         "hyprshell": "hyprshell",
         "jakubkrehel-skills": "jakubkrehel-skills",
         "nixpkgs": "nixpkgs_3",

@@ -21,7 +21,6 @@
     ./grok-bot.nix
     ./t3code.nix
     ./lan-mouse.nix
-    ./rquickshare.nix
     ./taildrop.nix
     ./uniclipboard.nix
     ./vivaldi-extensions-repair.nix
@@ -34,7 +33,6 @@
     ./hyprland.nix
     ./x-likes-wallpaper.nix
     ./ws10-dashboard.nix
-    ./niri.nix
   ];
 
   home = {

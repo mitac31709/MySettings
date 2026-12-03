@@ -1,6 +1,6 @@
 # MySettings — NixOS flake（mitac）
 
-ホスト／ユーザー `mitac` 向けの Flakes + Home Manager 構成。ログインは **greetd + tuigreet（最小 Hyprland 上の fullscreen `foot` ＋ `lan-mouse` 受信）**、デスクトップは **Hyprland（UWSM・既定）** と **Niri（F3 で選択可）**。**VAIO（Intel 第8世代以降）** と **Chromebook（ASUS CX5500FE / delbin）** の両対応です。
+ホスト／ユーザー `mitac` 向けの Flakes + Home Manager 構成。ログインは **greetd + tuigreet（最小 Hyprland 上の fullscreen `foot` ＋ `lan-mouse` 受信）**、デスクトップは **Hyprland（UWSM）**。**VAIO（Intel 第8世代以降）** と **Chromebook（ASUS CX5500FE / delbin）** の両対応です。
 
 ## ブランチ
 
@@ -11,14 +11,13 @@
 
 ## セッション（greetd + tuigreet）
 
-起動後は最小構成 Hyprland 上の fullscreen `foot` で **tuigreet**（`modules/nixos/greetd.nix`）と受信専用の **Lan Mouse** が起動します（他端末からログイン入力可能。既定は **Hyprland (UWSM)**、`F3` で **Niri** も選択可）。
+起動後は最小構成 Hyprland 上の fullscreen `foot` で **tuigreet**（`modules/nixos/greetd.nix`）と受信専用の **Lan Mouse** が起動します（他端末からログイン入力可能。既定は **Hyprland (UWSM)**）。
 
 起動時から lan-mouse でログイン入力するには Wayland compositor（ここでは greeter 用 Hyprland）が必須のため、TTY 直起動ではなく greeter 専用 Hyprland 内で fullscreen `foot` 上に **tuigreet** を載せています。
 
 | セッション | 内容 |
 |------------|------|
-| **Hyprland (UWSM)** | 既定のキーボード中心タイル WM（Lua 設定＋**Colorshell** GTK4/Astal デスクトップシェル）。`pywal16` による壁紙連動の動的配色（枠色同期あり）、hyprpaper / hyprsunset / hyprlock / hypridle、HyprEndfield / Hyprtasking。ランチャーは **Colorshell Runner**（Super+D / Super+Space / Alt+Space）。キーボード配列は **jp** |
-| **Niri** | スクロール型タイリング WM（`modules/nixos/niri.nix` + `home/niri.nix`、tuigreet の `F3` から選択）。Nocturne Slate 配色の専用 Waybar / Mako を Niri セッション内のみで起動 |
+| **Hyprland (UWSM)** | 既定のキーボード中心タイル WM（Lua 設定＋**Colorshell** GTK4/Astal デスクトップシェル）。`pywal16` による壁紙連動の動的配色（枠色同期あり）、hyprpaper / hyprsunset / hyprlock / hypridle、Hyprshell。ランチャーは **Colorshell Runner**（Super+D / Super+Space / Alt+Space）。キーボード配列は **jp** |
 
 ### 操作感
 
@@ -38,7 +37,7 @@
 | ファイルマネージャ | **Super+E** / **Super+Shift+E** | **Yazi**（Ghostty 内） / **Nemo**（GUI ファイラー） |
 | ロック | **Super+L** | **hyprlock**（Colorshell 標準テーマ・pywal16 連動） |
 | クリップボード履歴 | **Super+V** | **cliphist** + rofi（Colorshell Runner の `>` からも検索可） |
-| HUD / 俯瞰・タブグループ | **Super+Tab** / **Alt+Tab** / **Super+G**・**Super+(Alt\|Shift)+Tab** | **HyprEndfield** HUD / **Hyprtasking** 俯瞰（`Alt+Shift+Tab` で全モニタ） / ウィンドウのグループ化・タブ切替 |
+| ウィンドウ切替・タブグループ | **Alt+Tab** / **Super+G**・**Super+(Alt\|Shift)+Tab** | **Hyprshell** ウィンドウ切替 / ウィンドウのグループ化・タブ切替 |
 | スクラッチパッド | **Super+S** / **Super+Alt+S** | special ワークスペース（`magic`）表示切替／送り込み |
 | スクショ | **Super+Shift+S** / **Shift+Print** / **Print** / **Super+Print** | **hyprshot** + **satty**（画面停止して範囲選択／全画面／ウィンドウ → 注釈・切り抜き・クリップボード・`~/Pictures/Screenshots/` 保存。`screenshot` CLI） |
 | チートシート | **Super+/** | **rofi** 検索・実行メニュー（サービス管理・JQuake・起動音・Capsomnia・NTP 同期等） |
@@ -350,11 +349,10 @@ flake-update-cursor   # Cursor (nixpkgs-cursor) だけ更新
 - **Steam** — `programs.steam.enable`
 - **VirtualBox** — `virtualisation.virtualbox.host.enable`（Extension Pack 有効、`mitac` を `vboxusers` グループへ追加）
 - **ActivityWatch** — `home/activitywatch.nix` で `aw-server`（Web UI: `http://127.0.0.1:5600`）と Hyprland 向け Wayland watcher（`awatcher`、`graphical-session.target` 起動）を常駐
-- **WhatPulse** — `pkgs/whatpulse`（7.0.1 AppImage ラッパー）＋ `pkgs/whatpulse-pcap-service`（通信量計測用 systemd サービス）。`home/whatpulse.nix` の `whatpulse.service` でログイン時にトレイ常駐（`--minimized`）し、打鍵・マウス計測のため `mitac` を `input` グループへ追加済み
+- **WhatPulse** — `pkgs/whatpulse`（7.0.1 AppImage ラッパー）。`home/whatpulse.nix` の `whatpulse.service` でログイン時にトレイ常駐（`--minimized`）し、打鍵・マウス計測のため `mitac` を `input` グループへ追加済み
 - **Screenpipe** — `pkgs/screenpipe`（2.7.145 AppImage ラッパー）。画面キャプチャ + OCR + 音声文字起こしのローカル検索タイムライン
 - **Bottles** — Wine プレフィックス管理（一般の Windows アプリ用）。`home.packages`
 - **Vivaldi** — `vivaldi`
-- **Firefox** — `firefox`
 - **Tor Browser** — `tor-browser`
 - **Tilion Fortress** — ローカル版ステルス Chromium エンジン + CLI / MCP（`pkgs/tilion-fortress`：`tilion` / `tilion-mcp` / `tilion-fortress` / `fortress-browser`）。v3 機能を有効化する場合は `tilion activate` でライセンスを取得
 - **Qalculate!** — 高機能関数電卓（Qt GUI `qalculate-qt` + CLI `qalc` / `libqalculate`）
@@ -366,7 +364,6 @@ flake-update-cursor   # Cursor (nixpkgs-cursor) だけ更新
   3. `modules/nixos/common.nix` の `nix.settings` に `cache.forall.systems` の substituter と公開鍵を戻す（コメントに残してある）
   Wine ビルドはキャッシュが外れると数時間かかることがあります。RTC が NTP より遅れていると、このキャッシュの証明書エラーで他の取得まで止まります
 - **LocalSend** — LAN ファイル転送（`programs.localsend`、ファイアウォール 53317）
-- **RQuickShare** — Google Quick Share / Nearby Share の Linux クライアント（`rquickshare`）
 - **wol-pc** — Wake-on-LAN クライアント（`pkgs/wol-pc` により `github:mitac-31709/wol-pc` をパッケージ化し、`wake-pc` / `wake-pc-relay` / `.desktop` を同梱。依存 `sshpass` / `rofi-prompt` 等をラップ済み）。設定は `WOL_PC_CONFIG` → `/run/agenix/wol-pc-env`（`secrets import-wol`）→ `~/.config/wol-pc/config.env` → `~/Projects/wol-pc/config.env` の順に読み込み、秘密値はストアへ含めない
 - **X いいね壁紙（vaio のみ・`x-likes-wallpaper`）** — X でいいねしたイラストを壁紙にする。詳しくは下の「X いいね壁紙」。
 - **7-Zip** — `_7zip-zstd`（コマンド `7z` / `7zz`、Zstd ほか対応）+ GUI `peazip`（PeaZip）
@@ -375,7 +372,7 @@ flake-update-cursor   # Cursor (nixpkgs-cursor) だけ更新
 - **フォント** — JetBrainsMono Nerd Font（ターミナル／等幅の既定）、Adwaita Sans / Mono（Colorshell・Hyprlock 用）
 - **シークレット管理（agenix × Bitwarden）** — `secrets/*.age` を NixOS（`modules/nixos/secrets.nix`）で `/run/agenix/*` へ復号し、共通マスター鍵 `agenix-master-key` のみを Bitwarden（`rbw`）で保持。`secrets` コマンド（`scripts/secrets-tool.sh`）で管理
 - **暗号化バックアップ** — `restic` + `rclone` で `/home` を Google Drive へ。`agenix` 移行時は `/run/agenix/` 経由で自動無監視実行（未移行時・他端末リカバリ時は Bitwarden `rbw`）。詳細は下記。
-- **デスクトップ** — greetd + tuigreet（Hyprland (UWSM・既定) + **Colorshell** / 任意で Niri。ログイン画面も受信専用 Lan Mouse 待機）
+- **デスクトップ** — greetd + tuigreet（Hyprland (UWSM) + **Colorshell**。ログイン画面も受信専用 Lan Mouse 待機）
 - **bootvine** — 起動コンソールに systemd ジョブの依存ツリーを表示（[bootvine](https://codeberg.org/wvhulle/bootvine)、`services.bootvine.enable`）。反映には `rebuild` のあと再起動が必要
 - **起動音（`startup-sound`）** — ログイン時に `startup-sound.service` が歴代 Windows（3.1 / 95 / 98 / 2000 / XP / 7 / 11）・Mac・GameCube・Nintendo Wii・Wii Sports・ブルーアーカイブ・マリオカート8・お風呂が沸きましたチャイム（[お風呂のメロディー集【新新版】](https://youtu.be/alRIEBuUcKk)から抽出した新バージョン中心のノーリツ／リンナイ／パロマ／パーパス／パナソニック／コロナ／日立／トートー／タカラスタンダード／ダイキン／長府の計14種）・原神メインテーマ曲と `~/.local/share/startup-sounds/`（または `home/startup-sounds/`）の音声からランダム再生（`home/startup-sound.nix`）。チートシート `Super+/` や CLI から `startup-sound --list` / `--menu` / `--toggle` が利用可能
 - **gui** — ディスプレイ無し時は `cage` で単一 GUI アプリを起動（`gui firefox` など）。引数なしは `apps` を起動
@@ -912,13 +909,12 @@ hosts/vaio/                       # VAIO エントリ + hardware-configuration.n
 modules/nixos/common.nix          # locale、ユーザー、Meltype/Fcitx5、フォント
 modules/nixos/secrets.nix         # agenix 複号設定、nm-agenix-profiles、Tailscale authKeyFile
 modules/nixos/remote-builder.nix  # wsl-builder リモートビルダー設定（agenix 経由）
-modules/nixos/desktop.nix         # hyprland + niri + greetd + console-gui + portals + XKB/印刷
+modules/nixos/desktop.nix         # hyprland + greetd + console-gui + portals + XKB/印刷
 modules/nixos/hyprland.nix        # Hyprland (UWSM) システム側（セッション変数・hyprlock・greetd 既定セッション等）
-modules/nixos/niri.nix            # Niri セッション有効化（tuigreet F3 から選択可）
 modules/nixos/greetd.nix          # tuigreet（fullscreen foot + 最小 Hyprland 上）+ 受信専用 Lan Mouse
 modules/nixos/console-gui.nix     # gui / apps（cage 単一アプリ起動・CLI ランチャー等）
 modules/nixos/laptop.nix          # ノート PC 共通ハードウェア集約（./laptop/*）
-modules/nixos/laptop/             # graphics（Intel iHD + SOF + i915.enable_psr=0/dc=0）/ input（keyd OOM）/ power（zram + thermald + auto-cpufreq + power-chords）
+modules/nixos/laptop/             # graphics（Intel iHD + SOF + i915.enable_psr=0/dc=0）/ input（keyd OOM）/ power（zram + thermald + power-profiles-daemon + power-chords）
 modules/nixos/vaio.nix            # VAIO 固有集約（./vaio/*）
 modules/nixos/vaio/               # audio（PipeWire + WirePlumber + Bluetooth）/ power
 modules/nixos/chromebook.nix      # delbin Chromebook 固有集約（./chromebook/*）
@@ -937,8 +933,7 @@ home/startup-sounds/              # 起動音の宣言的ローカル追加置�
 home/capsomnia.nix                # Capsomnia ユーザー常駐デーモン（capsomniad.service）
 home/lazy-plugins.nix             # nixpkgs 由来 LazyVim プラグイン + treesitter パーサ
 home/clipboard.nix                # cliphist + clipboard-history
-home/niri.nix                     # Niri KDL 設定＋Niri 専用 Waybar / Mako
-home/hyprland.nix                 # Hyprland Lua 設定（Colorshell/hyprpaper/hyprlock/hypridle・HyprEndfield・Hyprtasking・polkit・チートシート）
+home/hyprland.nix                 # Hyprland Lua 設定（Colorshell/hyprpaper/hyprlock/hypridle・Hyprshell・polkit・チートシート）
 home/nvim/
 pkgs/local-llm/                     # local-llm CLI / オンデマンド llama-server マネージャ・T3 Code ACP (Go)
 scripts/secrets-tool.sh           # secrets CLI（init / bootstrap / import / edit / rekey / check）

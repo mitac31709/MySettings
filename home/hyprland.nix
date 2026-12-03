@@ -964,11 +964,6 @@ let
     }
     {
       section = "ウィンドウ・WS";
-      label = "HyprEndfield HUD 開閉";
-      keys = "Super+Tab";
-    }
-    {
-      section = "ウィンドウ・WS";
       label = "スクラッチパッド表示 / 退避 (special:magic)";
       keys = "Super+S / Super+Alt+S";
     }
@@ -2583,7 +2578,6 @@ in
     toggleKeepScreenOn
     openFlakeUpdate
     agentRunStatus
-    pkgs.hyprendfield
     pkgs.hyprshell
   ];
 
@@ -2613,25 +2607,6 @@ in
     Service = {
       ExecStart = "${lib.getExe pkgs.hyprshell} -c %h/.config/hyprshell/config.toml run";
       Environment = [ "HYPRSHELL_EXPERIMENTAL=1" ];
-      Restart = "on-failure";
-      RestartSec = 2;
-    };
-    Install = {
-      WantedBy = [ "graphical-session.target" ];
-    };
-  };
-
-  # HyprEndfield (Arknights: Endfield HUD overlay) background daemon.
-  systemd.user.services.hyprendfield = {
-    Unit = {
-      Description = "HyprEndfield HUD Overlay Daemon";
-      PartOf = [ "graphical-session.target" ];
-      After = [ "graphical-session.target" ];
-      StartLimitIntervalSec = 30;
-      StartLimitBurst = 3;
-    };
-    Service = {
-      ExecStart = "${lib.getExe pkgs.hyprendfield} --background";
       Restart = "on-failure";
       RestartSec = 2;
     };
@@ -2872,14 +2847,6 @@ in
           blur = true;
           ignore_alpha = 0.2;
           animation = "popin 92%";
-        }
-        {
-          name = "hyprendfield-frosted-background";
-          match = {
-            namespace = "^hyprendfield$";
-          };
-          blur = true;
-          ignore_alpha = 0.1;
         }
         {
           name = "snip-overlay-no-anim";
@@ -3748,10 +3715,6 @@ in
       hl.bind(mod .. " + SHIFT + Tab", hl.dsp.group.prev())
       hl.bind(mod .. " + ALT + G",     hl.dsp.group.lock())
 
-      -- HyprEndfield HUD overlay
-      local hyprEndfield = ${builtins.toJSON (lib.getExe pkgs.hyprendfield)}
-      hl.bind(mod .. " + Tab", hl.dsp.exec_cmd(hyprEndfield .. " --toggle"))
-
       -- Special workspace (scratchpad)
       hl.bind(mod .. " + S",       hl.dsp.workspace.toggle_special("magic"))
       hl.bind(mod .. " + ALT + S", hl.dsp.window.move({ workspace = "special:magic" }))
@@ -3818,16 +3781,6 @@ in
         hl.bind("k",      hl.dsp.window.resize({ x = 0,   y = -24, relative = true }), { repeating = true })
         hl.bind("j",      hl.dsp.window.resize({ x = 0,   y = 24,  relative = true }), { repeating = true })
         hl.bind("Return", hl.dsp.submap("reset"))
-      end)
-
-      -- HyprEndfield submap (activated while HUD is visible)
-      hl.define_submap("hyprendfield", function()
-        hl.bind(mod .. " + Tab", function()
-          hl.dispatch(hl.dsp.submap("reset"))
-          hl.dispatch(hl.dsp.exec_cmd(hyprEndfield .. " --toggle"))
-        end)
-        hl.bind("Print", hl.dsp.exec_cmd(${builtins.toJSON "${lib.getExe screenshotBin} full"}))
-        hl.bind("CTRL + ALT + A", hl.dsp.exec_cmd(${builtins.toJSON "${lib.getExe screenshotBin} region"}))
       end)
     '';
   };

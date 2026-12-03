@@ -172,12 +172,14 @@ in
   services.bootvine.enable = true;
 
   # Distinct per-host hostname (chromebook / vaio) avoids Avahi/mDNS, Tailscale,
-  # RQuickShare, and Chromium SingletonLock collisions across machines.
+  # and Chromium SingletonLock collisions across machines.
   networking.hostName = lib.mkDefault flakeTarget;
   networking.networkmanager = {
     enable = true;
     wifi.backend = "iwd";
   };
+  # Avoid blocking graphical.target for ~6s waiting for network-online at boot.
+  systemd.services.NetworkManager-wait-online.enable = false;
   # Use systemd-resolved so NetworkManager and Tailscale coordinate per-interface
   # DNS via D-Bus instead of fighting over /etc/resolv.conf.
   services.resolved.enable = true;
@@ -388,23 +390,15 @@ in
     # freeing up to 8 GiB so rebuilds don't fail mid-way on smaller SSDs.
     min-free = 2 * 1024 * 1024 * 1024;
     max-free = 8 * 1024 * 1024 * 1024;
-    # Affinity is not installed (input and overlay removed; see README).
-    # Do not hard-depend on cache.forall.systems — a wrong RTC before NTP
-    # makes every fetch fail with SSL "certificate is not yet valid", and
-    # misses also stall rebuild. When re-enabling affinity-v3, restore:
-    #   extra-substituters = [ "https://cache.forall.systems" ];
-    #   extra-trusted-public-keys = [
-    #     "cache.forall.systems:5PmD7QO4MSF8YgyRZtkSGXRDo96H3bybIf2SsQh8ScI="
-    #   ];
   };
 
-  # Automatically prune generations older than 14 days and collect unreferenced
+  # Automatically prune generations older than 7 days and collect unreferenced
   # store paths weekly (active/booted generations are always kept).
   nix.gc = {
     automatic = true;
     dates = "weekly";
     persistent = true;
-    options = "--delete-older-than 14d";
+    options = "--delete-older-than 7d";
   };
 
   # Deduplicate identical files in /nix/store via hard links on a weekly schedule
@@ -684,38 +678,6 @@ in
     enable = true;
     # Enable container DNS on user-defined networks (required for podman-compose).
     defaultNetwork.settings.dns_enabled = true;
-  };
-
-  # WhatPulse External PCap Service: captures network traffic for the WhatPulse
-  # AppImage without needing root/setcap on the desktop client.
-  systemd.services.whatpulse-pcap-service = {
-    description = "WhatPulse External PCap Service";
-    after = [ "network.target" ];
-    wants = [ "network.target" ];
-    wantedBy = [ "multi-user.target" ];
-    serviceConfig = {
-      Type = "simple";
-      ExecStart = "${pkgs.whatpulse-pcap-service}/bin/whatpulse-pcap-service";
-      Restart = "always";
-      RestartSec = 5;
-      NoNewPrivileges = true;
-      ProtectSystem = "strict";
-      ProtectHome = true;
-      PrivateTmp = true;
-      ProtectKernelTunables = true;
-      ProtectKernelModules = true;
-      ProtectControlGroups = true;
-      RestrictRealtime = true;
-      RestrictNamespaces = true;
-      CapabilityBoundingSet = [
-        "CAP_NET_RAW"
-        "CAP_NET_ADMIN"
-      ];
-      AmbientCapabilities = [
-        "CAP_NET_RAW"
-        "CAP_NET_ADMIN"
-      ];
-    };
   };
 
   # LocalSend (LAN file transfer); opens TCP/UDP 53317 by default.

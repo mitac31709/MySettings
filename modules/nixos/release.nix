@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "system-log-fixes" ];
+  system.nixos.tags = [ "audit-cleanup-perf" ];
 }

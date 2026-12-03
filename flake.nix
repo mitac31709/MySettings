@@ -47,11 +47,6 @@
       url = "github:retrozinndev/colorshell";
       inputs.home-manager.follows = "home-manager";
     };
-    # HyprEndfield (Linux / Hyprland port of DDDuoDuo/EndfieldHUD).
-    hyprendfield = {
-      url = "github:OctoberPrayRain/HyprEndfield";
-      flake = false;
-    };
     # Hyprshell v4.11.0-alpha.2 (live window previews in Alt+Tab switcher; nixpkgs ships 4.10.9).
     hyprshell = {
       url = "github:H3rmt/hyprshell/v4.11.0-alpha.2";
@@ -189,9 +184,8 @@
                     povo-oasis = final.callPackage ./pkgs/povo-oasis { };
                     # Native Go helper for restore-on-nixos tree moves, CRX extract, and scrubbing.
                     restore-helper = final.callPackage ./pkgs/restore-helper { };
-                    # Activity trackers: WhatPulse (+ external pcap daemon) and Screenpipe.
+                    # Activity trackers: WhatPulse and Screenpipe.
                     whatpulse = final.callPackage ./pkgs/whatpulse { };
-                    whatpulse-pcap-service = final.callPackage ./pkgs/whatpulse-pcap-service { };
                     screenpipe = final.callPackage ./pkgs/screenpipe { };
                     # Cursor Gothic sans-serif typeface (OpenType extracted from WOFF2).
                     cursor-gothic = final.callPackage ./pkgs/cursor-gothic { };
@@ -199,10 +193,6 @@
                     t3code = final.callPackage ./pkgs/t3code { };
                     # Tilion Fortress: local stealth Chromium engine + tilion / tilion-mcp CLI.
                     tilion-fortress = final.callPackage ./pkgs/tilion-fortress { };
-                    # HyprEndfield: Arknights: Endfield inspired HUD overlay for Hyprland.
-                    hyprendfield = final.callPackage ./pkgs/hyprendfield {
-                      src = inputs.hyprendfield;
-                    };
                     # Hyprshell v4.11.0-alpha.2 for live window previews (nixpkgs ships 4.10.9).
                     hyprshell = inputs.hyprshell.packages.${prev.stdenv.hostPlatform.system}.hyprshell;
                     # Workaround for nixpkgs#593243: nixos/virtualbox-host.nix passes `virtualbox`
