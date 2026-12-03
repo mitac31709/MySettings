@@ -1824,6 +1824,24 @@ let
     }
     {
       section = "ネット・BT・WARP";
+      label = "povo Data Oasis / データ管理 (UI)";
+      run = "povo-oasis web";
+      mode = "exec";
+    }
+    {
+      section = "ネット・BT・WARP";
+      label = "povo 残データ / Oasis 状態 (CLI)";
+      run = "povo-oasis status";
+      mode = "term";
+    }
+    {
+      section = "ネット・BT・WARP";
+      label = "povo Data Oasis 取得 (保存座標)";
+      run = "povo-oasis claim";
+      mode = "term";
+    }
+    {
+      section = "ネット・BT・WARP";
       label = "warp-cli connect";
       run = "warp-cli --accept-tos connect";
       mode = "exec";
@@ -3856,6 +3874,7 @@ in
         "COLORSHELL_SERVICES_MENU_CMD=${lib.getExe servicesMenu}"
         "COLORSHELL_STARTUP_SOUND_CMD=${lib.getExe config.mitac.scripts.startupSound}"
         "COLORSHELL_CHEATSHEET_CMD=${showCheatsheet}"
+        "COLORSHELL_POVO_CMD=${lib.getExe config.mitac.povoOasis.package}"
         "COLORSHELL_BTOP_CMD=${openBtop}"
         "COLORSHELL_NMTUI_CMD=${openNmtui}"
         "COLORSHELL_GHOSTTY_CMD=${ghosttyBin}"

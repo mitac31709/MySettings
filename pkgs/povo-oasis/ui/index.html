@@ -1,0 +1,1156 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>povo Oasis &amp; データ管理</title>
+<style>
+:root {
+  --bg: #0d1117;
+  --surface: #131922;
+  --surface-alt: #1a2330;
+  --surface-hover: #222e3f;
+  --border: #263344;
+  --border-strong: #35475e;
+  --fg: #e8eef5;
+  --fg-sec: #a3b1c2;
+  --fg-muted: #637286;
+  --accent: #56d4c8;
+  --accent-alt: #4ea8de;
+  --accent-soft: #16333a;
+  --success: #6ee7b7;
+  --warning: #f2b866;
+  --danger: #f07178;
+  --danger-soft: #3b1c24;
+  --radius: 10px;
+  --radius-sm: 8px;
+  --mono: "JetBrainsMono Nerd Font", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font: 14px/1.5 system-ui, -apple-system, "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+  min-height: 100%;
+}
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+button, input, textarea {
+  font: inherit;
+  color: inherit;
+}
+.wrap {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 16px 18px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+header.top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.logo {
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: linear-gradient(135deg, var(--accent), var(--accent-alt));
+  color: #0b141a;
+  font-weight: 900;
+  font-size: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  letter-spacing: -0.04em;
+  flex-shrink: 0;
+}
+.brand h1 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.brand .sub {
+  font-size: 12px;
+  color: var(--fg-sec);
+}
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  color: var(--fg-sec);
+}
+.pill.ok { color: var(--success); border-color: #275847; background: #102922; }
+.pill.warn { color: var(--warning); border-color: #614820; background: #261d0f; }
+.pill.err { color: var(--danger); border-color: #632833; background: var(--danger-soft); }
+.pill.info { color: var(--accent); border-color: #1f4d56; background: var(--accent-soft); }
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--fg-muted);
+  display: inline-block;
+  flex-shrink: 0;
+}
+.dot.idle { background: var(--fg-muted); }
+.dot.run { background: var(--warning); box-shadow: 0 0 0 3px rgba(242, 184, 102, 0.28); }
+.dot.ok { background: var(--success); }
+.dot.ng { background: var(--danger); }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 13px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-alt);
+  color: var(--fg);
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.12s ease, border-color 0.12s ease, transform 0.08s ease;
+}
+.btn:hover:not(:disabled) { background: var(--surface-hover); border-color: var(--accent); }
+.btn:active:not(:disabled) { transform: scale(0.98); }
+.btn:disabled { opacity: 0.48; cursor: not-allowed; }
+.btn-primary {
+  background: linear-gradient(135deg, var(--accent), var(--accent-alt));
+  color: #081218;
+  border: 0;
+  font-weight: 800;
+}
+.btn-primary:hover:not(:disabled) { filter: brightness(1.06); }
+.btn-danger {
+  background: var(--danger-soft);
+  border-color: #6b2935;
+  color: var(--danger);
+}
+.btn-danger:hover:not(:disabled) { background: #4c212c; border-color: var(--danger); }
+.btn-sm { padding: 5px 10px; font-size: 12px; }
+.btn-claim {
+  width: 100%;
+  padding: 16px 18px;
+  font-size: 18px;
+  letter-spacing: 0.03em;
+  border-radius: 12px;
+  box-shadow: 0 6px 22px rgba(78, 168, 222, 0.25);
+}
+
+.input {
+  width: 100%;
+  padding: 9px 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 13.5px;
+  outline: none;
+}
+.input:focus { border-color: var(--accent); }
+.input-mono { font-family: var(--mono); font-size: 12.5px; }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.card-hd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.card-hd h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 14px;
+  align-items: start;
+}
+@media (max-width: 820px) {
+  .grid { grid-template-columns: 1fr; }
+}
+.col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.row > .grow { flex: 1; min-width: 0; }
+.stack { display: flex; flex-direction: column; gap: 8px; }
+.hidden { display: none !important; }
+.muted { color: var(--fg-sec); font-size: 12.5px; }
+.dim { color: var(--fg-muted); font-size: 12px; }
+
+/* Login card */
+.login-shell {
+  max-width: 460px;
+  margin: 24px auto;
+  width: 100%;
+}
+.field-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg-sec);
+  margin-bottom: 4px;
+}
+
+/* Usage Hero */
+.usage-hero {
+  background: linear-gradient(145deg, var(--surface-alt), #12202d);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.usage-value {
+  font-size: 34px;
+  font-weight: 800;
+  line-height: 1.15;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.usage-sub {
+  font-size: 13.5px;
+  color: var(--fg);
+  font-weight: 600;
+}
+.usage-desc {
+  font-size: 12.5px;
+  color: var(--fg-sec);
+}
+.kv-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+.kv {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 9px 11px;
+}
+.kv .k { font-size: 11px; color: var(--fg-muted); }
+.kv .v { font-size: 13px; font-weight: 600; word-break: break-word; margin-top: 2px; }
+
+/* Steps (oasis-lite style) */
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.steps li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+.steps li:last-child { border-bottom: 0; }
+.steps .lbl { flex: 1; font-weight: 600; }
+.steps .st { font-size: 12px; color: var(--fg-sec); }
+
+/* Status banner */
+.notice {
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+}
+.notice.ok { border-color: #275847; background: #102922; color: var(--success); }
+.notice.err { border-color: #632833; background: var(--danger-soft); color: var(--danger); }
+.notice.warn { border-color: #614820; background: #261d0f; color: var(--warning); }
+
+/* Spots & Toppings */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.chip:hover { border-color: var(--accent); background: var(--surface-hover); }
+.chip .del {
+  background: none;
+  border: 0;
+  color: var(--fg-muted);
+  cursor: pointer;
+  padding: 0 2px;
+  font-size: 13px;
+  line-height: 1;
+}
+.chip .del:hover { color: var(--danger); }
+
+.spot-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 240px;
+  overflow: auto;
+}
+.spot-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+.spot-item:hover { border-color: var(--border-strong); }
+.spot-meta { min-width: 0; flex: 1; }
+.spot-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.spot-sub { font-size: 11.5px; color: var(--fg-sec); font-family: var(--mono); }
+
+.toppings-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 8px;
+  max-height: 300px;
+  overflow: auto;
+}
+.topping {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 10px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.topping .t-name { font-size: 13px; font-weight: 700; }
+.topping .t-price { font-size: 12.5px; font-weight: 700; color: var(--accent); }
+.topping .t-desc { font-size: 11.5px; color: var(--fg-sec); }
+
+details.box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 10px 14px;
+}
+details.box summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--fg-sec);
+  user-select: none;
+}
+pre.log {
+  margin: 8px 0 0;
+  padding: 10px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  font: 11.5px/1.4 var(--mono);
+  color: var(--fg-sec);
+  max-height: 220px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.tabs {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+.tabs button.active {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <div class="logo">p</div>
+      <div>
+        <h1>povo Oasis &amp; データ管理</h1>
+        <div class="sub" id="account-sub">読み込み中…</div>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span class="pill" id="session-pill">未ログイン</span>
+      <button class="btn btn-sm" id="btn-refresh" type="button">更新</button>
+      <a class="btn btn-sm" id="link-official" href="#" target="_blank" rel="noopener noreferrer">公式 povo shop</a>
+      <button class="btn btn-sm btn-danger hidden" id="btn-logout" type="button">ログアウト</button>
+    </div>
+  </header>
+
+  <div id="global-notice" class="notice hidden"></div>
+
+  <!-- Login View -->
+  <section id="login-view" class="login-shell hidden">
+    <div class="card">
+      <div class="card-hd">
+        <h2>povo アカウントにログイン</h2>
+        <span class="pill info">Auth0 Email OTP</span>
+      </div>
+      <p class="muted" style="margin:0">
+        povo 2.0 登録メールアドレスに 6 桁の認証コードを送ってログインします。一度ログインするとリフレッシュトークンをローカル（<code>0600</code>）に保存し、次回から自動更新します。
+      </p>
+      <div class="stack">
+        <div>
+          <label class="field-label" for="login-email">メールアドレス</label>
+          <div class="row">
+            <input class="input grow" id="login-email" type="email" placeholder="example@gmail.com" autocomplete="email" />
+            <button class="btn btn-primary" id="btn-send-otp" type="button">コード送信</button>
+          </div>
+        </div>
+        <div id="otp-block" class="hidden">
+          <label class="field-label" for="login-otp">メールに届いた 6 桁コード</label>
+          <div class="row">
+            <input class="input input-mono grow" id="login-otp" type="text" inputmode="numeric" placeholder="123456" autocomplete="one-time-code" />
+            <button class="btn btn-primary" id="btn-verify-otp" type="button">ログイン</button>
+          </div>
+        </div>
+      </div>
+      <details style="margin-top:4px">
+        <summary class="dim" style="cursor:pointer">トークンを手動設定する（フォールバック）</summary>
+        <div class="stack" style="margin-top:8px">
+          <input class="input input-mono" id="manual-at" type="password" placeholder="access_token (Bearer 不要)" />
+          <input class="input input-mono" id="manual-rt" type="password" placeholder="refresh_token (任意)" />
+          <button class="btn btn-sm" id="btn-manual-token" type="button">トークンを保存して開始</button>
+        </div>
+      </details>
+    </div>
+  </section>
+
+  <!-- Main Dashboard View -->
+  <main id="main-view" class="grid hidden">
+    <!-- Left Column: Data Management -->
+    <div class="col">
+      <section class="card">
+        <div class="card-hd">
+          <h2>データ管理</h2>
+          <span class="dim" id="fetched-at"></span>
+        </div>
+        <div class="usage-hero">
+          <div class="dim">残りデータ容量</div>
+          <div class="usage-value" id="usage-title">--</div>
+          <div class="usage-sub" id="usage-subtitle">読み込み中…</div>
+          <div class="usage-desc" id="usage-desc"></div>
+        </div>
+        <div class="kv-grid" id="profile-grid"></div>
+        <div id="usage-extra" class="stack hidden"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-hd">
+          <h2>プロモコード / ギガチャージカード</h2>
+        </div>
+        <div class="row">
+          <input class="input input-mono grow" id="promo-code" type="text" placeholder="コードを入力" />
+          <button class="btn btn-primary" id="btn-apply-promo" type="button">適用</button>
+        </div>
+        <div id="promo-msg" class="muted"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-hd">
+          <h2>利用可能トッピング</h2>
+          <span class="dim" id="toppings-count"></span>
+        </div>
+        <div id="toppings-list" class="toppings-list">
+          <div class="dim">読み込み中…</div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Right Column: Data Oasis -->
+    <div class="col">
+      <section class="card">
+        <div class="card-hd">
+          <h2>povo Data Oasis</h2>
+          <span class="pill" id="oasis-pill">確認中…</span>
+        </div>
+
+        <button class="btn btn-primary btn-claim" id="btn-claim" type="button">データ取得 (0.1GB)</button>
+        <div id="oasis-msg" class="muted" style="text-align:center;min-height:1.3em"></div>
+
+        <ul class="steps">
+          <li id="step-auth"><span class="dot idle"></span><span class="lbl">認証</span><span class="st">未実施</span></li>
+          <li id="step-geo"><span class="dot idle"></span><span class="lbl">位置情報</span><span class="st">未実施</span></li>
+          <li id="step-claim"><span class="dot idle"></span><span class="lbl">データ取得</span><span class="st">未実施</span></li>
+        </ul>
+
+        <div class="stack" style="margin-top:2px">
+          <div class="card-hd">
+            <span class="field-label" style="margin:0">送信座標（対象スポット: 全国ローソン / 対象私鉄駅）</span>
+            <span class="dim" id="spot-active-label"></span>
+          </div>
+          <div class="row">
+            <input class="input input-mono grow" id="geo-lat" type="number" step="any" placeholder="緯度 lat (例: 35.6812)" />
+            <input class="input input-mono grow" id="geo-lng" type="number" step="any" placeholder="経度 lng (例: 139.7671)" />
+          </div>
+          <div class="row" style="flex-wrap:wrap">
+            <button class="btn btn-sm" id="btn-save-loc" type="button">座標を保存</button>
+            <button class="btn btn-sm" id="btn-fav-loc" type="button">★ お気に入り登録</button>
+            <button class="btn btn-sm" id="btn-browser-geo" type="button">現在地から最寄り検索</button>
+          </div>
+        </div>
+
+        <div id="fav-spots-wrap" class="stack hidden">
+          <span class="field-label" style="margin:0">お気に入りスポット</span>
+          <div class="chips" id="fav-spots"></div>
+        </div>
+
+        <div class="stack">
+          <label class="field-label" for="spot-query" style="margin:0">地名・駅名からローソン / 対象駅を検索 (OSM Overpass)</label>
+          <div class="row">
+            <input class="input grow" id="spot-query" type="text" placeholder="例: 渋谷駅、東京駅、横浜" />
+            <button class="btn" id="btn-spot-search" type="button">検索</button>
+          </div>
+          <div id="spot-search-status" class="dim"></div>
+          <div id="spot-results" class="spot-list"></div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Debug & Raw JSON -->
+  <details class="box" id="debug-box">
+    <summary>デバッグログ &amp; API レスポンス</summary>
+    <div class="row" style="margin-top:8px;flex-wrap:wrap">
+      <button class="btn btn-sm" id="btn-log-copy" type="button">ログをコピー</button>
+      <button class="btn btn-sm" id="btn-log-clear" type="button">ログ消去</button>
+      <button class="btn btn-sm" id="btn-token-refresh" type="button">トークン強制更新</button>
+    </div>
+    <pre class="log" id="debug-log"></pre>
+    <div class="tabs">
+      <button class="btn btn-sm active" data-raw="usage" type="button">usage-details</button>
+      <button class="btn btn-sm" data-raw="profile" type="button">profile</button>
+      <button class="btn btn-sm" data-raw="validate" type="button">oasis validate</button>
+      <button class="btn btn-sm" data-raw="toppings" type="button">eligible_toppings</button>
+    </div>
+    <pre class="log" id="raw-json">{}</pre>
+  </details>
+</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const logs = [];
+  let sessionInfo = null;
+  let dashboard = null;
+  let activeRawTab = "usage";
+  let currentPromoId = "670f9fbb4af32b0012ce9d8a";
+
+  const nowTime = () => new Date().toLocaleTimeString("ja-JP", { hour12: false });
+  function dbg(msg) {
+    logs.unshift(`[${nowTime()}] ${msg}`);
+    if (logs.length > 200) logs.length = 200;
+    $("debug-log").textContent = logs.join("\n");
+  }
+
+  function showNotice(text, kind = "") {
+    const el = $("global-notice");
+    if (!text) {
+      el.className = "notice hidden";
+      el.textContent = "";
+      return;
+    }
+    el.className = `notice ${kind}`.trim();
+    el.textContent = text;
+  }
+
+  function setStep(id, st, detail = "") {
+    const li = $("step-" + id);
+    if (!li) return;
+    const labels = { idle: "未実施", run: "通信中", ok: "完了", ng: "失敗" };
+    li.querySelector(".dot").className = "dot " + st;
+    li.querySelector(".st").textContent = detail ? `${labels[st] || st} · ${detail}` : (labels[st] || st);
+  }
+
+  async function api(path, opts = {}) {
+    const init = {
+      method: opts.method || "GET",
+      headers: { "Content-Type": "application/json" },
+    };
+    if (opts.body !== undefined) init.body = JSON.stringify(opts.body);
+    dbg(`${init.method} ${path}`);
+    const res = await fetch(path, init);
+    const data = await res.json().catch(() => ({ ok: false, error: `HTTP ${res.status}` }));
+    if (!res.ok && data.ok === undefined) data.ok = false;
+    return { status: res.status, data };
+  }
+
+  function esc(s) {
+    return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  function renderSession(s) {
+    sessionInfo = s;
+    $("link-official").href = s.shop_url || "https://shop.povo.jp/";
+    if (s.default_promo_id) currentPromoId = s.default_promo_id;
+
+    if (s.logged_in) {
+      $("login-view").classList.add("hidden");
+      $("main-view").classList.remove("hidden");
+      $("btn-logout").classList.remove("hidden");
+      $("account-sub").textContent = s.email || "ログイン済み";
+      const pill = $("session-pill");
+      pill.textContent = s.has_refresh_token ? "ログイン中（自動更新可）" : "ログイン中";
+      pill.className = "pill ok";
+    } else {
+      $("login-view").classList.remove("hidden");
+      $("main-view").classList.add("hidden");
+      $("btn-logout").classList.add("hidden");
+      $("account-sub").textContent = "povo アカウント未ログイン";
+      const pill = $("session-pill");
+      pill.textContent = "未ログイン";
+      pill.className = "pill";
+    }
+
+    const cfg = s.config || {};
+    if (cfg.lat !== undefined && cfg.lat !== null && !$("geo-lat").value) {
+      $("geo-lat").value = String(cfg.lat);
+    }
+    if (cfg.lng !== undefined && cfg.lng !== null && !$("geo-lng").value) {
+      $("geo-lng").value = String(cfg.lng);
+    }
+    if (cfg.spot_label) {
+      $("spot-active-label").textContent = cfg.spot_label;
+    }
+    renderSavedSpots(cfg.saved_spots || []);
+  }
+
+  function renderSavedSpots(spots) {
+    const wrap = $("fav-spots-wrap");
+    const box = $("fav-spots");
+    if (!spots.length) {
+      wrap.classList.add("hidden");
+      box.innerHTML = "";
+      return;
+    }
+    wrap.classList.remove("hidden");
+    box.innerHTML = "";
+    for (const sp of spots) {
+      const el = document.createElement("div");
+      el.className = "chip";
+      el.innerHTML = `<span>${esc(sp.kind ? `[${sp.kind}] ` : "")}${esc(sp.name)}</span><button class="del" title="削除" type="button">&times;</button>`;
+      el.onclick = async (ev) => {
+        if (ev.target.classList.contains("del")) return;
+        applySpot(sp.lat, sp.lng, sp.name);
+      };
+      el.querySelector(".del").onclick = async (ev) => {
+        ev.stopPropagation();
+        const { data } = await api(`/api/config/spots?id=${encodeURIComponent(sp.id)}`, { method: "DELETE" });
+        if (data.ok && data.config) renderSavedSpots(data.config.saved_spots || []);
+      };
+      box.appendChild(el);
+    }
+  }
+
+  async function applySpot(lat, lng, label) {
+    $("geo-lat").value = String(lat);
+    $("geo-lng").value = String(lng);
+    $("spot-active-label").textContent = label || "";
+    const { data } = await api("/api/config/location", {
+      method: "POST",
+      body: { lat: Number(lat), lng: Number(lng), label: label || "" },
+    });
+    if (data.ok) {
+      dbg(`spot set: ${label || "manual"} (${lat}, ${lng})`);
+      $("oasis-msg").textContent = label ? `座標を設定: ${label}` : "座標を保存しました";
+    }
+  }
+
+  function renderRawTab() {
+    if (!dashboard) {
+      $("raw-json").textContent = "{}";
+      return;
+    }
+    const target = dashboard[activeRawTab];
+    $("raw-json").textContent = JSON.stringify(target || {}, null, 2);
+  }
+
+  function pickFirst(obj, keys) {
+    if (!obj || typeof obj !== "object") return "";
+    for (const k of keys) {
+      if (obj[k] !== undefined && obj[k] !== null && obj[k] !== "") return obj[k];
+    }
+    return "";
+  }
+
+  function renderDashboard(d) {
+    dashboard = d;
+    $("fetched-at").textContent = `更新: ${nowTime()}`;
+
+    // 1. Usage details
+    const uResp = d.usage || {};
+    const uBody = uResp.body || {};
+    const uRes = uBody.result || uBody.data || uBody;
+    const gauge = (uRes && uRes.gauge) || {};
+    if (uResp.ok) {
+      $("usage-title").textContent = gauge.title || pickFirst(uRes, ["remaining_data", "balance", "data_remaining"]) || "取得済み";
+      $("usage-subtitle").textContent = gauge.subtitle || "";
+      $("usage-desc").textContent = gauge.description || "";
+    } else {
+      $("usage-title").textContent = "取得失敗";
+      $("usage-subtitle").textContent = uResp.error || `HTTP ${uResp.status || 0}`;
+      $("usage-desc").textContent = "セッション切れの場合はログアウト→再ログインをお試しください。";
+    }
+
+    // Extra usage buckets / details if present in result
+    const extraEl = $("usage-extra");
+    extraEl.innerHTML = "";
+    const detailArrays = [];
+    if (uRes && typeof uRes === "object") {
+      for (const [k, v] of Object.entries(uRes)) {
+        if (Array.isArray(v) && v.length > 0 && typeof v[0] === "object") {
+          detailArrays.push([k, v]);
+        }
+      }
+    }
+    if (detailArrays.length > 0) {
+      extraEl.classList.remove("hidden");
+      for (const [k, arr] of detailArrays) {
+        const title = document.createElement("div");
+        title.className = "field-label";
+        title.style.margin = "4px 0 0";
+        title.textContent = k;
+        extraEl.appendChild(title);
+        for (const item of arr.slice(0, 10)) {
+          const card = document.createElement("div");
+          card.className = "kv";
+          const name = pickFirst(item, ["name", "title", "label", "description", "plan_name"]) || JSON.stringify(item).slice(0, 60);
+          const sub = pickFirst(item, ["remaining", "value", "expiry", "expiry_date", "valid_until", "status"]);
+          card.innerHTML = `<div class="v">${esc(name)}</div>${sub ? `<div class="k">${esc(sub)}</div>` : ""}`;
+          extraEl.appendChild(card);
+        }
+      }
+    } else {
+      extraEl.classList.add("hidden");
+    }
+
+    // 2. Profile
+    const pGrid = $("profile-grid");
+    pGrid.innerHTML = "";
+    const pResp = d.profile || {};
+    const pRes = (pResp.body && (pResp.body.result || pResp.body.data || pResp.body)) || {};
+    const telco = pRes.telco || pRes.telco_details || pRes.subscription || {};
+    const kvs = [
+      ["メールアドレス", pickFirst(pRes, ["email", "user_email"]) || (sessionInfo && sessionInfo.email) || ""],
+      ["電話番号 / MSISDN", pickFirst(telco, ["msisdn", "phone_number", "contact_number"]) || pickFirst(pRes, ["msisdn", "phone_number", "contact_number"])],
+      ["回線ステータス", pickFirst(telco, ["status", "sim_status", "plan_status"]) || pickFirst(pRes, ["status", "account_status"])],
+      ["プラン", pickFirst(telco, ["plan_name", "plan_type"]) || pickFirst(pRes, ["plan_name", "plan_type"])],
+    ].filter(([, v]) => v !== "");
+    for (const [k, v] of kvs) {
+      const box = document.createElement("div");
+      box.className = "kv";
+      box.innerHTML = `<div class="k">${esc(k)}</div><div class="v">${esc(v)}</div>`;
+      pGrid.appendChild(box);
+    }
+
+    // 3. Data Oasis validate
+    const o = d.oasis || {};
+    if (o.promotion_id) currentPromoId = o.promotion_id;
+    const oPill = $("oasis-pill");
+    oPill.textContent = o.label || "不明";
+    if (o.state === "active") oPill.className = "pill ok";
+    else if (o.state === "used_today" || o.state === "used_month") oPill.className = "pill warn";
+    else if (o.state === "error" || o.state === "not_exist") oPill.className = "pill err";
+    else oPill.className = "pill";
+
+    setStep("auth", uResp.ok || (d.validate && d.validate.ok) ? "ok" : "idle");
+
+    // 4. Eligible Toppings
+    const tBox = $("toppings-list");
+    tBox.innerHTML = "";
+    const tResp = d.toppings || {};
+    const tBody = tResp.body || {};
+    const tRes = tBody.result || tBody.data || tBody;
+    let toppings = [];
+    if (Array.isArray(tRes)) toppings = tRes;
+    else if (tRes && Array.isArray(tRes.eligible_toppings)) toppings = tRes.eligible_toppings;
+    else if (tRes && Array.isArray(tRes.toppings)) toppings = tRes.toppings;
+    else if (tRes && Array.isArray(tRes.products)) toppings = tRes.products;
+
+    $("toppings-count").textContent = toppings.length ? `${toppings.length} 件` : "";
+    if (!tResp.ok) {
+      tBox.innerHTML = `<div class="dim">取得失敗: ${esc(tResp.error || `HTTP ${tResp.status || 0}`)}</div>`;
+    } else if (!toppings.length) {
+      tBox.innerHTML = `<div class="dim">表示可能なトッピングはありません</div>`;
+    } else {
+      for (const item of toppings) {
+        const name = pickFirst(item, ["name", "title", "display_name"]) || "トッピング";
+        const priceRaw = pickFirst(item, ["price", "amount", "display_price"]);
+        const price = priceRaw !== "" ? (typeof priceRaw === "number" ? `¥${priceRaw.toLocaleString("ja-JP")}` : String(priceRaw)) : "";
+        const desc = pickFirst(item, ["description", "subtitle", "validity"]);
+        const el = document.createElement("div");
+        el.className = "topping";
+        el.innerHTML = `<div class="t-name">${esc(name)}</div>${price ? `<div class="t-price">${esc(price)}</div>` : ""}${desc ? `<div class="t-desc">${esc(desc)}</div>` : ""}`;
+        tBox.appendChild(el);
+      }
+    }
+
+    renderRawTab();
+  }
+
+  async function loadDashboard() {
+    if (!sessionInfo || !sessionInfo.logged_in) return;
+    $("btn-refresh").disabled = true;
+    showNotice("");
+    try {
+      const { status, data } = await api("/api/dashboard");
+      if (data.session) renderSession(data.session);
+      if (!data.ok) {
+        dbg(`dashboard failed: ${status} ${data.error || ""}`);
+        showNotice(`データ取得エラー: ${data.error || `HTTP ${status}`}`, "err");
+        return;
+      }
+      renderDashboard(data.dashboard);
+      dbg("dashboard updated");
+    } finally {
+      $("btn-refresh").disabled = false;
+    }
+  }
+
+  async function init() {
+    const { data } = await api("/api/session");
+    if (data.ok && data.session) {
+      renderSession(data.session);
+      if (data.session.logged_in) {
+        await loadDashboard();
+      }
+    }
+  }
+
+  // Auth handlers
+  $("btn-send-otp").onclick = async () => {
+    const email = $("login-email").value.trim();
+    if (!email) return showNotice("メールアドレスを入力してください", "warn");
+    $("btn-send-otp").disabled = true;
+    showNotice("");
+    try {
+      const { data } = await api("/api/auth/otp/start", { method: "POST", body: { email } });
+      if (!data.ok) return showNotice(`認証コード送信失敗: ${data.error}`, "err");
+      $("otp-block").classList.remove("hidden");
+      $("login-otp").focus();
+      showNotice(`${email} に認証コードを送信しました。メールを確認してください。`, "ok");
+    } finally {
+      $("btn-send-otp").disabled = false;
+    }
+  };
+
+  $("btn-verify-otp").onclick = async () => {
+    const email = $("login-email").value.trim();
+    const otp = $("login-otp").value.trim();
+    if (!email || !otp) return showNotice("メールアドレスとコードを入力してください", "warn");
+    $("btn-verify-otp").disabled = true;
+    showNotice("");
+    try {
+      const { data } = await api("/api/auth/otp/verify", { method: "POST", body: { email, otp } });
+      if (!data.ok) return showNotice(`ログイン失敗: ${data.error}`, "err");
+      showNotice("ログインしました", "ok");
+      renderSession(data.session);
+      await loadDashboard();
+    } finally {
+      $("btn-verify-otp").disabled = false;
+    }
+  };
+
+  $("login-otp").onkeydown = (e) => { if (e.key === "Enter") $("btn-verify-otp").click(); };
+  $("login-email").onkeydown = (e) => { if (e.key === "Enter") $("btn-send-otp").click(); };
+
+  $("btn-manual-token").onclick = async () => {
+    const access_token = $("manual-at").value.trim();
+    const refresh_token = $("manual-rt").value.trim();
+    const email = $("login-email").value.trim();
+    const { data } = await api("/api/auth/token", {
+      method: "POST",
+      body: { access_token, refresh_token, email },
+    });
+    if (!data.ok) return showNotice(`トークン設定失敗: ${data.error}`, "err");
+    showNotice("トークンを保存しました", "ok");
+    renderSession(data.session);
+    await loadDashboard();
+  };
+
+  $("btn-logout").onclick = async () => {
+    const { data } = await api("/api/auth/logout", { method: "POST" });
+    if (data.ok && data.session) {
+      dashboard = null;
+      renderSession(data.session);
+      showNotice("ログアウトしました", "");
+    }
+  };
+
+  $("btn-refresh").onclick = () => loadDashboard();
+
+  $("btn-token-refresh").onclick = async () => {
+    const { data } = await api("/api/auth/refresh", { method: "POST" });
+    if (!data.ok) return showNotice(`トークン更新失敗: ${data.error}`, "err");
+    renderSession(data.session);
+    showNotice("トークンを更新しました", "ok");
+    await loadDashboard();
+  };
+
+  // Data Oasis claim
+  $("btn-claim").onclick = async () => {
+    const lat = Number($("geo-lat").value);
+    const lng = Number($("geo-lng").value);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || $("geo-lat").value.trim() === "" || $("geo-lng").value.trim() === "") {
+      setStep("geo", "ng", "未設定");
+      $("oasis-msg").textContent = "先に下のスポット検索または緯度・経度を設定してください";
+      return;
+    }
+    $("btn-claim").disabled = true;
+    setStep("auth", "ok");
+    setStep("geo", "ok", `${lat.toFixed(4)}, ${lng.toFixed(4)}`);
+    setStep("claim", "run");
+    $("oasis-msg").textContent = "データ取得を送信中…";
+    try {
+      const { data } = await api("/api/oasis/claim", {
+        method: "POST",
+        body: {
+          lat,
+          lng,
+          promotion_id: currentPromoId,
+          spot_label: $("spot-active-label").textContent || "",
+        },
+      });
+      dbg(`claim -> ok=${data.ok} status=${data.claim && data.claim.status} err=${data.error || ""}`);
+      if (!data.ok) {
+        setStep("claim", "ng", (data.error || "失敗").slice(0, 36));
+        $("oasis-msg").textContent = `取得失敗: ${data.error || "不明なエラー"}`;
+        showNotice(`Data Oasis 取得失敗: ${data.error || "不明なエラー"}`, "err");
+        return;
+      }
+      setStep("claim", "ok", "0.1GB 取得");
+      $("oasis-msg").textContent = "データ取得に成功しました！残量を更新中…";
+      showNotice("Data Oasis のデータ取得に成功しました！", "ok");
+      await loadDashboard();
+    } finally {
+      $("btn-claim").disabled = false;
+    }
+  };
+
+  // Location & Spot Search
+  $("btn-save-loc").onclick = async () => {
+    const lat = Number($("geo-lat").value);
+    const lng = Number($("geo-lng").value);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      return showNotice("緯度・経度を数値で入力してください", "warn");
+    }
+    await applySpot(lat, lng, $("spot-active-label").textContent || "手動座標");
+  };
+
+  $("btn-fav-loc").onclick = async () => {
+    const lat = Number($("geo-lat").value);
+    const lng = Number($("geo-lng").value);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+      return showNotice("先に緯度・経度を設定してください", "warn");
+    }
+    const defName = $("spot-active-label").textContent || `スポット (${lat.toFixed(4)}, ${lng.toFixed(4)})`;
+    const name = prompt("お気に入りスポット名", defName);
+    if (!name) return;
+    const { data } = await api("/api/config/spots", {
+      method: "POST",
+      body: { name: name.trim(), lat, lng },
+    });
+    if (data.ok && data.config) {
+      renderSavedSpots(data.config.saved_spots || []);
+      $("spot-active-label").textContent = name.trim();
+      dbg(`saved favorite spot: ${name.trim()}`);
+    }
+  };
+
+  function renderSpotResults(spots) {
+    const box = $("spot-results");
+    box.innerHTML = "";
+    if (!spots.length) {
+      box.innerHTML = `<div class="dim">周辺に対象スポット（ローソン／対象私鉄駅）が見つかりませんでした</div>`;
+      return;
+    }
+    for (const sp of spots) {
+      const dist = sp.distance_m < 1000 ? `${Math.round(sp.distance_m)}m` : `${(sp.distance_m / 1000).toFixed(1)}km`;
+      const row = document.createElement("div");
+      row.className = "spot-item";
+      row.innerHTML = `
+        <div class="spot-meta">
+          <div class="spot-name">[${esc(sp.kind)}] ${esc(sp.name)} <span class="dim">(${esc(dist)})</span></div>
+          <div class="spot-sub">${sp.lat.toFixed(6)}, ${sp.lng.toFixed(6)}</div>
+        </div>
+        <div class="row">
+          <button class="btn btn-sm btn-use" type="button">選択</button>
+          <button class="btn btn-sm btn-star" type="button" title="お気に入り登録">★</button>
+        </div>
+      `;
+      row.querySelector(".btn-use").onclick = () => applySpot(sp.lat, sp.lng, `${sp.kind}: ${sp.name}`);
+      row.querySelector(".btn-star").onclick = async () => {
+        const { data } = await api("/api/config/spots", {
+          method: "POST",
+          body: { name: sp.name, kind: sp.kind, lat: sp.lat, lng: sp.lng },
+        });
+        if (data.ok && data.config) renderSavedSpots(data.config.saved_spots || []);
+      };
+      box.appendChild(row);
+    }
+  }
+
+  $("btn-spot-search").onclick = async () => {
+    const query = $("spot-query").value.trim();
+    if (!query) return;
+    $("btn-spot-search").disabled = true;
+    $("spot-search-status").textContent = "OSM で検索中…";
+    try {
+      const { data } = await api("/api/spots/search", { method: "POST", body: { query } });
+      if (!data.ok) {
+        $("spot-search-status").textContent = `検索失敗: ${data.error}`;
+        return;
+      }
+      const p = data.places && data.places[0];
+      $("spot-search-status").textContent = p
+        ? `基準: ${p.display_name.slice(0, 60)} → ${(data.spots || []).length} 件`
+        : "該当する地名が見つかりませんでした";
+      renderSpotResults(data.spots || []);
+    } finally {
+      $("btn-spot-search").disabled = false;
+    }
+  };
+  $("spot-query").onkeydown = (e) => { if (e.key === "Enter") $("btn-spot-search").click(); };
+
+  $("btn-browser-geo").onclick = () => {
+    if (!navigator.geolocation) {
+      $("spot-search-status").textContent = "ブラウザの位置情報 API が使えません（上の地名検索をご利用ください）";
+      return;
+    }
+    $("btn-browser-geo").disabled = true;
+    $("spot-search-status").textContent = "ブラウザから現在地を取得中…";
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        try {
+          const { latitude: lat, longitude: lng } = pos.coords;
+          dbg(`browser geo: ${lat.toFixed(5)}, ${lng.toFixed(5)}`);
+          $("spot-search-status").textContent = `現在地 (${lat.toFixed(4)}, ${lng.toFixed(4)}) の最寄りスポットを検索中…`;
+          const { data } = await api("/api/spots/nearby", { method: "POST", body: { lat, lng } });
+          if (!data.ok) {
+            $("spot-search-status").textContent = `検索失敗: ${data.error}`;
+            return;
+          }
+          const spots = data.spots || [];
+          $("spot-search-status").textContent = `最寄りスポット ${spots.length} 件`;
+          renderSpotResults(spots);
+          if (spots[0]) {
+            await applySpot(spots[0].lat, spots[0].lng, `${spots[0].kind}: ${spots[0].name}`);
+          }
+        } finally {
+          $("btn-browser-geo").disabled = false;
+        }
+      },
+      (err) => {
+        $("btn-browser-geo").disabled = false;
+        $("spot-search-status").textContent = `現在地取得失敗 (${err.message}) — 上の地名・駅名検索をご利用ください`;
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 }
+    );
+  };
+
+  // Promo code
+  $("btn-apply-promo").onclick = async () => {
+    const code = $("promo-code").value.trim();
+    if (!code) return;
+    $("btn-apply-promo").disabled = true;
+    $("promo-msg").textContent = "適用中…";
+    try {
+      const { data } = await api("/api/promo/apply", { method: "POST", body: { code } });
+      if (!data.ok) {
+        $("promo-msg").textContent = `適用失敗: ${data.error}`;
+        return;
+      }
+      $("promo-msg").textContent = "適用しました！残量を更新します…";
+      $("promo-code").value = "";
+      await loadDashboard();
+    } finally {
+      $("btn-apply-promo").disabled = false;
+    }
+  };
+
+  // Debug tabs & log controls
+  document.querySelectorAll(".tabs button[data-raw]").forEach((btn) => {
+    btn.onclick = () => {
+      document.querySelectorAll(".tabs button[data-raw]").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      activeRawTab = btn.dataset.raw;
+      renderRawTab();
+    };
+  });
+  $("btn-log-clear").onclick = () => { logs.length = 0; $("debug-log").textContent = ""; };
+  $("btn-log-copy").onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(logs.join("\n"));
+      dbg("copied logs");
+    } catch {
+      dbg("clipboard copy failed");
+    }
+  };
+
+  init();
+})();
+</script>
+</body>
+</html>

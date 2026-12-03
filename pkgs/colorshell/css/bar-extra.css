@@ -378,3 +378,20 @@
 .bar-container .x-likes.on .xl-label {
   color: #52d699;
 }
+
+/* povo Data Oasis & data management launcher pill */
+.bar-container .povo-oasis {
+  padding: 0 7px;
+}
+.bar-container .povo-oasis image {
+  -gtk-icon-size: 13px;
+  color: #56d4c8;
+}
+.bar-container .povo-oasis .povo-label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #56d4c8;
+}
+.bar-container .povo-oasis:hover {
+  background: var(--bg-secondary);
+}

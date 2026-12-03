@@ -141,3 +141,8 @@ export function openCheatsheet(): void {
     const cmd = GLib.getenv("COLORSHELL_CHEATSHEET_CMD") || "hypr-cheatsheet";
     execApp(cmd);
 }
+
+export function openPovoOasis(): void {
+    const cmd = GLib.getenv("COLORSHELL_POVO_CMD") || "povo-oasis web";
+    execApp(cmd);
+}

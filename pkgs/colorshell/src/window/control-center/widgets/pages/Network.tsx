@@ -2,7 +2,7 @@ import { Gtk } from "ags/gtk4";
 import Page from "../Page";
 import Windows from "../../../../window";
 import Notifications from "../../../../modules/notifications";
-import { openNmtui } from "../../../../modules/sysstats";
+import { openNmtui, openPovoOasis } from "../../../../modules/sysstats";
 import { variableToBoolean } from "../../../../modules/utils";
 import { createBinding, createComputed, createState, For, With } from "ags";
 import { execAsync } from "ags/process";
@@ -287,6 +287,13 @@ export const PageNetwork = () => {
                     : [],
             )}
             bottomButtons={[
+                {
+                    label: "povo Data Oasis / データ管理",
+                    actionClicked: () => {
+                        Windows.getDefault().close("control-center");
+                        openPovoOasis();
+                    },
+                },
                 {
                     label: "nmtui を端末で開く",
                     actionClicked: () => {

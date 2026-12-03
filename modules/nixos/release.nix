@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "agent-card-summary" ];
+  system.nixos.tags = [ "povo-oasis" ];
 }
