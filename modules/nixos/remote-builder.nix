@@ -1,5 +1,8 @@
 # Offload Nix builds to WSL2 on the LAN Windows box (Tailscale: galleria-mitac).
-# Local max-jobs stay enabled so builds fall back here if the remote is down.
+# Disabled by default (`distributedBuilds = false`) so ordinary builds stay
+# local and never stall waiting on a powered-off host. `/etc/nix/machines`,
+# the SSH Host entry, and the agenix key stay wired up so builds can opt in
+# explicitly via `rebuild --remote` or `--builders @/etc/nix/machines`.
 #
 # One-time on the builder: Nix + sshd (port 2222), this host's pubkey in
 # authorized_keys, user in trusted-users. Key is decrypted via agenix at
@@ -7,7 +10,7 @@
 #
 # nix.conf `connect-timeout` applies only to HTTP substituters (curl), not to
 # SSH builders (NixOS/nix#7459). The Host block and NIX_SSHOPTS cap each SSH
-# attempt so a powered-off GALLERIA fails in seconds instead of minutes.
+# attempt so an opted-in build fails over in seconds if GALLERIA is offline.
 
 { config, ... }:
 
@@ -50,8 +53,14 @@ in
   systemd.services.nix-daemon.environment.NIX_SSHOPTS = nixSshOpts;
 
   nix = {
-    distributedBuilds = true;
+    # Opt-in only: NixOS writes `builders =` in nix.conf while still generating
+    # `/etc/nix/machines`, so callers can enable it per invocation with
+    # `--builders @/etc/nix/machines` (e.g. `rebuild --remote`).
+    distributedBuilds = false;
     settings = {
+      # Allow wheel users (e.g. `nh` / `nix build` via `rebuild --remote`) to
+      # pass `--builders @/etc/nix/machines` to nix-daemon.
+      trusted-users = [ "@wheel" ];
       builders-use-substitutes = true;
       # Fail over to local builds quickly when WSL is asleep / offline.
       # Affects substituters (curl) only; SSH timeouts are set above.

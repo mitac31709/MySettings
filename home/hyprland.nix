@@ -1420,6 +1420,12 @@ let
     }
     {
       section = "NixOS";
+      label = "適用（WSL リモートビルダー有効）";
+      run = "rebuild --remote";
+      mode = "term";
+    }
+    {
+      section = "NixOS";
       label = "注: hiragino-otf があるとき rebuild は --impure";
     }
     {

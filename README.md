@@ -191,7 +191,7 @@ GUI インストーラを経由せず、USB のターミナルから直接この
 5. **ヒラギノフォント（任意）**:
    `/home/mitac/.local/share/fonts/hiragino-otf/` に OTF ファイルを配置し、`rebuild` を実行する（ディレクトリが存在すると `rebuild` が自動で `--impure` を付けて同梱します）。
 6. **その他の任意設定と実機確認**:
-   - **リモートビルダー**（`modules/nixos/remote-builder.nix`）: `id-wsl-builder.age` を登録済みなら `/run/agenix/id-wsl-builder-root`（`nix-daemon` 用）と `/run/agenix/id-wsl-builder-user`（`ssh` / `~/.ssh/id_wsl_builder`）が自動展開されます（公開鍵は `galleria-mitac` 側へ登録）。`nix.conf` の `connect-timeout` はバイナリキャッシュ（curl）にしか効かないため、GALLERIA の電源が切れていると SSH が分単位で待ち続けることがあります。SSH 側に `ConnectTimeout=5` を置き、`nix-daemon` にも同じ値を `NIX_SSHOPTS` で渡すので、つながらなければ数秒で諦めてこのマシンだけでビルドを続けます。いま動いているビルドをすぐローカルだけにしたいときは、`sudo nixos-rebuild switch --flake .#vaio --impure --option builders ""` を実行。vaio はメモリ 15GiB のため、同時ジョブは 2、1 ジョブあたりの CPU は 4 に抑えています（リモート側の `maxJobs` は 8 のまま）。
+   - **リモートビルダー**（`modules/nixos/remote-builder.nix`）: `id-wsl-builder.age` を登録済みなら `/run/agenix/id-wsl-builder-root`（`nix-daemon` 用）と `/run/agenix/id-wsl-builder-user`（`ssh` / `~/.ssh/id_wsl_builder`）および `/etc/nix/machines` が自動展開されます（公開鍵は `galleria-mitac` 側へ登録）。通常はローカルのみでビルドするよう `nix.distributedBuilds = false`（オプトイン）にしており、リモートビルダーを使いたいときだけ `rebuild --remote`（または任意の `nix` コマンドに `--builders @/etc/nix/machines`）を指定します（`@wheel` を `trusted-users` に含めてあるため一般ユーザーから指定可能）。`nix.conf` の `connect-timeout` はバイナリキャッシュ（curl）にしか効かないため、SSH 側と `nix-daemon` の `NIX_SSHOPTS` にも `ConnectTimeout=5` を渡し、明示有効化時に GALLERIA が落ちていても数秒でローカルへフォールバックします。vaio はメモリ 15GiB のため、同時ジョブは 2、1 ジョブあたりの CPU は 4 に抑えています（リモート側の `maxJobs` は 8 のまま）。
    - **dsh-TUI**: `npm i -g @deepseek-ai/dsh @deepseek-harness-tui/dsh-tui`
    - **ハードウェア確認**: 下記「VAIO オーディオ確認」「Chromebook オーディオ確認」「VA-API / Parsec 確認」を実行する。
 

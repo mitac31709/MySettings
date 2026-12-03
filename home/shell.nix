@@ -65,7 +65,32 @@ in
 
       rebuild() {
         local defaultTarget=${lib.escapeShellArg defaultHost}
-        local target="''${1:-$defaultTarget}"
+        local target=""
+        local useRemote=0
+        local arg
+        for arg in "$@"; do
+          case "$arg" in
+            -r|--remote)
+              useRemote=1
+              ;;
+            -h|--help)
+              printf 'usage: rebuild [--remote|-r] [host]\n'
+              return 0
+              ;;
+            -*)
+              printf 'rebuild: unknown option: %s\nusage: rebuild [--remote|-r] [host]\n' "$arg" >&2
+              return 2
+              ;;
+            *)
+              if [ -n "$target" ]; then
+                printf 'rebuild: unexpected argument: %s\nusage: rebuild [--remote|-r] [host]\n' "$arg" >&2
+                return 2
+              fi
+              target="$arg"
+              ;;
+          esac
+        done
+        target="''${target:-$defaultTarget}"
         local flakePath=${lib.escapeShellArg repoPath}
         # Ask for the password on the real TTY so nh's later sudo is cached.
         sudo -v || return $?
@@ -80,8 +105,19 @@ in
         # --impure only when the OTFs are actually on disk (nh 4.5 forwards
         # args after -- to nix).
         local -a nhArgs=(os switch "$flakePath" -H "$target")
+        local -a nixArgs=()
         if [ -d ${lib.escapeShellArg hiraginoDir} ]; then
-          nhArgs+=(-- --impure)
+          nixArgs+=(--impure)
+        fi
+        if [ "$useRemote" -eq 1 ]; then
+          if [ ! -r /etc/nix/machines ]; then
+            printf 'rebuild: /etc/nix/machines not found; cannot enable remote builder\n' >&2
+            return 1
+          fi
+          nixArgs+=(--builders '@/etc/nix/machines')
+        fi
+        if [ "''${#nixArgs[@]}" -gt 0 ]; then
+          nhArgs+=(-- "''${nixArgs[@]}")
         fi
         "$nh" "''${nhArgs[@]}"
         local rc=$?
