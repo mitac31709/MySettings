@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "vaio-lte-mbim" ];
+  system.nixos.tags = [ "bmp-mpv-float" ];
 }
