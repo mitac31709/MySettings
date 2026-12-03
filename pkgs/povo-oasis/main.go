@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-const appVersion = "1.0.0"
+const appVersion = "1.1.0"
 
 func main() {
 	if err := run(os.Args[1:]); err != nil {
@@ -93,19 +93,48 @@ func pidFilePath() string {
 	return filepath.Join(resolveStateDir(), "server.pid")
 }
 
-func isServerHealthy(addr string) bool {
+type healthStatus struct {
+	OK      bool   `json:"ok"`
+	Service string `json:"service"`
+	Version string `json:"version"`
+}
+
+func probeServer(addr string) (healthStatus, bool) {
 	cli := &http.Client{Timeout: 800 * time.Millisecond}
 	resp, err := cli.Get("http://" + addr + "/api/health")
 	if err != nil {
-		return false
+		return healthStatus{}, false
 	}
 	defer resp.Body.Close()
-	return resp.StatusCode == http.StatusOK
+	if resp.StatusCode != http.StatusOK {
+		return healthStatus{}, false
+	}
+	var st healthStatus
+	if err := json.NewDecoder(resp.Body).Decode(&st); err != nil {
+		return healthStatus{}, false
+	}
+	return st, st.OK && st.Service == "povo-oasis"
+}
+
+func isServerHealthy(addr string) bool {
+	st, ok := probeServer(addr)
+	return ok && st.Version == appVersion
 }
 
 func ensureServerRunning(addr string) error {
-	if isServerHealthy(addr) {
-		return nil
+	if st, ok := probeServer(addr); ok {
+		if st.Version == appVersion {
+			return nil
+		}
+		// Restart outdated background server after an upgrade.
+		_ = cmdStop()
+		deadline := time.Now().Add(2 * time.Second)
+		for time.Now().Before(deadline) {
+			if _, alive := probeServer(addr); !alive {
+				break
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
 	}
 	exe, err := os.Executable()
 	if err != nil {

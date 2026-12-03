@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -110,5 +111,25 @@ func TestServerHealthAndCSRF(t *testing.T) {
 	h.ServeHTTP(recBad, reqBad)
 	if recBad.Code != http.StatusForbidden {
 		t.Fatalf("csrf status=%d, want 403", recBad.Code)
+	}
+}
+
+func TestParseAuth0LoginConfig(t *testing.T) {
+	rawCfg := `{"extraParams":{"state":"hKFo2TestState","nonce":"n1","_csrf":"csrfTok123","_intstate":"deprecated"}}`
+	encoded := base64.StdEncoding.EncodeToString([]byte(rawCfg))
+	html := []byte(`<script>var config = JSON.parse(decodeURIComponent(escape(window.atob("` + encoded + `"))));</script>`)
+	st, csrf, intSt, err := parseAuth0LoginConfig(html)
+	if err != nil {
+		t.Fatalf("unexpected err: %v", err)
+	}
+	if st != "hKFo2TestState" || csrf != "csrfTok123" || intSt != "deprecated" {
+		t.Fatalf("got state=%q csrf=%q intState=%q", st, csrf, intSt)
+	}
+}
+
+func TestGeneratePKCE(t *testing.T) {
+	v, ch := generatePKCE()
+	if len(v) < 40 || len(ch) < 40 || v == ch {
+		t.Fatalf("unexpected pkce verifier=%q challenge=%q", v, ch)
 	}
 }

@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -11,6 +13,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"net/http/cookiejar"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -22,16 +25,17 @@ import (
 )
 
 const (
-	auth0Base      = "https://pjp-povo.jp.auth0.com"
-	povoClientID   = "XEmOoDzmj3Uo6TPGHkU7ChignFq8h7xg"
-	povoAudience   = "https://pjp-povo.jp.povo.com/api/v2"
-	povoScope      = "openid profile email offline_access read:users read:users_app_metadata read:device_credentials"
-	povoAPIBase    = "https://app.povo.jp"
-	povoOrigin     = "https://kddi-openapi-web.povo.jp"
-	povoReferer    = "https://kddi-openapi-web.povo.jp/"
-	defaultPromoID = "670f9fbb4af32b0012ce9d8a"
-	povoShopWebURL = "https://shop.povo.jp/dashboard/povo-segment-1?clientid=" + povoClientID
-	userAgentStr   = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+	auth0Base       = "https://pjp-povo.jp.auth0.com"
+	povoClientID    = "XEmOoDzmj3Uo6TPGHkU7ChignFq8h7xg"
+	povoAudience    = "https://pjp-povo.jp.povo.com/api/v2"
+	povoRedirectURI = "https://shop.povo.jp"
+	povoScope       = "openid profile email offline_access"
+	povoAPIBase     = "https://app.povo.jp"
+	povoOrigin      = "https://kddi-openapi-web.povo.jp"
+	povoReferer     = "https://kddi-openapi-web.povo.jp/"
+	defaultPromoID  = "670f9fbb4af32b0012ce9d8a"
+	povoShopWebURL  = "https://shop.povo.jp/dashboard/povo-segment-1?clientid=" + povoClientID
+	userAgentStr    = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 )
 
 var (
@@ -44,18 +48,28 @@ var (
 	lawsonRe    = regexp.MustCompile(`(?i)ローソン|lawson|ナチュラルローソン|natural\s*lawson|ストア\s*100|store\s*100`)
 	stationOkRe = regexp.MustCompile(`(?i)東京メトロ|東京地下鉄|tokyo\s*metro|京成|keisei|相鉄|相模鉄道|sotetsu|小田急|odakyu|京王|keio|東急|tokyu|ゆりかもめ|yurikamome|みなとみらい|横浜高速|伊豆箱根|関東鉄道|秩父|埼玉高速|つくばエクスプレス|\btx\b|首都圏新都市|西武|seibu|多摩都市モノレール|千葉都市モノレール|都営|東京都交通局|toei|東葉|北総|横浜市交通局|横浜市営`)
 	stationNgRe = regexp.MustCompile(`(?i)\bjr\b|東日本旅客|西日本旅客|東海旅客|九州旅客|北海道旅客|四国旅客|ｊｒ`)
+	// Matches Auth0 Classic Universal Login embedded config: window.atob("...")
+	auth0AtobRe = regexp.MustCompile(`window\.atob\("([A-Za-z0-9+/=]+)"\)`)
 )
 
 var errNotLoggedIn = errors.New("未ログインです")
 
+type StoredCookie struct {
+	Name    string    `json:"name"`
+	Value   string    `json:"value"`
+	Path    string    `json:"path,omitempty"`
+	Expires time.Time `json:"expires,omitempty"`
+}
+
 type Session struct {
-	Email        string    `json:"email,omitempty"`
-	AccessToken  string    `json:"access_token,omitempty"`
-	RefreshToken string    `json:"refresh_token,omitempty"`
-	IDToken      string    `json:"id_token,omitempty"`
-	DeviceID     string    `json:"device_id,omitempty"`
-	ExpiresAt    time.Time `json:"expires_at,omitempty"`
-	UpdatedAt    time.Time `json:"updated_at,omitempty"`
+	Email        string         `json:"email,omitempty"`
+	AccessToken  string         `json:"access_token,omitempty"`
+	RefreshToken string         `json:"refresh_token,omitempty"`
+	IDToken      string         `json:"id_token,omitempty"`
+	DeviceID     string         `json:"device_id,omitempty"`
+	Auth0Cookies []StoredCookie `json:"auth0_cookies,omitempty"`
+	ExpiresAt    time.Time      `json:"expires_at,omitempty"`
+	UpdatedAt    time.Time      `json:"updated_at,omitempty"`
 }
 
 type SavedSpot struct {
@@ -111,12 +125,25 @@ type DashboardData struct {
 	Toppings  *APIResponse `json:"toppings"`
 }
 
+type pendingAuth struct {
+	Email         string
+	CodeVerifier  string
+	CodeChallenge string
+	Nonce         string
+	State         string
+	CSRF          string
+	IntState      string
+	Jar           *cookiejar.Jar
+	CreatedAt     time.Time
+}
+
 type Client struct {
 	mu       sync.Mutex
 	stateDir string
 	http     *http.Client
 	session  Session
 	config   Config
+	pending  *pendingAuth
 }
 
 func NewClient() (*Client, error) {
@@ -248,7 +275,7 @@ func (c *Client) SessionInfo() SessionInfo {
 	_ = c.loadSessionLocked()
 	_ = c.loadConfigLocked()
 
-	loggedIn := c.session.AccessToken != "" || c.session.RefreshToken != ""
+	loggedIn := c.session.AccessToken != "" || c.session.RefreshToken != "" || len(c.session.Auth0Cookies) > 0
 	var expStr string
 	expired := false
 	if !c.session.ExpiresAt.IsZero() {
@@ -258,7 +285,7 @@ func (c *Client) SessionInfo() SessionInfo {
 	return SessionInfo{
 		LoggedIn:        loggedIn,
 		Email:           c.session.Email,
-		HasRefreshToken: c.session.RefreshToken != "",
+		HasRefreshToken: c.session.RefreshToken != "" || len(c.session.Auth0Cookies) > 0,
 		ExpiresAt:       expStr,
 		Expired:         expired,
 		Config:          c.config,
@@ -339,6 +366,7 @@ func (c *Client) Logout() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.session = Session{}
+	c.pending = nil
 	err := os.Remove(c.sessionPath())
 	if errors.Is(err, os.ErrNotExist) {
 		return nil
@@ -346,24 +374,275 @@ func (c *Client) Logout() error {
 	return err
 }
 
+func randomBase64URL(n int) string {
+	b := make([]byte, n)
+	_, _ = rand.Read(b)
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+func generatePKCE() (verifier, challenge string) {
+	verifier = randomBase64URL(32)
+	sum := sha256.Sum256([]byte(verifier))
+	challenge = base64.RawURLEncoding.EncodeToString(sum[:])
+	return verifier, challenge
+}
+
+type auth0LoginConfig struct {
+	ExtraParams struct {
+		State    string `json:"state"`
+		CSRF     string `json:"_csrf"`
+		IntState string `json:"_intstate"`
+	} `json:"extraParams"`
+	InternalOptions struct {
+		State    string `json:"state"`
+		CSRF     string `json:"_csrf"`
+		IntState string `json:"_intstate"`
+	} `json:"internalOptions"`
+}
+
+func parseAuth0LoginConfig(html []byte) (state, csrf, intState string, err error) {
+	matches := auth0AtobRe.FindAllSubmatch(html, -1)
+	for _, m := range matches {
+		decoded, derr := base64.StdEncoding.DecodeString(string(m[1]))
+		if derr != nil {
+			continue
+		}
+		var cfg auth0LoginConfig
+		if jerr := json.Unmarshal(decoded, &cfg); jerr != nil {
+			continue
+		}
+		st := cfg.ExtraParams.State
+		if st == "" {
+			st = cfg.InternalOptions.State
+		}
+		cs := cfg.ExtraParams.CSRF
+		if cs == "" {
+			cs = cfg.InternalOptions.CSRF
+		}
+		is := cfg.ExtraParams.IntState
+		if is == "" {
+			is = cfg.InternalOptions.IntState
+		}
+		if st != "" {
+			if is == "" {
+				is = "deprecated"
+			}
+			return st, cs, is, nil
+		}
+	}
+	return "", "", "", errors.New("Auth0 ログインページから state を取得できませんでした")
+}
+
+func snapshotAuth0Cookies(jar *cookiejar.Jar) []StoredCookie {
+	if jar == nil {
+		return nil
+	}
+	u, err := url.Parse(auth0Base + "/")
+	if err != nil {
+		return nil
+	}
+	raw := jar.Cookies(u)
+	out := make([]StoredCookie, 0, len(raw))
+	for _, ck := range raw {
+		if ck.Name == "" || ck.Value == "" {
+			continue
+		}
+		out = append(out, StoredCookie{
+			Name:    ck.Name,
+			Value:   ck.Value,
+			Path:    ck.Path,
+			Expires: ck.Expires,
+		})
+	}
+	return out
+}
+
+func restoreAuth0Cookies(cookies []StoredCookie) *cookiejar.Jar {
+	jar, _ := cookiejar.New(nil)
+	if len(cookies) == 0 {
+		return jar
+	}
+	u, err := url.Parse(auth0Base + "/")
+	if err != nil {
+		return jar
+	}
+	list := make([]*http.Cookie, 0, len(cookies))
+	for _, sc := range cookies {
+		p := sc.Path
+		if p == "" {
+			p = "/"
+		}
+		list = append(list, &http.Cookie{
+			Name:    sc.Name,
+			Value:   sc.Value,
+			Path:    p,
+			Expires: sc.Expires,
+			Secure:  true,
+		})
+	}
+	jar.SetCookies(u, list)
+	return jar
+}
+
+func (c *Client) initAuth0Login(ctx context.Context, email string) (*pendingAuth, error) {
+	verifier, challenge := generatePKCE()
+	clientState := randomBase64URL(16)
+	nonce := randomBase64URL(16)
+
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		return nil, err
+	}
+	authHTTP := &http.Client{
+		Timeout: 25 * time.Second,
+		Jar:     jar,
+	}
+
+	q := url.Values{
+		"client_id":             {povoClientID},
+		"redirect_uri":          {povoRedirectURI},
+		"response_type":         {"code"},
+		"scope":                 {povoScope},
+		"audience":              {povoAudience},
+		"code_challenge":        {challenge},
+		"code_challenge_method": {"S256"},
+		"state":                 {clientState},
+		"nonce":                 {nonce},
+		"user_lang":             {"ja"},
+		"user_action":           {"dataonly_login"},
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, auth0Base+"/authorize?"+q.Encode(), nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", userAgentStr)
+	req.Header.Set("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
+	req.Header.Set("Accept-Language", "ja,en-US;q=0.9,en;q=0.8")
+
+	res, err := authHTTP.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("Auth0 認証初期化失敗: %w", err)
+	}
+	defer res.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(res.Body, 2<<20))
+	if err != nil {
+		return nil, err
+	}
+	if res.StatusCode < 200 || res.StatusCode >= 300 {
+		return nil, fmt.Errorf("Auth0 ログイン画面取得失敗 (HTTP %d)", res.StatusCode)
+	}
+	state, csrf, intState, err := parseAuth0LoginConfig(body)
+	if err != nil {
+		return nil, err
+	}
+	return &pendingAuth{
+		Email:         email,
+		CodeVerifier:  verifier,
+		CodeChallenge: challenge,
+		Nonce:         nonce,
+		State:         state,
+		CSRF:          csrf,
+		IntState:      intState,
+		Jar:           jar,
+		CreatedAt:     time.Now(),
+	}, nil
+}
+
+func doJSONWithClient(ctx context.Context, cli *http.Client, method, rawURL string, payload any, headers map[string]string) (*APIResponse, error) {
+	var bodyReader io.Reader
+	if payload != nil {
+		b, err := json.Marshal(payload)
+		if err != nil {
+			return nil, err
+		}
+		bodyReader = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, rawURL, bodyReader)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", userAgentStr)
+	if payload != nil {
+		req.Header.Set("Content-Type", "application/json; charset=utf-8")
+	}
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	res, err := cli.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(res.Body, 4<<20))
+	if err != nil {
+		return nil, err
+	}
+	out := &APIResponse{
+		OK:     res.StatusCode >= 200 && res.StatusCode < 300,
+		Status: res.StatusCode,
+	}
+	trimmed := bytes.TrimSpace(data)
+	if len(trimmed) > 0 && json.Valid(trimmed) {
+		out.Body = json.RawMessage(trimmed)
+	} else {
+		out.Raw = string(trimmed)
+	}
+	if !out.OK {
+		out.Error = extractErrMsg(out)
+	}
+	return out, nil
+}
+
 func (c *Client) SendEmailOTP(ctx context.Context, email string) error {
 	email = strings.TrimSpace(strings.ToLower(email))
 	if email == "" || !strings.Contains(email, "@") {
 		return errors.New("メールアドレスを入力してください")
+	}
+	pending, err := c.initAuth0Login(ctx, email)
+	if err != nil {
+		return err
+	}
+
+	authHTTP := &http.Client{
+		Timeout: 25 * time.Second,
+		Jar:     pending.Jar,
 	}
 	payload := map[string]any{
 		"client_id":  povoClientID,
 		"connection": "email",
 		"email":      email,
 		"send":       "code",
+		"authParams": map[string]any{
+			"scope":                 povoScope,
+			"redirect_uri":          povoRedirectURI,
+			"response_type":         "code",
+			"audience":              povoAudience,
+			"code_challenge":        pending.CodeChallenge,
+			"code_challenge_method": "S256",
+			"state":                 pending.State,
+			"_csrf":                 pending.CSRF,
+			"_intstate":             pending.IntState,
+			"nonce":                 pending.Nonce,
+			"protocol":              "oauth2",
+		},
 	}
-	resp, err := c.doJSON(ctx, http.MethodPost, auth0Base+"/passwordless/start", payload, nil)
+	headers := map[string]string{
+		"Origin":             auth0Base,
+		"Referer":            auth0Base + "/login",
+		"x-request-language": "ja",
+	}
+	resp, err := doJSONWithClient(ctx, authHTTP, http.MethodPost, auth0Base+"/passwordless/start", payload, headers)
 	if err != nil {
 		return err
 	}
 	if !resp.OK {
 		return fmt.Errorf("OTP 送信失敗 (%d): %s", resp.Status, extractErrMsg(resp))
 	}
+
+	c.mu.Lock()
+	c.pending = pending
+	c.mu.Unlock()
 	return nil
 }
 
@@ -376,44 +655,174 @@ type tokenResponse struct {
 	ErrorDescription string `json:"error_description"`
 }
 
+func isShopCallbackHost(host string) bool {
+	h := strings.ToLower(strings.TrimSpace(host))
+	return h == "shop.povo.jp" || h == "www.shop.povo.jp"
+}
+
+func extractAuthCodeFromRedirect(ctx context.Context, jar *cookiejar.Jar, startURL string) (string, error) {
+	var capturedURL *url.URL
+	cli := &http.Client{
+		Timeout: 25 * time.Second,
+		Jar:     jar,
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if isShopCallbackHost(req.URL.Host) {
+				capturedURL = req.URL
+				return http.ErrUseLastResponse
+			}
+			if len(via) >= 12 {
+				return errors.New("リダイレクト回数が上限を超えました")
+			}
+			return nil
+		},
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, startURL, nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("User-Agent", userAgentStr)
+	req.Header.Set("Referer", auth0Base+"/login")
+
+	res, err := cli.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer res.Body.Close()
+
+	if capturedURL == nil && res.StatusCode >= 300 && res.StatusCode < 400 {
+		if loc := res.Header.Get("Location"); loc != "" {
+			if u, perr := res.Request.URL.Parse(loc); perr == nil && isShopCallbackHost(u.Host) {
+				capturedURL = u
+			}
+		}
+	}
+	if capturedURL == nil {
+		return "", fmt.Errorf("認証コードのリダイレクトを取得できませんでした (HTTP %d, url=%s)", res.StatusCode, res.Request.URL.Path)
+	}
+	q := capturedURL.Query()
+	if authErr := q.Get("error"); authErr != "" {
+		desc := q.Get("error_description")
+		if desc != "" {
+			return "", fmt.Errorf("%s: %s", authErr, desc)
+		}
+		return "", errors.New(authErr)
+	}
+	code := q.Get("code")
+	if code == "" {
+		return "", errors.New("コールバック URL に code が含まれていません")
+	}
+	return code, nil
+}
+
+func (c *Client) exchangeAuthCode(ctx context.Context, code, codeVerifier string) (*tokenResponse, error) {
+	form := url.Values{
+		"grant_type":    {"authorization_code"},
+		"client_id":     {povoClientID},
+		"redirect_uri":  {povoRedirectURI},
+		"code":          {code},
+		"code_verifier": {codeVerifier},
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, auth0Base+"/oauth/token", strings.NewReader(form.Encode()))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Origin", povoRedirectURI)
+	req.Header.Set("Referer", povoRedirectURI+"/")
+	req.Header.Set("User-Agent", userAgentStr)
+
+	res, err := c.http.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(res.Body, 2<<20))
+	if err != nil {
+		return nil, err
+	}
+	var tr tokenResponse
+	_ = json.Unmarshal(data, &tr)
+	if res.StatusCode < 200 || res.StatusCode >= 300 || tr.AccessToken == "" {
+		msg := tr.ErrorDescription
+		if msg == "" {
+			msg = tr.Error
+		}
+		if msg == "" {
+			msg = string(bytes.TrimSpace(data))
+		}
+		return nil, fmt.Errorf("トークン交換失敗 (%d): %s", res.StatusCode, msg)
+	}
+	return &tr, nil
+}
+
 func (c *Client) VerifyEmailOTP(ctx context.Context, email, otp string) error {
 	email = strings.TrimSpace(strings.ToLower(email))
 	otp = strings.TrimSpace(otp)
 	if email == "" || otp == "" {
 		return errors.New("メールアドレスと認証コードを入力してください")
 	}
-	c.mu.Lock()
-	deviceID := c.ensureDeviceIDLocked()
-	c.mu.Unlock()
 
-	payload := map[string]any{
-		"grant_type":  "http://auth0.com/oauth/grant-type/passwordless/otp",
-		"client_id":   povoClientID,
-		"username":    email,
-		"otp":         otp,
-		"realm":       "email",
-		"scope":       povoScope,
-		"audience":    povoAudience,
-		"device_id":   deviceID,
-		"user_lang":   "ja",
-		"user_action": "dataonly",
+	c.mu.Lock()
+	pending := c.pending
+	c.mu.Unlock()
+	if pending == nil || pending.Email != email || time.Since(pending.CreatedAt) > 15*time.Minute {
+		return errors.New("認証セッションが見つかりません。もう一度「コード送信」を押してから新しいコードを入力してください")
 	}
-	resp, err := c.doJSON(ctx, http.MethodPost, auth0Base+"/oauth/token?user_action=dataonly", payload, nil)
+
+	authHTTP := &http.Client{
+		Timeout: 25 * time.Second,
+		Jar:     pending.Jar,
+	}
+
+	// Step 1: Validate OTP via Auth0 Lock's /passwordless/verify.
+	verifyPayload := map[string]any{
+		"client_id":         povoClientID,
+		"connection":        "email",
+		"email":             email,
+		"verification_code": otp,
+	}
+	verifyHeaders := map[string]string{
+		"Origin":  auth0Base,
+		"Referer": auth0Base + "/login",
+	}
+	vResp, err := doJSONWithClient(ctx, authHTTP, http.MethodPost, auth0Base+"/passwordless/verify", verifyPayload, verifyHeaders)
 	if err != nil {
 		return err
 	}
-	var tr tokenResponse
-	_ = json.Unmarshal(resp.Body, &tr)
-	if !resp.OK || tr.AccessToken == "" {
-		msg := tr.ErrorDescription
-		if msg == "" {
-			msg = tr.Error
-		}
-		if msg == "" {
-			msg = extractErrMsg(resp)
-		}
-		return fmt.Errorf("認証失敗 (%d): %s", resp.Status, msg)
+	if !vResp.OK {
+		return fmt.Errorf("認証コード確認失敗 (%d): %s", vResp.Status, extractErrMsg(vResp))
 	}
+
+	// Step 2: Follow /passwordless/verify_redirect until redirect to shop.povo.jp?code=...
+	q := url.Values{
+		"client_id":             {povoClientID},
+		"connection":            {"email"},
+		"email":                 {email},
+		"verification_code":     {otp},
+		"redirect_uri":          {povoRedirectURI},
+		"response_type":         {"code"},
+		"scope":                 {povoScope},
+		"audience":              {povoAudience},
+		"state":                 {pending.State},
+		"_csrf":                 {pending.CSRF},
+		"_intstate":             {pending.IntState},
+		"protocol":              {"oauth2"},
+		"nonce":                 {pending.Nonce},
+		"code_challenge":        {pending.CodeChallenge},
+		"code_challenge_method": {"S256"},
+	}
+	code, err := extractAuthCodeFromRedirect(ctx, pending.Jar, auth0Base+"/passwordless/verify_redirect?"+q.Encode())
+	if err != nil {
+		return fmt.Errorf("認証失敗: %w", err)
+	}
+
+	// Step 3: Exchange authorization_code + PKCE verifier for access_token / refresh_token.
+	tr, err := c.exchangeAuthCode(ctx, code, pending.CodeVerifier)
+	if err != nil {
+		return err
+	}
+
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.session.Email = email
@@ -424,11 +833,13 @@ func (c *Client) VerifyEmailOTP(ctx context.Context, email, otp string) error {
 	if tr.IDToken != "" {
 		c.session.IDToken = tr.IDToken
 	}
+	c.session.Auth0Cookies = snapshotAuth0Cookies(pending.Jar)
 	if tr.ExpiresIn > 0 {
 		c.session.ExpiresAt = time.Now().Add(time.Duration(tr.ExpiresIn) * time.Second)
 	} else {
 		c.session.ExpiresAt = time.Now().Add(55 * time.Minute)
 	}
+	c.pending = nil
 	return c.saveSessionLocked()
 }
 
@@ -454,35 +865,81 @@ func (c *Client) SetManualToken(accessToken, refreshToken, email string) error {
 	return c.saveSessionLocked()
 }
 
+func (c *Client) silentRefreshWithCookies(ctx context.Context, cookies []StoredCookie) (*tokenResponse, []StoredCookie, error) {
+	if len(cookies) == 0 {
+		return nil, nil, errors.New("Auth0 セッション Cookie がありません")
+	}
+	jar := restoreAuth0Cookies(cookies)
+	verifier, challenge := generatePKCE()
+	q := url.Values{
+		"client_id":             {povoClientID},
+		"redirect_uri":          {povoRedirectURI},
+		"response_type":         {"code"},
+		"prompt":                {"none"},
+		"scope":                 {povoScope},
+		"audience":              {povoAudience},
+		"code_challenge":        {challenge},
+		"code_challenge_method": {"S256"},
+		"state":                 {randomBase64URL(16)},
+		"nonce":                 {randomBase64URL(16)},
+	}
+	code, err := extractAuthCodeFromRedirect(ctx, jar, auth0Base+"/authorize?"+q.Encode())
+	if err != nil {
+		return nil, nil, err
+	}
+	tr, err := c.exchangeAuthCode(ctx, code, verifier)
+	if err != nil {
+		return nil, nil, err
+	}
+	return tr, snapshotAuth0Cookies(jar), nil
+}
+
 func (c *Client) RefreshSession(ctx context.Context) error {
 	c.mu.Lock()
 	_ = c.loadSessionLocked()
 	rt := c.session.RefreshToken
+	cookies := append([]StoredCookie(nil), c.session.Auth0Cookies...)
 	c.mu.Unlock()
-	if rt == "" {
-		return errors.New("refresh_token がありません（再ログインしてください）")
+
+	var tr *tokenResponse
+	var nextCookies []StoredCookie
+	var lastErr error
+
+	if rt != "" {
+		payload := map[string]any{
+			"grant_type":    "refresh_token",
+			"client_id":     povoClientID,
+			"refresh_token": rt,
+		}
+		resp, err := c.doJSON(ctx, http.MethodPost, auth0Base+"/oauth/token", payload, nil)
+		if err == nil {
+			var parsed tokenResponse
+			_ = json.Unmarshal(resp.Body, &parsed)
+			if resp.OK && parsed.AccessToken != "" {
+				tr = &parsed
+			} else {
+				lastErr = fmt.Errorf("refresh_token 更新失敗 (%d): %s", resp.Status, extractErrMsg(resp))
+			}
+		} else {
+			lastErr = err
+		}
 	}
 
-	payload := map[string]any{
-		"grant_type":    "refresh_token",
-		"client_id":     povoClientID,
-		"refresh_token": rt,
-	}
-	resp, err := c.doJSON(ctx, http.MethodPost, auth0Base+"/oauth/token", payload, nil)
-	if err != nil {
-		return err
-	}
-	var tr tokenResponse
-	_ = json.Unmarshal(resp.Body, &tr)
-	if !resp.OK || tr.AccessToken == "" {
-		msg := tr.ErrorDescription
-		if msg == "" {
-			msg = tr.Error
+	if tr == nil && len(cookies) > 0 {
+		silentTR, updatedCookies, err := c.silentRefreshWithCookies(ctx, cookies)
+		if err == nil {
+			tr = silentTR
+			nextCookies = updatedCookies
+		} else {
+			lastErr = fmt.Errorf("サイレント認証失敗: %w", err)
 		}
-		if msg == "" {
-			msg = extractErrMsg(resp)
+	}
+
+	if tr == nil {
+		if lastErr != nil {
+			return lastErr
 		}
-		return fmt.Errorf("トークン更新失敗 (%d): %s", resp.Status, msg)
+		return errors.New("自動更新用のトークン／セッションがありません（再ログインしてください）")
 	}
 
 	c.mu.Lock()
@@ -493,6 +950,9 @@ func (c *Client) RefreshSession(ctx context.Context) error {
 	}
 	if tr.IDToken != "" {
 		c.session.IDToken = tr.IDToken
+	}
+	if len(nextCookies) > 0 {
+		c.session.Auth0Cookies = nextCookies
 	}
 	if tr.ExpiresIn > 0 {
 		c.session.ExpiresAt = time.Now().Add(time.Duration(tr.ExpiresIn) * time.Second)
@@ -506,15 +966,15 @@ func (c *Client) ensureAccessToken(ctx context.Context) (string, error) {
 	c.mu.Lock()
 	_ = c.loadSessionLocked()
 	tok := c.session.AccessToken
-	rt := c.session.RefreshToken
+	canRefresh := c.session.RefreshToken != "" || len(c.session.Auth0Cookies) > 0
 	exp := c.session.ExpiresAt
 	c.mu.Unlock()
 
-	if tok == "" && rt == "" {
+	if tok == "" && !canRefresh {
 		return "", errNotLoggedIn
 	}
 	needsRefresh := tok == "" || (!exp.IsZero() && time.Now().Add(2*time.Minute).After(exp))
-	if needsRefresh && rt != "" {
+	if needsRefresh && canRefresh {
 		if err := c.RefreshSession(ctx); err == nil {
 			c.mu.Lock()
 			tok = c.session.AccessToken
