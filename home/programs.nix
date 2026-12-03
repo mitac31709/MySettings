@@ -19,7 +19,7 @@ let
 
   ghostty = "${pkgs.ghostty}/bin/ghostty";
   yazi = "${pkgs.yazi}/bin/yazi";
-  mpv = "${pkgs.mpv}/bin/mpv";
+  mpvBin = "${pkgs.mpv}/bin/mpv";
   lazyPlugins = import ./lazy-plugins.nix { inherit pkgs lib; };
   agentDesktop = pkgs.callPackage ../pkgs/agent-desktop { };
 
@@ -498,7 +498,7 @@ in
     Type=Application
     Name=mpv (Image)
     Comment=View still images in a floating mpv window
-    Exec=${mpv} --player-operation-mode=pseudo-gui --image-display-duration=inf --autofit-larger=85%x85% --wayland-app-id=mpv-image --x11-name=mpv-image -- %U
+    Exec=${mpvBin} --player-operation-mode=pseudo-gui --image-display-duration=inf --autofit-larger=85%x85% --wayland-app-id=mpv-image --x11-name=mpv-image -- %U
     Icon=mpv
     Terminal=false
     NoDisplay=true
