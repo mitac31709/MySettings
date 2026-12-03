@@ -1308,8 +1308,8 @@ let
       label = "壁紙追加（即反映 / 同期）→ Super+W 切替";
       keys = "~/wallpapers/ / home/wallpapers/";
     }
-    # vaio only (home/x-likes-wallpaper.nix)
-    (lib.optionals (!isChromebook) [
+    # vaio only (home/x-likes-wallpaper.nix). バーの X壁紙 ボタンも同じ toggle。
+    (lib.optionals config.mitac.xLikesWallpaper.enable [
       {
         section = "Colorshell・日常";
         label = "X いいね壁紙: 今すぐ取得して反映";
@@ -1324,9 +1324,10 @@ let
       }
       {
         section = "Colorshell・日常";
-        label = "X いいね壁紙の自動切替を止める（Super+W で選んだ壁紙を保つ）";
-        run = "systemctl --user stop x-likes-wallpaper-rotate.timer";
-        mode = "show";
+        label = "X いいね壁紙 ON/OFF（バーのボタンも同じ）";
+        keys = "Super+Shift+W";
+        run = "x-likes-wallpaper toggle";
+        mode = "exec";
       }
     ])
     {
@@ -2851,6 +2852,9 @@ in
       hl.bind("SHIFT + Super_L",     hl.dsp.exec_cmd(${builtins.toJSON "${colorshellBin} toggle -w apps-drawer"}), { release = true, dont_inhibit = true })
       hl.bind("SHIFT + Super_R",     hl.dsp.exec_cmd(${builtins.toJSON "${colorshellBin} toggle -w apps-drawer"}), { release = true, dont_inhibit = true })
       hl.bind(mod .. " + W",         hl.dsp.exec_cmd(${builtins.toJSON "${colorshellBin} runner -t \"#\""}), { dont_inhibit = true })
+      ${lib.optionalString config.mitac.xLikesWallpaper.enable ''
+        hl.bind(mod .. " + SHIFT + W", hl.dsp.exec_cmd(${builtins.toJSON "${lib.getExe config.mitac.xLikesWallpaper.package} toggle"}), { dont_inhibit = true })
+      ''}
       hl.bind(mod .. " + I",         hl.dsp.exec_cmd(${builtins.toJSON "${colorshellBin} toggle -w control-center"}), { dont_inhibit = true })
       hl.bind(mod .. " + M",         hl.dsp.exec_cmd(${builtins.toJSON "${colorshellBin} toggle -w center-window"}), { dont_inhibit = true })
       hl.bind(mod .. " + X",         hl.dsp.exec_cmd(${builtins.toJSON "${colorshellBin} toggle -w logout-menu"}), { dont_inhibit = true })
@@ -3852,6 +3856,10 @@ in
       ]
       ++ lib.optionals (!isChromebook) [
         "COLORSHELL_BATTERY_DEV=BAT1"
+      ]
+      # 未設定の端末（chromebook）ではバーの X壁紙 ボタンを出さない。
+      ++ lib.optionals config.mitac.xLikesWallpaper.enable [
+        "COLORSHELL_X_LIKES_CMD=${lib.getExe config.mitac.xLikesWallpaper.package}"
       ];
     };
   };

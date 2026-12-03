@@ -2,19 +2,31 @@
 #   sync     … fetch → process → （まだ壁紙が未設定なら）next
 #   fetch    … gallery-dl で新しいいいねの画像だけ取得（--all で履歴を全部さかのぼる）
 #   process  … 画像を壁紙サイズに加工してキャッシュへ出力
-#   next     … 加工済みからランダムに 1 枚選んで hyprpaper に設定
+#   next     … 加工済みからランダムに 1 枚選んで hyprpaper に設定（disabled フラグがあると何もしない）
+#   on/off   … 自動入れ替えの開始と停止。off はフラグを残し、既定の壁紙に戻す
+#   toggle   … on と off を切り替え、通知を出す
+#   state    … バー向けに {"state":"on"|"off","enabled":true|false} を 1 行出す
 #   status   … 枚数と現在の壁紙を表示
 #
 # 設定は環境変数（Nix 側が既定値を入れる）:
 #   X_LIKES_USER / X_LIKES_COOKIES / X_LIKES_PER_RUN / X_LIKES_MIN_LONG_SIDE /
-#   X_LIKES_COVER_MIN_RATIO / X_LIKES_FALLBACK_SIZE / X_LIKES_GALLERY_DL_CONFIG
+#   X_LIKES_COVER_MIN_RATIO / X_LIKES_FALLBACK_SIZE / X_LIKES_GALLERY_DL_CONFIG /
+#   X_LIKES_DEFAULT_WALLPAPER
 
 orig_dir="${X_LIKES_ORIG_DIR:-$HOME/Pictures/x-likes}"
 state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/x-likes-wallpaper"
 cache_dir="${XDG_CACHE_HOME:-$HOME/.cache}/x-likes-wallpaper"
 archive="$state_dir/archive.sqlite3"
 current_file="$state_dir/current"
+# このファイルがあるあいだ next は壁紙を変えない。ログインでタイマーが
+# 戻っても OFF のままになるように、タイマーの停止とは別に残す。
+disabled_file="$state_dir/disabled"
 hyprpaper_conf="${XDG_CONFIG_HOME:-$HOME/.config}/hypr/hyprpaper.conf"
+default_wallpaper="${X_LIKES_DEFAULT_WALLPAPER:-$HOME/wallpapers/nocturne-slate.png}"
+# テストや差し替え用。未設定なら PATH 上のコマンドを使う。
+hyprctl_bin="${X_LIKES_HYPRCTL:-hyprctl}"
+systemctl_bin="${X_LIKES_SYSTEMCTL:-systemctl}"
+notify_bin="${X_LIKES_NOTIFY_SEND:-notify-send}"
 
 user="${X_LIKES_USER:?X_LIKES_USER is not set}"
 cookies="${X_LIKES_COOKIES:-/run/agenix/x-likes-cookies.txt}"
@@ -46,7 +58,7 @@ ensure_hypr_env() {
 
 monitors_json() {
   ensure_hypr_env || return 1
-  hyprctl monitors -j 2>/dev/null
+  "$hyprctl_bin" monitors -j 2>/dev/null
 }
 
 # 一番広いモニタの解像度（"1920x1080" 形式）。取れなければ fallback。
@@ -189,6 +201,63 @@ cmd_process() {
   log "加工: 新規 ${made} 枚 / 小さすぎて除外 ${skipped} 枚（出力 ${size}）"
 }
 
+# --- wallpaper -------------------------------------------------------------
+
+# 画面に今すぐ出す。Hyprland が無いときは 1 を返し、設定ファイルは触らない。
+apply_wallpaper_live() {
+  local path="$1" json mon_names mon
+  if ! json="$(monitors_json)" || [ -z "$json" ]; then
+    return 1
+  fi
+  mon_names="$(printf '%s' "$json" | jq -r '.[].name')"
+  while IFS= read -r mon; do
+    [ -n "$mon" ] || continue
+    "$hyprctl_bin" hyprpaper wallpaper "${mon},${path},cover" >/dev/null ||
+      log "hyprpaper への指示に失敗しました（hyprpaper が動いているか確認: systemctl --user status hyprpaper）"
+  done <<<"$mon_names"
+}
+
+# hyprpaper.conf と「今の壁紙」記録を更新する。画面が無くても書く。
+persist_wallpaper() {
+  local path="$1"
+  write_hyprpaper_conf "$path"
+  printf '%s' "$path" >"$current_file"
+}
+
+# 入れ替え同士が重ならないようにする。保持した fd はプロセス終了まで開いたまま。
+# next は取れなければ諦める（on とタイマーが同時に走っても壁紙は 1 回だけ変わる）。
+# off は実行中の next が終わるまで待ってから、既定の壁紙を書く。
+try_lock_next() {
+  mkdir -p "$state_dir"
+  exec 8>"$state_dir/next.lock"
+  flock -n 8
+}
+
+wait_lock_next() {
+  mkdir -p "$state_dir"
+  exec 8>"$state_dir/next.lock"
+  flock 8
+}
+
+stop_rotate_timer() {
+  "$systemctl_bin" --user stop x-likes-wallpaper-rotate.timer ||
+    log "rotate タイマーを止められませんでした（フラグが残るので、次に動いても壁紙は変えません）"
+  # 実行中の next があれば止める。フラグより後に壁紙を上書きさせない。
+  "$systemctl_bin" --user stop x-likes-wallpaper-rotate.service || true
+}
+
+start_rotate_timer() {
+  "$systemctl_bin" --user start x-likes-wallpaper-rotate.timer ||
+    log "rotate タイマーを起動できませんでした"
+}
+
+notify_user() {
+  local title="$1" body="$2"
+  [ -n "$notify_bin" ] || return 0
+  command -v "$notify_bin" >/dev/null 2>&1 || return 0
+  "$notify_bin" -a "x-likes-wallpaper" "X いいね壁紙: ${title}" "$body" >/dev/null 2>&1 || true
+}
+
 # --- next ------------------------------------------------------------------
 
 write_hyprpaper_conf() {
@@ -212,12 +281,26 @@ CONF
 }
 
 cmd_next() {
+  # OFF のあいだは、タイマーがログインで戻ってきても壁紙を変えない。
+  if [ -e "$disabled_file" ]; then
+    return 0
+  fi
+
   local dir
   dir="$(processed_dir)"
   local -a files=()
   mapfile -t files < <(find "$dir" -maxdepth 1 -type f -name '*.jpg' -not -name '*.tmp.jpg' 2>/dev/null || true)
   if [ "${#files[@]}" -eq 0 ]; then
     log "加工済みの画像がまだ無いので、今の壁紙のままにします"
+    return 0
+  fi
+
+  if ! try_lock_next; then
+    log "別の入れ替えが動いているのでスキップします"
+    return 0
+  fi
+  # ロックを取る前に off されていたら、既定の壁紙を上書きしない。
+  if [ -e "$disabled_file" ]; then
     return 0
   fi
 
@@ -232,21 +315,53 @@ cmd_next() {
   local pick
   pick="$(printf '%s\n' "${candidates[@]}" | shuf -n1)"
 
-  local json mon_names mon
-  if ! json="$(monitors_json)" || [ -z "$json" ]; then
+  if ! apply_wallpaper_live "$pick"; then
     log "Hyprland が動いていないので、壁紙は変えません"
     return 0
   fi
-  mon_names="$(printf '%s' "$json" | jq -r '.[].name')"
-  while IFS= read -r mon; do
-    [ -n "$mon" ] || continue
-    hyprctl hyprpaper wallpaper "${mon},${pick},cover" >/dev/null ||
-      log "hyprpaper への指示に失敗しました（hyprpaper が動いているか確認: systemctl --user status hyprpaper）"
-  done <<<"$mon_names"
 
-  write_hyprpaper_conf "$pick"
-  printf '%s' "$pick" >"$current_file"
+  persist_wallpaper "$pick"
   log "壁紙を変更: $(basename "$pick")"
+}
+
+# --- on / off / toggle / state --------------------------------------------
+
+cmd_off() {
+  mkdir -p "$state_dir"
+  : >"$disabled_file"
+  # 実行中の next が、このあと書く既定の壁紙を上書きしないように待つ。
+  wait_lock_next
+  stop_rotate_timer
+  if ! apply_wallpaper_live "$default_wallpaper"; then
+    log "Hyprland が動いていないので、画面は次のログインから既定の壁紙になります"
+  fi
+  persist_wallpaper "$default_wallpaper"
+  log "自動入れ替えを OFF にしました（取得はそのまま続きます）"
+}
+
+cmd_on() {
+  rm -f -- "$disabled_file"
+  start_rotate_timer
+  cmd_next
+  log "自動入れ替えを ON にしました"
+}
+
+cmd_toggle() {
+  if [ -e "$disabled_file" ]; then
+    cmd_on
+    notify_user "ON" "自動入れ替えを再開しました。"
+  else
+    cmd_off
+    notify_user "OFF" "自動入れ替えを止め、既定の壁紙に戻しました。画像の取得は続きます。"
+  fi
+}
+
+cmd_state() {
+  if [ -e "$disabled_file" ]; then
+    printf '%s\n' '{"state":"off","enabled":false}'
+  else
+    printf '%s\n' '{"state":"on","enabled":true}'
+  fi
 }
 
 # --- sync / status ---------------------------------------------------------
@@ -273,15 +388,24 @@ cmd_status() {
   echo "元画像          : ${n_orig} 枚 ($orig_dir)"
   echo "加工済み        : ${n_proc} 枚 / 除外 ${n_skip} 枚 ($dir)"
   echo "現在の壁紙      : $([ -r "$current_file" ] && cat "$current_file" || echo "未設定")"
+  if [ -e "$disabled_file" ]; then
+    echo "自動入れ替え    : OFF（$disabled_file）"
+  else
+    echo "自動入れ替え    : ON"
+  fi
 }
 
 usage() {
   cat <<USAGE
-使い方: x-likes-wallpaper <sync|fetch|process|next|status>
+使い方: x-likes-wallpaper <sync|fetch|process|next|on|off|toggle|state|status>
   sync [--all]   取得 → 加工 → （未設定なら）壁紙を設定
   fetch [--all]  いいねの新しい画像を取得（--all は履歴を全部さかのぼる）
   process        取得済みの画像を壁紙サイズに加工
-  next           ランダムに 1 枚選んで壁紙にする
+  next           ランダムに 1 枚選んで壁紙にする（OFF のときは何もしない）
+  on             自動入れ替えを再開し、すぐ next する
+  off            自動入れ替えを止め、既定の壁紙に戻す（取得は続く）
+  toggle         on と off を切り替え、通知を出す
+  state          {"state":"on"|"off","enabled":true|false} を 1 行出す
   status         状態を表示
 USAGE
 }
@@ -291,6 +415,10 @@ case "${1:-}" in
   fetch) shift; cmd_fetch "$@" ;;
   process) cmd_process ;;
   next) cmd_next ;;
+  on) cmd_on ;;
+  off) cmd_off ;;
+  toggle) cmd_toggle ;;
+  state) cmd_state ;;
   status) cmd_status ;;
   -h | --help | help | "") usage ;;
   *)

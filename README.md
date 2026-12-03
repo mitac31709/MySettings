@@ -391,8 +391,11 @@ X（Twitter）でいいねしたイラストを、Hyprland の壁紙に自動で
 2. **加工**: ImageMagick が、長辺が 1000px より小さい画像を除き、残りを画面の大きさ（Hyprland のモニタ解像度。取れないときは 1920x1080）の JPEG にします。画面とほぼ同じ形の画像は切り抜き（cover）、縦長など形が大きく違う画像は、**ぼかして暗くした同じ絵を背景に敷き、原寸の絵を中央に置きます**。出力は `~/.cache/x-likes-wallpaper/processed/`、元画像はそのまま残します。
 3. **表示**: 加工済みからランダムに 1 枚選び、**hyprpaper** に `hyprctl hyprpaper wallpaper` で設定します。Colorshell（`Super+W`）も同じ hyprpaper と `~/.config/hypr/hyprpaper.conf` を使うので、別のデーモンと背景を取り合いません。設定した壁紙は `hyprpaper.conf` にも書くので、再ログイン後も同じ壁紙です。
 4. **タイマー**（systemd user）: `x-likes-wallpaper-sync.timer` が 1 時間ごと（`Persistent=true`。電源が切れていた分は起動後に実行）に取得＋加工、`x-likes-wallpaper-rotate.timer` が 15 分ごとに壁紙を入れ替えます。user のタイマーは system の `network-online.target` を待てないので、取得の前にスクリプトが x.com への接続を最大 1 分待ちます。
+5. **ON/OFF**: 入れ替えを止めると `~/.local/state/x-likes-wallpaper/disabled` を作り、rotate タイマーを止め、全画面の壁紙を `~/wallpapers/nocturne-slate.png` に戻します（`hyprctl hyprpaper wallpaper` と `~/.config/hypr/hyprpaper.conf` の両方。取得タイマーは止めません）。ON に戻すとそのファイルを消し、タイマーを起動し、すぐ `next` します。ログインや `rebuild` で `timers.target` が rotate タイマーをまた起動しても、`next` がこのファイルを見て何もしないので OFF のままです。
 
 画像がまだ 1 枚も無い間は壁紙を変えないので、今の壁紙（`~/wallpapers` の Nocturne Slate など）がそのまま残ります。cookies が無いときも取得だけをメッセージ付きでスキップし、エラーにはしません。
+
+vaio の Colorshell 上バーには **ON / OFF** のボタンが出ます（`COLORSHELL_X_LIKES_CMD` を渡したときだけ。chromebook には出ません）。クリックで `x-likes-wallpaper toggle` が走り、数秒ごとの `state`（1 行の JSON）とフラグファイルの監視で表示を更新します。`Super+Shift+W` も同じ切り替えで、切り替えたときは `notify-send` で知らせます。
 
 ### cookies の用意（初回だけ）
 
@@ -410,9 +413,12 @@ cookies は X 側でログアウトやパスワード変更をすると使えな
 ```bash
 x-likes-wallpaper sync        # 取得 → 加工 → （未設定なら）壁紙を設定
 x-likes-wallpaper sync --all  # 初回だけ。件数の上限なしで過去のいいねを全部さかのぼる
-x-likes-wallpaper next        # 今すぐ次のランダムな 1 枚へ
-x-likes-wallpaper status      # 枚数・cookies の有無・今の壁紙
-systemctl --user stop x-likes-wallpaper-rotate.timer   # 自動入れ替えを止める（Super+W で選んだ壁紙を保ちたいとき）
+x-likes-wallpaper next        # 今すぐ次のランダムな 1 枚へ（OFF のときは何もしない）
+x-likes-wallpaper on          # 自動入れ替えを再開し、すぐ next する
+x-likes-wallpaper off         # 自動入れ替えを止め、既定の壁紙に戻す（取得は続く）
+x-likes-wallpaper toggle      # ON/OFF を切り替え、通知を出す（Super+Shift+W / バーのボタン）
+x-likes-wallpaper state       # {"state":"on","enabled":true} または off を 1 行出す
+x-likes-wallpaper status      # 枚数・cookies の有無・今の壁紙・ON/OFF
 journalctl --user -u x-likes-wallpaper-sync            # 取得のログ
 ```
 

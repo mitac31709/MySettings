@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "x-likes-wallpaper" ];
+  system.nixos.tags = [ "x-likes-toggle" ];
 }
