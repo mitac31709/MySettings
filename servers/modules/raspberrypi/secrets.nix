@@ -22,7 +22,7 @@
 #       FreeAP is served by hostapd via `raspberrypi-freeap-hostapd.age`.
 #   - servers/secrets/raspberrypi-freeap-hostapd.age      (/etc/hostapd/freeap.conf; OWE, no PSK)
 #   - servers/secrets/raspberrypi-usque-config.age        (/etc/usque/config.json with WARP/MASQUE credentials)
-#   - servers/secrets/raspberrypi-freeap-notify-env.age   (/etc/freeap-notify.env containing `WEBHOOK=...`, shared by freeap-count-notify and campus-apload-report)
+#   - servers/secrets/raspberrypi-freeap-notify-env.age   (/etc/freeap-notify.env containing `WEBHOOK=...`, shared by freeap-count-notify, campus-apload-report, and freeap-fw-recover)
 #   - servers/secrets/raspberrypi-lecture-timetable-env.age (/etc/lecture-recorder/timetable.env)
 #   - servers/secrets/raspberrypi-lecture-upload-key.age  (/var/lib/lecrec/.ssh/id_ed25519 write-only SSH private key for ubuntu:~/lectures/inbox)
 #   - servers/secrets/raspberrypi-code-server-env.age     (`PASSWORD=` EnvironmentFile derived from shimesaba's code-server `config.yaml`)

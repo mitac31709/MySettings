@@ -17,7 +17,8 @@
   # Link generations to git commits (`nixos-version --json`).
   system.configurationRevision = inputs.self.rev or inputs.self.dirtyRev or "dirty";
 
-  # Generation label showing RPi5 variant, bootloader, and vendor kernel version.
+  # Generation label: RPi5 variant, bootloader, vendor kernel, and the latest milestone.
+  # servers/modules/release.nix is the ubuntu host's tag and is not imported here.
   system.nixos.tags =
     let
       cfg = config.boot.loader.raspberry-pi;
@@ -26,7 +27,11 @@
       "raspberry-pi-${cfg.variant}"
       cfg.bootloader
       config.boot.kernelPackages.kernel.version
+      "freeap-fw-watchdog"
     ];
+
+  # Reload the FreeWiFi USB adapter when rtw88_8822bu firmware hangs.
+  services.freeap.firmwareWatchdog.enable = true;
 
   # Match nixos-raspberrypi's NixOS 26.05 base release.
   system.stateVersion = "26.05";

@@ -1,6 +1,7 @@
 # FreeWiFi Access Point (freeap0 @ 10.42.0.1/24 on USB TP-Link 2357:0138 rtw_8822bu)
 # with hostapd, dnsmasq, Cloudflare WARP/MASQUE upstream (usque0 @ 172.16.0.2/32),
-# fail-closed policy routing (table 142), nftables NAT, conntrack flowlog, and client-count notifier.
+# fail-closed policy routing (table 142), nftables NAT, conntrack flowlog, client-count notifier,
+# and an rtw88_8822bu firmware-hang watchdog (freeap-fw-watch / freeap-fw-recover).
 {
   config,
   pkgs,
@@ -74,6 +75,8 @@ let
   '';
 in
 {
+  imports = [ ./freeap-watchdog.nix ];
+
   # Pin the USB TP-Link 802.11ac adapter (USB 2357:0138, rtw_8822bu, MAC ac:15:a2:eb:82:ab) to `freeap0`.
   # Matches live /etc/systemd/network/10-freeap0.link.
   systemd.network.links."10-freeap0" = {
@@ -317,6 +320,7 @@ in
 
   # Periodic FreeAP client-count notifier (every minute, matching live Pi timer).
   # Reads `WEBHOOK=...` from /etc/freeap-notify.env (deployed from servers/secrets/raspberrypi-freeap-notify-env.age).
+  # freeap-fw-recover posts to the same WEBHOOK.
   systemd.services.freeap-count-notify = {
     description = "FreeWiFi connected client count notifier";
     after = [ "network-online.target" ];
