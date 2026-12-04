@@ -88,6 +88,26 @@ in
     };
   };
 
+  # NixOS's wpa_supplicant module adds a udev rule that runs
+  # `systemctl try-restart wpa_supplicant.service` whenever any wlan device is
+  # added or removed. Every freeap-fw-recover (driver reload) and every re-plug of
+  # the USB adapter therefore restarted wpa_supplicant, which dropped the campus
+  # uplinks too (wlan0 PEAP and eth0 wired 802.1X; 2026-12-04 12:07, 12:47, 16:03).
+  # NetworkManager drives wpa_supplicant over D-Bus and adds interfaces itself,
+  # and freeap0 is unmanaged anyway, so skip that restart for USB wlan devices.
+  # The file sorts after 99-local.rules (where the restart rule lives) and before
+  # 99-systemd.rules, so systemd-sysctl for the interface still runs. `RUN=` (not
+  # `+=`) replaces the list; `true` keeps it from holding an empty program.
+  services.udev.packages = [
+    (pkgs.writeTextFile {
+      name = "freeap-no-wpa-restart-udev-rules";
+      destination = "/etc/udev/rules.d/99-lz-freeap-no-wpa-restart.rules";
+      text = ''
+        ACTION=="add|remove", SUBSYSTEM=="net", ENV{DEVTYPE}=="wlan", DEVPATH=="*/usb[0-9]*/*", RUN="${pkgs.coreutils}/bin/true"
+      '';
+    })
+  ];
+
   # Routing table `freeap` = 142 (matches /etc/iproute2/rt_tables.d/freeap.conf on the live Pi).
   networking.iproute2 = {
     enable = true;
@@ -147,11 +167,17 @@ in
   ];
 
   # Assign 10.42.0.1/24 on freeap0 (since freeap0 is unmanaged by NetworkManager).
+  # Hotplug: bindsTo stops this unit when the USB adapter disappears, and
+  # wantedBy on the device unit starts it again when freeap0 comes back
+  # (2026-12-04: after re-plugging the adapter, hostapd/dnsmasq stayed inactive).
   systemd.services.freeap-interface = {
     description = "Configure static IP 10.42.0.1/24 on freeap0";
-    wantedBy = [ "multi-user.target" ];
+    wantedBy = [
+      "multi-user.target"
+      "sys-subsystem-net-devices-freeap0.device"
+    ];
+    bindsTo = [ "sys-subsystem-net-devices-freeap0.device" ];
     after = [ "sys-subsystem-net-devices-freeap0.device" ];
-    wants = [ "sys-subsystem-net-devices-freeap0.device" ];
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
@@ -168,9 +194,14 @@ in
 
   # Custom freeap-hostapd reading /etc/hostapd/freeap.conf from agenix
   # (`servers/secrets/raspberrypi-freeap-hostapd.age`; OWE, no PSK).
+  # wantedBy on the device unit: start again (and pull dnsmasq via wants) when
+  # freeap0 reappears after the adapter is unplugged or the driver is reloaded.
   systemd.services.freeap-hostapd = {
     description = "FreeWiFi Access Point (hostapd on freeap0)";
-    wantedBy = [ "multi-user.target" ];
+    wantedBy = [
+      "multi-user.target"
+      "sys-subsystem-net-devices-freeap0.device"
+    ];
     bindsTo = [ "sys-subsystem-net-devices-freeap0.device" ];
     after = [
       "network.target"

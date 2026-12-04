@@ -5,15 +5,20 @@
 # Burst: "failed to get tx report from firmware" reaches FREEAP_FW_BURST
 # (default 5) inside FREEAP_FW_WINDOW seconds (default 120). Isolated lines
 # are ignored. Cooldown is FREEAP_FW_COOLDOWN seconds (default 600).
+# Quick retry: if the adapter hangs again within the cooldown, but at least
+# FREEAP_FW_QUICK_RETRY seconds (default 30) after the last recovery, one extra
+# recovery is allowed (2026-12-04 12:47: it hung again 20 s after recovery).
 set -euo pipefail
 
 cooldown=${FREEAP_FW_COOLDOWN:-600}
+quick_retry=${FREEAP_FW_QUICK_RETRY:-30}
 burst=${FREEAP_FW_BURST:-5}
 window=${FREEAP_FW_WINDOW:-120}
 state_dir=${FREEAP_FW_STATE:-/run/freeap-fw-watch}
 stamp="${state_dir}/last-recovery"
 inflight="${state_dir}/inflight"
 reason_file="${state_dir}/reason"
+quick_used="${state_dir}/quick-retry-used"
 
 log() {
   printf '%s\n' "freeap-fw-watch: $*"
@@ -31,7 +36,12 @@ in_cooldown() {
   last=$(cat "$stamp" 2>/dev/null || true)
   [[ $last =~ ^[0-9]+$ ]] || return 1
   now=$(epoch)
-  ((now - last < cooldown))
+  ((now - last < cooldown)) || return 1
+  # Inside the cooldown: allow one quick retry per full recovery.
+  ((quick_retry > 0)) || return 0
+  ((now - last >= quick_retry)) || return 0
+  [[ "$(cat "$quick_used" 2>/dev/null || true)" == "$last" ]] && return 0
+  return 1
 }
 
 inflight_fresh() {
@@ -73,7 +83,7 @@ claim_and_start() {
   log "started recovery (${reason})"
 }
 
-log "watching kernel journal (tx-report >= ${burst} in ${window}s, cooldown ${cooldown}s)"
+log "watching kernel journal (tx-report >= ${burst} in ${window}s, cooldown ${cooldown}s, quick retry after ${quick_retry}s)"
 
 tx_times=()
 logged_suppress=0

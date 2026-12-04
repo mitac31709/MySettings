@@ -27,7 +27,7 @@
       "raspberry-pi-${cfg.variant}"
       cfg.bootloader
       config.boot.kernelPackages.kernel.version
-      "freeap-fw-watchdog"
+      "freeap-hotplug"
     ];
 
   # Reload the FreeWiFi USB adapter when rtw88_8822bu firmware hangs.

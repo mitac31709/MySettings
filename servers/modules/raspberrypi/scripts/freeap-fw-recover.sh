@@ -10,6 +10,7 @@
 set -euo pipefail
 
 cooldown=${FREEAP_FW_COOLDOWN:-600}
+quick_retry=${FREEAP_FW_QUICK_RETRY:-30}
 burst=${FREEAP_FW_BURST:-5}
 window=${FREEAP_FW_WINDOW:-120}
 iface=${FREEAP_FW_IFACE:-freeap0}
@@ -19,6 +20,8 @@ notify_env=${FREEAP_FW_NOTIFY_ENV:-/etc/freeap-notify.env}
 stamp="${state_dir}/last-recovery"
 inflight="${state_dir}/inflight"
 reason_file="${state_dir}/reason"
+quick_used="${state_dir}/quick-retry-used"
+quick=0
 
 log() {
   printf '%s\n' "freeap-fw-recover: $*"
@@ -86,6 +89,9 @@ notice() {
   local kind=$1
   local why text
   why=$(reason_ja "$reason")
+  if ((quick == 1)); then
+    why="${why}（復旧の直後にまた固まったので、もう一度だけ復旧）"
+  fi
   if [[ $kind == ok ]]; then
     text="フリーWiFiの無線アダプタが固まったので、自動で復旧しました。${iface} は UP、hostapd は AP-ENABLED です。きっかけ: ${why}"
   else
@@ -113,13 +119,23 @@ now=$(epoch)
 if [[ -f $stamp ]]; then
   last=$(cat "$stamp" 2>/dev/null || true)
   if [[ $last =~ ^[0-9]+$ ]] && ((now - last < cooldown)); then
-    rm -f "$inflight"
-    flock -u 9
-    log "cooldown ${cooldown}s, skip (${reason})"
-    exit 0
+    # One quick retry per full recovery, if at least quick_retry seconds passed.
+    if ((quick_retry > 0 && now - last >= quick_retry)) &&
+      [[ "$(cat "$quick_used" 2>/dev/null || true)" != "$last" ]]; then
+      quick=1
+    else
+      rm -f "$inflight"
+      flock -u 9
+      log "cooldown ${cooldown}s, skip (${reason})"
+      exit 0
+    fi
   fi
 fi
 printf '%s\n' "$now" >"$stamp"
+if ((quick == 1)); then
+  # Mark this recovery as the quick retry, so the next hang waits for the cooldown.
+  printf '%s\n' "$now" >"$quick_used"
+fi
 rm -f "$inflight"
 flock -u 9
 
@@ -131,7 +147,11 @@ fi
 
 trap 'fail $?' ERR
 
-log "begin recovery (${reason})"
+if ((quick == 1)); then
+  log "begin recovery (${reason}, quick retry)"
+else
+  log "begin recovery (${reason})"
+fi
 
 systemctl stop freeap-hostapd
 modprobe -r "$driver"
