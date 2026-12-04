@@ -2,5 +2,5 @@
 { ... }:
 
 {
-  system.nixos.tags = [ "ubuntu-restic-pgdump" ];
+  system.nixos.tags = [ "ubuntu-log-cleanup" ];
 }

@@ -18,6 +18,11 @@ let
       CONCURRENT_ITEMS = "5";
     };
     labels."com.centurylinklabs.watchtower.enable" = "true";
+    # The journald driver stores container stderr at priority err, so routine
+    # DEBUG chatter filled `journalctl -p err` (about 9,000 lines in 3 days).
+    # With "local", docker keeps the logs (`docker logs`), and the attached
+    # `docker run` output still reaches the unit journal at normal priority.
+    log-driver = "local";
   };
 
   # Shared PATH for lecture-asr (via publish_hook) and lecture-publish.
@@ -139,6 +144,9 @@ in
 
       ts-ubuntu-at-exit = {
         image = "tailscale/tailscale:latest";
+        # tailscaled logs every line to stderr; with journald that became about
+        # 20,000 "err" lines in 3 days. See warriorBase.log-driver.
+        log-driver = "local";
         ports = [ "8002:8001" ]; # Web UI for archiveteam-warrior-pi sharing this netns.
         capabilities = {
           NET_ADMIN = true;
@@ -203,7 +211,6 @@ in
       "nofail"
       "_netdev"
       "x-systemd.automount"
-      "x-systemd.device-timeout=15s"
       "x-systemd.mount-timeout=15s"
       "x-systemd.idle-timeout=300s"
     ];

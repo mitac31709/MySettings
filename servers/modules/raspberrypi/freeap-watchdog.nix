@@ -8,7 +8,8 @@
 # errors start recovery immediately. Tx-report errors start it only after a short burst.
 # freeap-fw-recover runs the manual sequence, checks that freeap0 is UP and hostapd
 # reports AP-ENABLED, then posts a short Japanese note with the existing Discord
-# WEBHOOK (/etc/freeap-notify.env). A cooldown stops a recovery loop.
+# WEBHOOK (/etc/freeap-notify.env). A cooldown stops a recovery loop; inside it,
+# one quick retry is allowed when the adapter hangs again right after recovery.
 {
   config,
   lib,
@@ -29,6 +30,7 @@ let
 
   freeapFwWatchEnv = {
     FREEAP_FW_COOLDOWN = toString cfg.cooldownSeconds;
+    FREEAP_FW_QUICK_RETRY = toString cfg.quickRetrySeconds;
     FREEAP_FW_BURST = toString cfg.txReportBurstCount;
     FREEAP_FW_WINDOW = toString cfg.txReportWindowSeconds;
     FREEAP_FW_IFACE = "freeap0";
@@ -45,6 +47,17 @@ in
       type = lib.types.ints.positive;
       default = 600;
       description = "Minimum seconds between automatic recoveries (about 10 minutes).";
+    };
+
+    quickRetrySeconds = lib.mkOption {
+      type = lib.types.ints.unsigned;
+      default = 30;
+      description = ''
+        If the adapter hangs again inside the cooldown, allow one extra recovery
+        once this many seconds have passed since the last one (0 disables it).
+        2026-12-04 12:47: the adapter hung again about 20 seconds after a
+        successful recovery, and the cooldown blocked the second recovery.
+      '';
     };
 
     txReportBurstCount = lib.mkOption {
