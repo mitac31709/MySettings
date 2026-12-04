@@ -108,7 +108,7 @@ popupwindow.center-window .container .calendar-events .cal-ev-dot {
   min-width: 7px;
   min-height: 7px;
   border-radius: 999px;
-  background-color: var(--accent, #5ea8ff);
+  background-color: var(--accent-color, #5ea8ff);
 }
 popupwindow.center-window .container .calendar-events .cal-ev-time {
   font-family: "JetBrainsMono Nerd Font", "Adwaita Mono", monospace;
@@ -136,7 +136,12 @@ popupwindow.center-window .container .calendar-events .cal-ev-error {
   color: #f06e6e;
   padding-bottom: 2px;
 }
-popupwindow.center-window .container .calendar-box calendar label.day-number.marked {
+popupwindow.center-window .container .calendar-box calendar.view grid label.day-number:checked {
   font-weight: 800;
-  text-decoration: underline;
+  color: var(--fg-primary);
+  box-shadow: inset 0 -2px 0 0 var(--accent-color, #5ea8ff);
+  border-radius: 6px;
+}
+popupwindow.center-window .container .calendar-box calendar.view grid label.day-number:checked:selected {
+  box-shadow: inset 0 -2px 0 0 var(--accent-color, #5ea8ff);
 }
