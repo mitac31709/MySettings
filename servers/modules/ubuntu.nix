@@ -98,6 +98,11 @@ in
     '';
   };
 
+  # Global PasswordAuthentication = false makes NixOS drop pam_unix from the sshd
+  # PAM stack (only pam_deny remains), so the Match-block password login for the
+  # LAN and the tailnet never succeeded. Keep pam_unix so those Match blocks work.
+  security.pam.services.sshd.unixAuth = lib.mkForce true;
+
   # Pin uid = 1000 to match live ubuntu and znc container user 1000:1000.
   users.users.mitac = {
     uid = 1000;
