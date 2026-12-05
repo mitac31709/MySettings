@@ -1,5 +1,7 @@
 # ubuntu サーバーの NixOS 移行手順
 
+> 2026-12-05 追記: `ts-ubuntu-at-exit` と `archiveteam-warrior-pi` は設定から外した（PR #32）。以下の手順は移行当時の記録で、この 2 つの名前は今の設定には無い。
+
 GMKtec NucBox G3（Intel N100 / 16GB RAM / Apacer 256GB NVMe）で動いている Ubuntu 24.04 サーバーを、独立サブ flake **`./servers#ubuntu`**（`servers/flake.nix` + `servers/flake.lock`）の NixOS + disko + btrfs へ安全に入れ替えるための手順です。
 
 > **デスクトップ環境との分離**: サーバー構成は `servers/` 配下に独立した flake（`servers/flake.nix`・`servers/flake.lock`・`servers/modules/`・`servers/secrets/`）として切り離しています。デスクトップ側（`chromebook` / `vaio`）の `flake-update` やモジュール変更は `ubuntu` へ波及せず、逆も同様です。`agenix` のマスター鍵（Bitwarden `agenix-master-key` → `/etc/agenix/master.key`）と暗号化済み `restic`/`rclone` 設定だけ同じ鍵で共有しています。

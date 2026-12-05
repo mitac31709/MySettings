@@ -237,7 +237,6 @@ in
       after = [ "tailscaled.service" ];
       unitConfig.ConditionPathExists = "/home/mitac/znc";
     };
-    docker-ts-ubuntu-at-exit.unitConfig.ConditionPathExists = "/home/mitac/ts-ubuntu-at-exit/entrypoint.sh";
   };
 
   # lecture_asr.py execs ~/lectures/bin/publish-transcripts.sh directly (shebang #!/bin/bash);
