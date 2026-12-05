@@ -42,8 +42,11 @@ let
 in
 {
   imports = [
+    ./base.nix
     ./network.nix
     ./containers.nix
+    ./backup.nix
+    ./release.nix
   ];
 
   services.fstrim.enable = true;

@@ -6,10 +6,7 @@
     ./hardware-configuration.nix
     ./disko.nix
     ../../modules/common.nix
-    ../../modules/ubuntu/base.nix
-    ../../modules/ubuntu/default.nix
-    ../../modules/ubuntu/backup.nix
-    ../../modules/ubuntu/release.nix
+    ../../modules/ubuntu
   ];
 
   networking.hostName = "ubuntu";
