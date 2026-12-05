@@ -2,6 +2,10 @@
 
 ホスト／ユーザー `mitac` 向けの Flakes + Home Manager 構成。ログインは **greetd + tuigreet（最小 Hyprland 上の fullscreen `foot` ＋ `lan-mouse` 受信）**、デスクトップは **Hyprland（UWSM・既定）** と **Niri（F3 で選択可）**。**VAIO（Intel 第8世代以降）** と **Chromebook（ASUS CX5500FE / delbin）** の両対応です。
 
+## 構成
+
+ディレクトリの役割、ホストや機能の足し方、確認のしかたは [docs/architecture.md](docs/architecture.md) にまとめています。
+
 ## ブランチ
 
 | ブランチ | 用途 |

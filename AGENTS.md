@@ -12,7 +12,8 @@ Nix is on PATH and the daemon normally runs. If a `nix` command errors with `can
 - **Never** `nix eval ...options...` (especially `options.home-manager.users`) — forces the whole options tree and stalls the machine. Use narrow `config.` paths or `rg` the module sources. If unavoidable, eval a leaf under `nice -n 19 ionice -c3` (interactive helper: `nix-eval-low`).
 - Build a declared package: `nix build .#nixosConfigurations.vaio.config.home-manager.users.mitac.programs.neovim.finalPackage`.
 - Full checks (only when `hardware-configuration.nix` matches the target): `nix flake check`, `nix build .#nixosConfigurations.<host>.config.system.build.toplevel`.
-- Format check (repo follows nixfmt RFC style): `nix run nixpkgs#nixfmt -- --check flake.nix hosts/*/*.nix modules/nixos/*.nix modules/nixos/*/*.nix home/*.nix` — drop `--check` to reformat in place.
+- Format: `nix fmt` (nixfmt RFC style; `nix run nixpkgs#nixfmt -- --check $(git ls-files '*.nix')` to check only).
+- Refactor safety net: `scripts/eval-hosts.sh` prints every host's toplevel `.drv` without building; compare before/after (same `.drv` = same system). Layout and how to add hosts/features: `docs/architecture.md`.
 - Don't run a full `nix build` just to "verify" a finished config change — the user's `rebuild` does that.
 
 ## Non-obvious wiring
