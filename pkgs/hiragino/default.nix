@@ -6,7 +6,7 @@
 
 stdenvNoCC.mkDerivation {
   pname = "hiragino-fonts";
-  # Local proprietary OTFs. Not a flake input: modules/nixos/common.nix passes
+  # Local proprietary OTFs. Not a flake input: modules/nixos/core/default.nix passes
   # src only when the directory exists under an impure eval.
   version = "local";
 

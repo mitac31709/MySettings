@@ -1,7 +1,7 @@
 # T3 Code package, declarative settings.json overrides, and boot-time user service.
 # Keeps $T3CODE_HOME/userdata/settings.json writable so in-app Settings changes work
 # without EROFS, while reproducing declared provider binary paths.
-# Because users.users.mitac.linger = true (modules/nixos/common.nix), the
+# Because users.users.mitac.linger = true (modules/nixos/core/default.nix), the
 # `t3code.service` user unit under default.target starts at system boot before
 # graphical login and exposes the Web UI on 0.0.0.0:3773 (LAN + Tailscale).
 {

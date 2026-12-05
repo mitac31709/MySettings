@@ -17,7 +17,7 @@ AI エージェント用のスキルやプラグインを導入・更新・削�
    - read-only のまま置けるプラグインディレクトリは `home.file` で Nix store を直接参照する（例: `~/.local/share/hermes/plugins/ponytail`、`~/.gemini/config/plugins/ponytail`）
    - アプリ自身が書き換える設定ファイル（`~/.cursor/hooks.json`、`~/.config/opencode/opencode.json`、`~/.config/claude/settings.json`、`~/.config/codex/config.toml`、`~/.local/share/hermes/config.yaml`）は、`syncScript` で既存設定を壊さずマージする
    - 過去に手動導入した実ディレクトリと衝突して `.backup` が走査ディレクトリに残らないよう、`managedDirs` に含める
-4. **`modules/nixos/release.nix` の世代タグを更新する**（`generation-tags` ルールに従う）
+4. **`modules/nixos/core/release.nix` の世代タグを更新する**（`generation-tags` ルールに従う）
 
 ## やらないこと
 

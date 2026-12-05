@@ -350,7 +350,7 @@ in
       # Fcitx reads ~/.config/fcitx5 before /etc/xdg/fcitx5. These symlinks are the
       # same INI the NixOS module writes to /etc, so an old user copy (keyboard-jp,
       # Zenkaku as Trigger) cannot win. The store file is read-only: change the
-      # input method in modules/nixos/common.nix, not in fcitx5-configtool.
+      # input method in modules/nixos/core/default.nix, not in fcitx5-configtool.
       "fcitx5/profile" = {
         text = osConfig.environment.etc."xdg/fcitx5/profile".text;
         force = true;

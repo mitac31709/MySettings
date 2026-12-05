@@ -11,14 +11,14 @@
 
 ## セッション（greetd + tuigreet）
 
-起動後は最小構成 Hyprland 上の fullscreen `foot` で **tuigreet**（`modules/nixos/greetd.nix`）と受信専用の **Lan Mouse** が起動します（他端末からログイン入力可能。既定は **Hyprland (UWSM)**、`F3` で **Niri** も選択可）。
+起動後は最小構成 Hyprland 上の fullscreen `foot` で **tuigreet**（`modules/nixos/desktop/greetd.nix`）と受信専用の **Lan Mouse** が起動します（他端末からログイン入力可能。既定は **Hyprland (UWSM)**、`F3` で **Niri** も選択可）。
 
 起動時から lan-mouse でログイン入力するには Wayland compositor（ここでは greeter 用 Hyprland）が必須のため、TTY 直起動ではなく greeter 専用 Hyprland 内で fullscreen `foot` 上に **tuigreet** を載せています。
 
 | セッション | 内容 |
 |------------|------|
 | **Hyprland (UWSM)** | 既定のキーボード中心タイル WM（Lua 設定＋**Colorshell** GTK4/Astal デスクトップシェル）。`pywal16` による壁紙連動の動的配色（枠色同期あり）、hyprpaper / hyprsunset / hyprlock / hypridle、HyprEndfield / Hyprtasking。ランチャーは **Colorshell Runner**（Super+D / Super+Space / Alt+Space）。キーボード配列は **jp** |
-| **Niri** | スクロール型タイリング WM（`modules/nixos/niri.nix` + `modules/home/desktop/niri.nix`、tuigreet の `F3` から選択）。Nocturne Slate 配色の専用 Waybar / Mako を Niri セッション内のみで起動 |
+| **Niri** | スクロール型タイリング WM（`modules/nixos/desktop/niri.nix` + `modules/home/desktop/niri.nix`、tuigreet の `F3` から選択）。Nocturne Slate 配色の専用 Waybar / Mako を Niri セッション内のみで起動 |
 
 ### 操作感
 
@@ -58,9 +58,9 @@ NixOS の世代番号はマシン固有です。コミットとの対応はビ�
 | ブートメニュー / `nixos-rebuild list-generations` | `system.nixos.label`（`tags` + NixOS バージョン）。例: `rofi-cheatsheet-26.11....` |
 | `nixos-version --json` の `configurationRevision` | その世代をビルドした git コミット（フル SHA） |
 
-任意でブートメニュー用スラッグを変えるときは `modules/nixos/release.nix` の `system.nixos.tags` を更新してから rebuild してください。
+任意でブートメニュー用スラッグを変えるときは `modules/nixos/core/release.nix` の `system.nixos.tags` を更新してから rebuild してください。
 
-ブートメニュー（`Limine`）は `maxGenerations = 10` で世代を 10 件に絞っています（`modules/nixos/common.nix`）。Phoenix UEFI（VAIO）で `systemd-boot` の矢印キー操作が数秒固まる問題を避けるため、UEFI テキストコンソールに依存しない Limine を採用しています。反映には rebuild と再起動が必要です。
+ブートメニュー（`Limine`）は `maxGenerations = 10` で世代を 10 件に絞っています（`modules/nixos/core/default.nix`）。Phoenix UEFI（VAIO）で `systemd-boot` の矢印キー操作が数秒固まる問題を避けるため、UEFI テキストコンソールに依存しない Limine を採用しています。反映には rebuild と再起動が必要です。
 
 ## 前提条件
 
@@ -71,7 +71,7 @@ NixOS の世代番号はマシン固有です。コミットとの対応はビ�
 
 ## USB からの新規インストールと初回設定
 
-新しい PC や空の SSD へ NixOS Live USB から導入する手順です。この flake は `Limine`（UEFI 専用、`modules/nixos/common.nix`）と `zramSwap`（RAM 100% / `zstd`、`modules/nixos/laptop/power.nix`）を使うため、**UEFI ブート有効（セキュアブート無効）**・GPT（ESP + root、swap パーティション不要）を前提とします。
+新しい PC や空の SSD へ NixOS Live USB から導入する手順です。この flake は `Limine`（UEFI 専用、`modules/nixos/core/default.nix`）と `zramSwap`（RAM 100% / `zstd`、`modules/nixos/laptop/power.nix`）を使うため、**UEFI ブート有効（セキュアブート無効）**・GPT（ESP + root、swap パーティション不要）を前提とします。
 
 > **初回設定は Graphical ISO の日本語 LXQt 環境で行うのがおすすめ**: `ja_JP.UTF-8` と `Asia/Tokyo`・日本語キーボードを選べば日本語表示（フォント）・Firefox・GUI 端末（QTerminal）・クリップボードが初期状態から使えるため、GitHub 認証・Bitwarden（`rbw` + GUI `pinentry-qt`）・Google Drive OAuth の操作や長い文字列の扱いが格段に楽になります（日本語入力 IME の Meltype はこの flake 適用後に有効になります）。Minimal ISO 等の GUI 無しコンソール（TTY）を直接使う場合のみ、コンソールフォントに日本語グリフが無いため ISO 既定の英語（`en_US.UTF-8`）のままで進めてください。なお、この flake は Calamares が生成する `/etc/nixos/configuration.nix`（一時的な **LXQt / LightDM 設定**）を import しないため、設定取得・復元後に `nixos-rebuild switch --flake` と再起動を行えばクリーンに **greetd（tuigreet）+ Hyprland 環境**へ切り替わります。
 
@@ -160,7 +160,7 @@ GUI インストーラを経由せず、USB のターミナルから直接この
      nixos-install --flake /tmp/MySettings#vaio
    ```
    プロンプトに従って `root` パスワードを設定する。
-5. **【必須】再起動前に作業コピーの配置・`mitac` のパスワード設定・所有者変更を行う**（`modules/nixos/common.nix` に初期パスワードが無いため、未設定だと `tuigreet` でログインできません）：
+5. **【必須】再起動前に作業コピーの配置・`mitac` のパスワード設定・所有者変更を行う**（`modules/nixos/core/default.nix` に初期パスワードが無いため、未設定だと `tuigreet` でログインできません）：
    ```bash
    sudo cp -a /tmp/MySettings /mnt/home/mitac/MySettings
    sudo nixos-enter --root /mnt
@@ -191,13 +191,13 @@ GUI インストーラを経由せず、USB のターミナルから直接この
 5. **ヒラギノフォント（任意）**:
    `/home/mitac/.local/share/fonts/hiragino-otf/` に OTF ファイルを配置し、`rebuild` を実行する（ディレクトリが存在すると `rebuild` が自動で `--impure` を付けて同梱します）。
 6. **その他の任意設定と実機確認**:
-   - **リモートビルダー**（`modules/nixos/remote-builder.nix`）: `id-wsl-builder.age` を登録済みなら `/run/agenix/id-wsl-builder-root`（`nix-daemon` 用）と `/run/agenix/id-wsl-builder-user`（`ssh` / `~/.ssh/id_wsl_builder`）および `/etc/nix/machines` が自動展開されます（公開鍵は `galleria-mitac` 側へ登録）。通常はローカルのみでビルドするよう `nix.distributedBuilds = false`（オプトイン）にしており、リモートビルダーを使いたいときだけ `rebuild --remote`（または任意の `nix` コマンドに `--builders @/etc/nix/machines`）を指定します（`@wheel` を `trusted-users` に含めてあるため一般ユーザーから指定可能）。`nix.conf` の `connect-timeout` はバイナリキャッシュ（curl）にしか効かないため、SSH 側と `nix-daemon` の `NIX_SSHOPTS` にも `ConnectTimeout=5` を渡し、明示有効化時に GALLERIA が落ちていても数秒でローカルへフォールバックします。vaio はメモリ 15GiB のため、同時ジョブは 2、1 ジョブあたりの CPU は 4 に抑えています（リモート側の `maxJobs` は 8 のまま）。
+   - **リモートビルダー**（`modules/nixos/core/remote-builder.nix`）: `id-wsl-builder.age` を登録済みなら `/run/agenix/id-wsl-builder-root`（`nix-daemon` 用）と `/run/agenix/id-wsl-builder-user`（`ssh` / `~/.ssh/id_wsl_builder`）および `/etc/nix/machines` が自動展開されます（公開鍵は `galleria-mitac` 側へ登録）。通常はローカルのみでビルドするよう `nix.distributedBuilds = false`（オプトイン）にしており、リモートビルダーを使いたいときだけ `rebuild --remote`（または任意の `nix` コマンドに `--builders @/etc/nix/machines`）を指定します（`@wheel` を `trusted-users` に含めてあるため一般ユーザーから指定可能）。`nix.conf` の `connect-timeout` はバイナリキャッシュ（curl）にしか効かないため、SSH 側と `nix-daemon` の `NIX_SSHOPTS` にも `ConnectTimeout=5` を渡し、明示有効化時に GALLERIA が落ちていても数秒でローカルへフォールバックします。vaio はメモリ 15GiB のため、同時ジョブは 2、1 ジョブあたりの CPU は 4 に抑えています（リモート側の `maxJobs` は 8 のまま）。
    - **dsh-TUI**: `npm i -g @deepseek-ai/dsh @deepseek-harness-tui/dsh-tui`
    - **ハードウェア確認**: 下記「VAIO オーディオ確認」「Chromebook オーディオ確認」「VA-API / Parsec 確認」を実行する。
 
 ### Chromebook を btrfs 透過圧縮でクリーン再インストール
 
-Chromebook（delbin）を既存の `ext4` から `btrfs`（`compress=zstd:1`）へ安全に切り替える手順です。`modules/nixos/common.nix` は `fileSystems` 内の `btrfs` を自動検出し、有効化された環境でのみ `compsize` と月次の `services.btrfs.autoScrub` を組み込みます（現在の `hosts/chromebook/hardware-configuration.nix` は `ext4` のままなので、実機を入れ替える前の既存環境にも影響しません）。
+Chromebook（delbin）を既存の `ext4` から `btrfs`（`compress=zstd:1`）へ安全に切り替える手順です。`modules/nixos/core/default.nix` は `fileSystems` 内の `btrfs` を自動検出し、有効化された環境でのみ `compsize` と月次の `services.btrfs.autoScrub` を組み込みます（現在の `hosts/chromebook/hardware-configuration.nix` は `ext4` のままなので、実機を入れ替える前の既存環境にも影響しません）。
 
 #### 事前準備（移行前の現在の Chromebook 上）
 
@@ -313,7 +313,7 @@ sudo nixos-rebuild switch --flake .#chromebook
 passwd mitac
 ```
 
-`flake.lock` はリポジトリに含まれます。シェル関数 `rebuild`（既定ターゲットは各ホストの `flakeTarget`／未指定時のフォールバックは `lib/machine.nix` の `flakeHost`、引数で `rebuild vaio` / `rebuild chromebook` の切り替え可。先に `sudo` 認証し、`nh os switch` でビルドツリーと ETA を表示。`/home/mitac/.local/share/fonts/hiragino-otf/` があるときだけ `-- --impure` を付ける）とエイリアス `generations` は `modules/home/core/shell.nix` で定義されます。`programs.nh.flake`（`modules/nixos/common.nix`）は同じ `repoPath`（既定 `/home/mitac/MySettings`）を `NH_FLAKE` に出します。Home Manager の `mitac.repoPath` / `mitac.flakeHost` で上書きできます。`rebuild` / `flake-update` はそのパスの `flake.nix` を使います。スクリプト本体は Nix ストアのコマンドで、チェックアウトの `scripts/` を直接実行しません。初回インストールなど `nh` がまだ無いときは、従来どおり `sudo nixos-rebuild switch --flake .#vaio`（または `.#chromebook`）を使います。
+`flake.lock` はリポジトリに含まれます。シェル関数 `rebuild`（既定ターゲットは各ホストの `flakeTarget`／未指定時のフォールバックは `lib/machine.nix` の `flakeHost`、引数で `rebuild vaio` / `rebuild chromebook` の切り替え可。先に `sudo` 認証し、`nh os switch` でビルドツリーと ETA を表示。`/home/mitac/.local/share/fonts/hiragino-otf/` があるときだけ `-- --impure` を付ける）とエイリアス `generations` は `modules/home/core/shell.nix` で定義されます。`programs.nh.flake`（`modules/nixos/core/default.nix`）は同じ `repoPath`（既定 `/home/mitac/MySettings`）を `NH_FLAKE` に出します。Home Manager の `mitac.repoPath` / `mitac.flakeHost` で上書きできます。`rebuild` / `flake-update` はそのパスの `flake.nix` を使います。スクリプト本体は Nix ストアのコマンドで、チェックアウトの `scripts/` を直接実行しません。初回インストールなど `nh` がまだ無いときは、従来どおり `sudo nixos-rebuild switch --flake .#vaio`（または `.#chromebook`）を使います。
 
 ## flake の更新
 
@@ -363,7 +363,7 @@ flake-update-cursor   # Cursor (nixpkgs-cursor) だけ更新
 - **Affinity** — 未導入（`affinity-v3` なし。flake 入力も overlay も外してある）。戻すときは次の 3 箇所です。
   1. `flake.nix` の `inputs` に `affinity-nix.url = "github:mrshmllow/affinity-nix";` を足し、`nixpkgs.overlays` の先頭に `inputs.affinity-nix.overlays.default` を戻す
   2. `modules/home/core/programs.nix` の `home.packages` に `affinity-v3` を足す
-  3. `modules/nixos/common.nix` の `nix.settings` に `cache.forall.systems` の substituter と公開鍵を戻す（コメントに残してある）
+  3. `modules/nixos/core/default.nix` の `nix.settings` に `cache.forall.systems` の substituter と公開鍵を戻す（コメントに残してある）
   Wine ビルドはキャッシュが外れると数時間かかることがあります。RTC が NTP より遅れていると、このキャッシュの証明書エラーで他の取得まで止まります
 - **LocalSend** — LAN ファイル転送（`programs.localsend`、ファイアウォール 53317）
 - **RQuickShare** — Google Quick Share / Nearby Share の Linux クライアント（`rquickshare`）
@@ -373,7 +373,7 @@ flake-update-cursor   # Cursor (nixpkgs-cursor) だけ更新
 - **tmux** — `runbtop <cmd>` で上部に実行出力（約 10 行）、下部に `btop`
 - **Meltype** — Fcitx5 エンジン（日本語／英語の自動打ち分け。縦型候補・意味/翻訳ペイン付き。IME は Meltype のみ）
 - **フォント** — JetBrainsMono Nerd Font（ターミナル／等幅の既定）、Adwaita Sans / Mono（Colorshell・Hyprlock 用）
-- **シークレット管理（agenix × Bitwarden）** — `secrets/*.age` を NixOS（`modules/nixos/secrets.nix`）で `/run/agenix/*` へ復号し、共通マスター鍵 `agenix-master-key` のみを Bitwarden（`rbw`）で保持。`secrets` コマンド（`scripts/secrets-tool.sh`）で管理
+- **シークレット管理（agenix × Bitwarden）** — `secrets/*.age` を NixOS（`modules/nixos/core/secrets.nix`）で `/run/agenix/*` へ復号し、共通マスター鍵 `agenix-master-key` のみを Bitwarden（`rbw`）で保持。`secrets` コマンド（`scripts/secrets-tool.sh`）で管理
 - **暗号化バックアップ** — `restic` + `rclone` で `/home` を Google Drive へ。`agenix` 移行時は `/run/agenix/` 経由で自動無監視実行（未移行時・他端末リカバリ時は Bitwarden `rbw`）。詳細は下記。
 - **デスクトップ** — greetd + tuigreet（Hyprland (UWSM・既定) + **Colorshell** / 任意で Niri。ログイン画面も受信専用 Lan Mouse 待機）
 - **bootvine** — 起動コンソールに systemd ジョブの依存ツリーを表示（[bootvine](https://codeberg.org/wvhulle/bootvine)、`services.bootvine.enable`）。反映には `rebuild` のあと再起動が必要
@@ -436,7 +436,7 @@ journalctl --user -u x-likes-wallpaper-sync            # 取得のログ
   - Ghostty（`com.mitchellh.ghostty`）→ **General** を指定（本家が `Terminal` トレイトを AppRules より優先するため、agy はまだ Code 相当のままになることがある）
   - rofi → Wayland では `program` が空のため、Meltype アドオンが `app="_empty"` とラベルし、AppRules で `Enabled: false`（英語のみ）
 - 詳細設定: `meltype-settings`（または **Fcitx5 設定** `fcitx5-configtool`）
-- プロファイル／config／ClassicUI: NixOS モジュールが生成する INI を、Home Manager が `~/.config/fcitx5/{profile,config,conf/classicui.conf}` へシンボリックリンクする（ClassicUI は本家準拠のダークテーマ `meltype-dark` と縦型候補、パッチ済み `pkgs/meltype` の注記・折り返し意味/翻訳ペインと empty-program ラベルを有効化）。Fcitx は `~/.config` を `/etc/xdg` より先に読むので、古いユーザコピー（`keyboard-jp` や半角/全角 Trigger）が勝たない。リンク先はストアで読み取り専用。変更は `modules/nixos/common.nix` の `i18n.inputMethod.fcitx5.settings`
+- プロファイル／config／ClassicUI: NixOS モジュールが生成する INI を、Home Manager が `~/.config/fcitx5/{profile,config,conf/classicui.conf}` へシンボリックリンクする（ClassicUI は本家準拠のダークテーマ `meltype-dark` と縦型候補、パッチ済み `pkgs/meltype` の注記・折り返し意味/翻訳ペインと empty-program ラベルを有効化）。Fcitx は `~/.config` を `/etc/xdg` より先に読むので、古いユーザコピー（`keyboard-jp` や半角/全角 Trigger）が勝たない。リンク先はストアで読み取り専用。変更は `modules/nixos/core/default.nix` の `i18n.inputMethod.fcitx5.settings`
 - **rofi**: 英語のみ（AppRules `_empty`）+ `wayland-layer = top`
 - **Cursor / ChatGPT** など Electron: `NIXOS_OZONE_WL=1` と Wayland IME フラグ。`ShareInputState=All` でフォーカス間の active/inactive ずれを抑える。適用後はアプリを**完全終了**してから開き直す
 - 適用後: `rebuild` してから **fcitx5 再起動**（例: `fcitx5 -d --replace`）かセッション再ログイン
@@ -483,7 +483,7 @@ Nerd Font のアイコンが空白に見える場合: `fc-cache -rf` を実行�
 ### 設計（単一マスター鍵 + NixOS / Home Manager 連携）
 
 - **全端末共通のマスター鍵**: Bitwarden の **`agenix-master-key`** 項目に保存した 1 本の `age` 秘密鍵を、各機体の `/etc/agenix/master.key`（`root:root` / `0400`）へ配置します（`age.identityPaths = [ "/etc/agenix/master.key" ]`）。新端末や SSD 再構築時も `secrets/agenix-rules.nix` の追記・`rekey` なしでそのまま複号できます。
-- **インメモリ複号と権限分離**: `modules/nixos/secrets.nix` が NixOS 起動時に `/run/agenix/*`（`tmpfs`）へ複号します。平文は Nix ストアにも永続ディスクにも書き出されません。ユーザー領域向けの鍵・認証・環境変数は `modules/home/core/secrets.nix`（Home Manager `osConfig` 参照）が `/run/agenix/*` へ安全にシンボリックリンク／ロードするため、`/etc/agenix/master.key` は **`root` 専用** のまま維持されます。
+- **インメモリ複号と権限分離**: `modules/nixos/core/secrets.nix` が NixOS 起動時に `/run/agenix/*`（`tmpfs`）へ複号します。平文は Nix ストアにも永続ディスクにも書き出されません。ユーザー領域向けの鍵・認証・環境変数は `modules/home/core/secrets.nix`（Home Manager `osConfig` 参照）が `/run/agenix/*` へ安全にシンボリックリンク／ロードするため、`/etc/agenix/master.key` は **`root` 専用** のまま維持されます。
 - **新規フォーク時のブートストラップ安全性**: `builtins.pathExists`（`hasSecretFile`）で宣言しているため、`secrets/*.age` をまだ生成していない初期フォークでもシステム評価が失敗しません。
 
 | 暗号化ファイル (`secrets/`) | 展開先（ランタイム） | 用途 |
@@ -537,9 +537,9 @@ rebuild
 
 ## /home の暗号化バックアップ
 
-`modules/nixos/backup.nix` は、ユーザーのホームと**非シークレットのシステム状態**を暗号化して **Google Drive** へバックアップします。
+`modules/nixos/core/backup.nix` は、ユーザーのホームと**非シークレットのシステム状態**を暗号化して **Google Drive** へバックアップします。
 
-- **restic** — `/home/mitac`（PlatformIO/Arduino/npm/pnpm store や Electron/browser キャッシュ、`.cache`、Steam ランタイム、agenix で管理している秘密情報・`.backup` 残骸等は `modules/nixos/backup.nix` で除外）に加え、agenix で表現できない端末固有状態（Bluetooth ペアリング・Cloudflare WARP 状態）の一時コピー（staged）を暗号化・重複排除してスナップショット保存します（Wi-Fi と Tailscale 鍵は `agenix` に一元化したためバックアップ対象外）。
+- **restic** — `/home/mitac`（PlatformIO/Arduino/npm/pnpm store や Electron/browser キャッシュ、`.cache`、Steam ランタイム、agenix で管理している秘密情報・`.backup` 残骸等は `modules/nixos/core/backup.nix` で除外）に加え、agenix で表現できない端末固有状態（Bluetooth ペアリング・Cloudflare WARP 状態）の一時コピー（staged）を暗号化・重複排除してスナップショット保存します（Wi-Fi と Tailscale 鍵は `agenix` に一元化したためバックアップ対象外）。
   なお、起動・編集で都度書き換わる Writable アプリ設定の一部（Cursor `settings.json` / `argv.json`、Lan Mouse 承認済み指紋、JQuake 設定既定値など）は Flake でも宣言的に再現されるため、`restic` バックアップは「日々の未反映変更や動的状態の保険」として機能します。
 - **rclone** — Google Drive バックエンド（ホスト別 restic リポジトリ: `rclone:gdrive:restic/<host>-home` — `.#chromebook` は `chromebook-home`、`.#vaio` は `vaio-home`。旧単一構成の移行前バックアップは `mitac-home` に残ります）。各端末は共通の `gdrive:` リモートと暗号化鍵を agenix 経由で共有しつつリポジトリ自体が分かれているため、複数端末を同時起動してもロック競合や世代削除（`forget`）の干渉は起きません。
 - **agenix 一元管理** — `services.restic.backups.home` と `backup` CLI は `/run/agenix/restic-home-password` と `/run/agenix/rclone-conf` のみを参照して動作するため、**タイマー実行・CLI ともに `rbw` 解錠や `~/.config/rclone/rclone.conf` の平文保存を要しません**（平文は `/run` のみで、`rclone.conf` は OAuth リフレッシュ対応のため実行時一時ファイルへコピーして使用）。`backup reconnect` で OAuth 再認証した場合も自動で `secrets import-rclone` 経由で `secrets/rclone-conf.age` を更新します。
@@ -579,7 +579,7 @@ rm -f "$tmp_conf"
 
 1. 必要に応じて識別子・設定を確認します。
    - `modules/home/core/programs.nix`: `programs.rbw.settings.email` → 自分の Bitwarden メールアドレス。
-   - `modules/nixos/backup.nix`（任意）: `repository`、`paths`。
+   - `modules/nixos/core/backup.nix`（任意）: `repository`、`paths`。
 2. **rebuild**: `sudo nixos-rebuild switch --flake .#vaio`（または `.#chromebook`）。
 3. **自分専用の Google Drive OAuth クライアントを作成**（必須: rclone 共有の `client_id` は 2026 年に廃止予定であり、共有クォータでは復元が極端に遅くなるため）。[Making your own client_id](https://rclone.org/drive/#making-your-own-client-id) も参照してください。
    1. [Google Cloud Console](https://console.cloud.google.com/) → 新規プロジェクトを作成（例: `rclone-mitac`）。
@@ -766,7 +766,7 @@ restic restore latest \
 |------|------|
 | Flake ターゲット | `.#vaio`（`hosts/vaio/default.nix`。ホスト名 `vaio` / バックアップ先 `vaio-home`） |
 | CPU / GPU | Intel 第8世代以降（Core i / Core Ultra iGPU）。`intel-media-driver` + `LIBVA_DRIVER_NAME=iHD` + `sof-firmware`（`modules/nixos/laptop/graphics.nix`） |
-| オーディオ | **PipeWire + WirePlumber**（ALSA / 32bit ALSA / `pipewire-pulse` / JACK 互換）+ Bluetooth（`modules/nixos/vaio/audio.nix`）。Chromebook 用の PulseAudio / `hw:0,0` 固定・`max98373` ミキサは不使用 |
+| オーディオ | **PipeWire + WirePlumber**（ALSA / 32bit ALSA / `pipewire-pulse` / JACK 互換）+ Bluetooth（`modules/nixos/hardware/vaio/audio.nix`）。Chromebook 用の PulseAudio / `hw:0,0` 固定・`max98373` ミキサは不使用 |
 | キーボード・OOM | `keyd` により **Ctrl+Alt+Del**（**Ctrl+Alt+Backspace** も可）で手動 OOM killer（SysRq-f）＋ libinput 内部キーボード扱い。Chromebook 用 `cros` 最上段変換は適用しないため、`F1`–`F12` は通常のファンクションキーとして動作（`modules/nixos/laptop/input.nix`） |
 | 電源・コード | `zram`（100% / zstd）・`thermald`・`auto-cpufreq`・`power-chords`（全 `"Power Button"` ACPI ノードを監視: 短押し=suspend / 長押し≈2.5s=poweroff / **電源+F1=強制ログアウト** / **電源+F2=再起動**）。Ice Lake eDP は `i915.enable_psr=0` `i915.enable_dc=0`（flip 張り付き＝偽 iowait 回避）。Chromebook 専用 `/dev/cros_ec` Type-C 制御はロードしない |
 | バックライト | Colorshell / `brightnessctl` はデバイス名固定なし（`intel_backlight` 等を自動検出） |
@@ -813,7 +813,7 @@ SOF（Tiger Lake）では PipeWire の ALSA バックエンドが `Broken pipe` 
 
 対策:
 
-- **音声は PulseAudio**（PipeWire はデスクトップ用のみ）。設定は `modules/nixos/chromebook/audio.nix`
+- **音声は PulseAudio**（PipeWire はデスクトップ用のみ）。設定は `modules/nixos/hardware/chromebook/audio.nix`
 - sof-rt5682 は UCM Mic/DMIC 探索で `module-alsa-card` が落ちるため、**`hw:0,0`（Speaker）/ `hw:0,1`（Headset mic）を直接**バインド（`module-udev-detect` は無効）
 - `chromebook-alsactl-init` / レジュームに `ALSA_CONFIG_UCM2`（cros マージ + `sofrt5682` エイリアス）を明示。これがないと `alsactl init` が毎回 -2 になる
 - 起動／レジューム時に `alsactl init` + `chromebook-speaker-levels apply`（max98373 Digital/Spk）
@@ -876,22 +876,22 @@ lib/theme.nix                     # Nocturne Slate 統一デザインシステ�
 secrets/                          # agenix 暗号化ファイル（*.age）、公開鍵（*.pub / master-pubkey.txt）、agenix-rules.nix
 hosts/chromebook/                 # delbin Chromebook エントリ + hardware-configuration.nix
 hosts/vaio/                       # VAIO エントリ + hardware-configuration.nix（要実機生成）
-modules/nixos/common.nix          # locale、ユーザー、Meltype/Fcitx5、フォント
-modules/nixos/secrets.nix         # agenix 複号設定、nm-agenix-profiles、Tailscale authKeyFile
-modules/nixos/remote-builder.nix  # wsl-builder リモートビルダー設定（agenix 経由）
-modules/nixos/desktop.nix         # hyprland + niri + greetd + console-gui + portals + XKB/印刷
-modules/nixos/hyprland.nix        # Hyprland (UWSM) システム側（セッション変数・hyprlock・greetd 既定セッション等）
-modules/nixos/niri.nix            # Niri セッション有効化（tuigreet F3 から選択可）
-modules/nixos/greetd.nix          # tuigreet（fullscreen foot + 最小 Hyprland 上）+ 受信専用 Lan Mouse
-modules/nixos/console-gui.nix     # gui / apps（cage 単一アプリ起動・CLI ランチャー等）
-modules/nixos/laptop.nix          # ノート PC 共通ハードウェア集約（./laptop/*）
+modules/nixos/core/default.nix          # locale、ユーザー、Meltype/Fcitx5、フォント
+modules/nixos/core/secrets.nix         # agenix 複号設定、nm-agenix-profiles、Tailscale authKeyFile
+modules/nixos/core/remote-builder.nix  # wsl-builder リモートビルダー設定（agenix 経由）
+modules/nixos/desktop/default.nix         # hyprland + niri + greetd + console-gui + portals + XKB/印刷
+modules/nixos/desktop/hyprland.nix        # Hyprland (UWSM) システム側（セッション変数・hyprlock・greetd 既定セッション等）
+modules/nixos/desktop/niri.nix            # Niri セッション有効化（tuigreet F3 から選択可）
+modules/nixos/desktop/greetd.nix          # tuigreet（fullscreen foot + 最小 Hyprland 上）+ 受信専用 Lan Mouse
+modules/nixos/desktop/console-gui.nix     # gui / apps（cage 単一アプリ起動・CLI ランチャー等）
+modules/nixos/laptop/default.nix          # ノート PC 共通ハードウェア集約（./laptop/*）
 modules/nixos/laptop/             # graphics（Intel iHD + SOF + i915.enable_psr=0/dc=0）/ input（keyd OOM）/ power（zram + thermald + auto-cpufreq + power-chords）
-modules/nixos/vaio.nix            # VAIO 固有集約（./vaio/*）
-modules/nixos/vaio/               # audio（PipeWire + WirePlumber + Bluetooth）/ power
-modules/nixos/chromebook.nix      # delbin Chromebook 固有集約（./chromebook/*）
-modules/nixos/chromebook/         # audio（PulseAudio + UCM）/ power（Type-C EC）/ input（cros keyd + Flip）
-modules/nixos/backup.nix          # 暗号化 /home → Google Drive バックアップ（agenix / restic / rclone）
-modules/nixos/release.nix         # system.nixos.tags（世代ラベルのスラッグ）
+modules/nixos/hardware/vaio/default.nix            # VAIO 固有集約（./vaio/*）
+modules/nixos/hardware/vaio/               # audio（PipeWire + WirePlumber + Bluetooth）/ power
+modules/nixos/hardware/chromebook/default.nix      # delbin Chromebook 固有集約（./chromebook/*）
+modules/nixos/hardware/chromebook/         # audio（PulseAudio + UCM）/ power（Type-C EC）/ input（cros keyd + Flip）
+modules/nixos/core/backup.nix          # 暗号化 /home → Google Drive バックアップ（agenix / restic / rclone）
+modules/nixos/core/release.nix         # system.nixos.tags（世代ラベルのスラッグ）
 modules/home/default.nix                    # HM エントリ（identity + imports）
 modules/home/agents/local-llm.nix                # llama.cpp + Qwen3.5-4B オンデマンド管理（local-llm / WebUI）
 modules/home/agents/hermes.nix                   # Hermes Agent CLI + ACP（flake 入力 hermes-agent）

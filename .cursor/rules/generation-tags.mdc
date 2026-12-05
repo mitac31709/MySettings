@@ -1,11 +1,11 @@
 ---
-description: 意味のある NixOS/HM 構成変更時に modules/nixos/release.nix の世代タグを更新する
+description: 意味のある NixOS/HM 構成変更時に modules/nixos/core/release.nix の世代タグを更新する
 alwaysApply: true
 ---
 
 # NixOS 世代タグの更新
 
-構成や機能が変わる NixOS / Home Manager の変更を入れたら、`modules/nixos/release.nix` の `system.nixos.tags` を更新する。
+構成や機能が変わる NixOS / Home Manager の変更を入れたら、`modules/nixos/core/release.nix` の `system.nixos.tags` を更新する。
 
 ## いつ更新するか
 
@@ -14,13 +14,13 @@ alwaysApply: true
 
 ## 手順
 
-1. `modules/nixos/release.nix` の `system.nixos.tags` を、変更内容を表す短いスラッグに更新する
+1. `modules/nixos/core/release.nix` の `system.nixos.tags` を、変更内容を表す短いスラッグに更新する
    - 使用可能文字: `a-zA-Z0-9:_.-` のみ（スペース不可、小文字ケバブケース推奨）
    - `nixfmt` の形式を保つ
 2. 変更とあわせて（または直後のコミットとして）コミットする
 
 ```nix
-# 例: modules/nixos/release.nix
+# 例: modules/nixos/core/release.nix
 { ... }:
 
 {

@@ -25,18 +25,18 @@ Nix is on PATH and the daemon normally runs. If a `nix` command errors with `can
 ## Gotchas
 
 - `hosts/vaio/hardware-configuration.nix` is a `lib.mkDefault` placeholder; regenerate on the target machine before switching. `hosts/chromebook/hardware-configuration.nix` is the real delbin config.
-- Chromebook ALSA UCM merge (`modules/nixos/chromebook/audio.nix`) copies from read-only `/nix/store` inputs with `cp -a --no-preserve=mode` so the tree stays writable.
+- Chromebook ALSA UCM merge (`modules/nixos/hardware/chromebook/audio.nix`) copies from read-only `/nix/store` inputs with `cp -a --no-preserve=mode` so the tree stays writable.
 - Graphify is optional: `nix run nixpkgs#uv -- tool install graphifyy`, then `export PATH="$HOME/.local/bin:$PATH"`; `graphify update .` after structural edits (`graphify-out/` is gitignored). Use it for architecture/refactor questions, not as a prelude to every read.
 
 ## Workflow / rules
 
 - Work and commit only on `main`; never develop on the `chromebook` branch.
 - OpenCode does **not** auto-load `.cursor/rules/*.mdc`. At the start of work, read every `alwaysApply: true` rule (plus glob-scoped ones when editing matching files). The ones that change behavior most:
-  - `generation-tags` — bump `system.nixos.tags` in `modules/nixos/release.nix` on meaningful config changes (skip docs/rules/cheatsheet-only edits; no `gen/NN-*` tags).
+  - `generation-tags` — bump `system.nixos.tags` in `modules/nixos/core/release.nix` on meaningful config changes (skip docs/rules/cheatsheet-only edits; no `gen/NN-*` tags).
   - `commit-before-next-unit` / `committing-changes-with-git` — commit finished verified units; git safety (no force-push, no `--no-verify`, no config edits, HEREDOC commit messages, ask before push).
   - `nix-eval-avoid-options` — see above.
   - `cheatsheet-expand` — for reusable answers, also update `cheatsheetEntries` in `modules/home/desktop/hyprland.nix`.
-  - `backup-staging` — prefer declarative Nix/agenix (`secrets/*.age`); only machine-specific non-secret state goes in `modules/nixos/backup.nix` (`systemStagingSources`), with `scripts/restore-on-nixos.sh` + `README.md` updated too.
+  - `backup-staging` — prefer declarative Nix/agenix (`secrets/*.age`); only machine-specific non-secret state goes in `modules/nixos/core/backup.nix` (`systemStagingSources`), with `scripts/restore-on-nixos.sh` + `README.md` updated too.
   - `declarative-agent-skills` — manage AI agent skills/plugins declaratively via `flake.nix` (`flake = false` inputs) + `modules/home/agents/agent-skills.nix` instead of imperative-only installs.
   - `avoid-premature-workarounds`, `investigate-before-conclude`, `prefer-native-tools`, `communication-style`, `skip-build-on-completion` — investigate root causes, read logs before concluding, prefer native CLI over ad-hoc Python, answer concisely.
 - **Subagent cost optimization (Antigravity / T3 Code)**:

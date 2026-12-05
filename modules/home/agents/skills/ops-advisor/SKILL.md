@@ -70,7 +70,7 @@ Analyze the user's real local operation history (ActivityWatch, WhatPulse, Bash,
        '.[$bucket] = ((.[$bucket] // []) | map(select(.id != $id)) + [{id: $id, date: $date, note: $note}])' \
        "$fb" >"$tmp" && mv -f "$tmp" "$fb"
      ```
-   - When applying a proposal to `~/MySettings`, follow repo conventions (`modules/home/desktop/hyprland.nix` + `cheatsheetEntries`, `modules/home/core/shell.nix`, `modules/nixos/release.nix`, `nixfmt --check`).
+   - When applying a proposal to `~/MySettings`, follow repo conventions (`modules/home/desktop/hyprland.nix` + `cheatsheetEntries`, `modules/home/core/shell.nix`, `modules/nixos/core/release.nix`, `nixfmt --check`).
 
 ## Privacy & Safety Rules
 

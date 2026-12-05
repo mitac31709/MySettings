@@ -1,5 +1,5 @@
 # User-facing agenix secret distribution via Home Manager.
-# System activation (`modules/nixos/secrets.nix`) decrypts secrets once using the
+# System activation (`modules/nixos/core/secrets.nix`) decrypts secrets once using the
 # root-owned `/etc/agenix/master.key` into `/run/agenix/*` with `owner = "mitac"`,
 # keeping the master key out of user space while wiring SSH keys, `gh` auth, and
 # API environment variables cleanly into `/home/mitac`.

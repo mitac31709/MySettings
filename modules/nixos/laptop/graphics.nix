@@ -3,7 +3,7 @@
 
 {
   # SOF DSP firmware (Tiger Lake Chromebook + 10th+ gen Intel VAIO).
-  # Keep redistributable firmware from modules/nixos/common.nix and add SOF here.
+  # Keep redistributable firmware from modules/nixos/core/default.nix and add SOF here.
   hardware.firmware = [ pkgs.sof-firmware ];
 
   # Ice Lake eDP (VAIO): i915_flip stuck in drm_atomic_helper_wait_for_flip_done
