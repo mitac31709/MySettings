@@ -57,6 +57,8 @@
       url = "github:H3rmt/hyprshell/v4.11.0-alpha.2";
       inputs.nixpkgs.follows = "nixpkgs";
       inputs.home-manager.follows = "home-manager";
+      # Same flake-parts as bootvine (eval-time library only; one copy to fetch).
+      inputs.flake-parts.follows = "bootvine/flake-parts";
     };
     # Vendor .debs (flake update re-fetches; see scripts/flake-update.sh).
     # Keep URL version in sync with uniclipboardVersion below (flake-update.sh).
