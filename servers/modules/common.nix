@@ -4,6 +4,8 @@
 { config, lib, ... }:
 
 {
+  imports = [ ./features.nix ];
+
   time.timeZone = "Asia/Tokyo";
 
   nix.settings.experimental-features = [
