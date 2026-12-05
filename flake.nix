@@ -151,6 +151,9 @@
 
       overlays.default = overlay;
 
+      # `nix fmt` formats every .nix file with the official formatter.
+      formatter.${system} = nixpkgs.legacyPackages.${system}.nixfmt;
+
       packages.${system} = {
         # Colorshell's T3 status bridge. Same sources the hosts install.
         agent-run-status =
