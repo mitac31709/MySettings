@@ -432,7 +432,7 @@ in
     [
       # git and vim stay on the system profile for root and recovery shells.
       # sudo's secure_path is /run/current-system/sw/bin and does not include
-      # the user Home Manager profile. programs.git (home/programs.nix) is the
+      # the user Home Manager profile. programs.git (modules/home/core/programs.nix) is the
       # user's git, with name and email; this package is the unconfigured one.
       vim
       git
@@ -721,7 +721,7 @@ in
     5353
   ];
 
-  # T3 Code server (`t3code.service`, `t3 serve --lan --port 3773` in home/t3code.nix)
+  # T3 Code server (`t3code.service`, `t3 serve --lan --port 3773` in modules/home/agents/t3code.nix)
   # listens on 0.0.0.0:3773. Allow the web GUI from the home LAN (Tailscale is
   # already trusted via tailscale0 above), not from the internet at large.
   networking.firewall.extraCommands = ''

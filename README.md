@@ -18,7 +18,7 @@
 | セッション | 内容 |
 |------------|------|
 | **Hyprland (UWSM)** | 既定のキーボード中心タイル WM（Lua 設定＋**Colorshell** GTK4/Astal デスクトップシェル）。`pywal16` による壁紙連動の動的配色（枠色同期あり）、hyprpaper / hyprsunset / hyprlock / hypridle、HyprEndfield / Hyprtasking。ランチャーは **Colorshell Runner**（Super+D / Super+Space / Alt+Space）。キーボード配列は **jp** |
-| **Niri** | スクロール型タイリング WM（`modules/nixos/niri.nix` + `home/niri.nix`、tuigreet の `F3` から選択）。Nocturne Slate 配色の専用 Waybar / Mako を Niri セッション内のみで起動 |
+| **Niri** | スクロール型タイリング WM（`modules/nixos/niri.nix` + `modules/home/desktop/niri.nix`、tuigreet の `F3` から選択）。Nocturne Slate 配色の専用 Waybar / Mako を Niri セッション内のみで起動 |
 
 ### 操作感
 
@@ -313,7 +313,7 @@ sudo nixos-rebuild switch --flake .#chromebook
 passwd mitac
 ```
 
-`flake.lock` はリポジトリに含まれます。シェル関数 `rebuild`（既定ターゲットは各ホストの `flakeTarget`／未指定時のフォールバックは `lib/machine.nix` の `flakeHost`、引数で `rebuild vaio` / `rebuild chromebook` の切り替え可。先に `sudo` 認証し、`nh os switch` でビルドツリーと ETA を表示。`/home/mitac/.local/share/fonts/hiragino-otf/` があるときだけ `-- --impure` を付ける）とエイリアス `generations` は `home/shell.nix` で定義されます。`programs.nh.flake`（`modules/nixos/common.nix`）は同じ `repoPath`（既定 `/home/mitac/MySettings`）を `NH_FLAKE` に出します。Home Manager の `mitac.repoPath` / `mitac.flakeHost` で上書きできます。`rebuild` / `flake-update` はそのパスの `flake.nix` を使います。スクリプト本体は Nix ストアのコマンドで、チェックアウトの `scripts/` を直接実行しません。初回インストールなど `nh` がまだ無いときは、従来どおり `sudo nixos-rebuild switch --flake .#vaio`（または `.#chromebook`）を使います。
+`flake.lock` はリポジトリに含まれます。シェル関数 `rebuild`（既定ターゲットは各ホストの `flakeTarget`／未指定時のフォールバックは `lib/machine.nix` の `flakeHost`、引数で `rebuild vaio` / `rebuild chromebook` の切り替え可。先に `sudo` 認証し、`nh os switch` でビルドツリーと ETA を表示。`/home/mitac/.local/share/fonts/hiragino-otf/` があるときだけ `-- --impure` を付ける）とエイリアス `generations` は `modules/home/core/shell.nix` で定義されます。`programs.nh.flake`（`modules/nixos/common.nix`）は同じ `repoPath`（既定 `/home/mitac/MySettings`）を `NH_FLAKE` に出します。Home Manager の `mitac.repoPath` / `mitac.flakeHost` で上書きできます。`rebuild` / `flake-update` はそのパスの `flake.nix` を使います。スクリプト本体は Nix ストアのコマンドで、チェックアウトの `scripts/` を直接実行しません。初回インストールなど `nh` がまだ無いときは、従来どおり `sudo nixos-rebuild switch --flake .#vaio`（または `.#chromebook`）を使います。
 
 ## flake の更新
 
@@ -334,23 +334,23 @@ flake-update-cursor   # Cursor (nixpkgs-cursor) だけ更新
 
 ## 同梱ソフトウェア
 
-- **Neovim** — **LazyVim**（`home/nvim`）。コアプラグインと treesitter のパーサは nixpkgs から同梱し、起動時に git clone しない
+- **Neovim** — **LazyVim**（`modules/home/core/nvim`）。コアプラグインと treesitter のパーサは nixpkgs から同梱し、起動時に git clone しない
 - **Cursor** — `code-cursor`（GUI）／`cursor-cli`（ターミナル Agent: `cursor-agent` / `agent`）
 - **Zed** — `zed-editor`（起動: `zeditor`、アプリメニュー: Zed）
 - **OpenCode** — ターミナル AI コーディングエージェント（`opencode`、nixpkgs `opencode`）
 - **Claude Code** — Anthropic のターミナルエージェント（`claude`、nixpkgs `claude-code`）
-- **T3 Code** — 複数コーディングエージェントを束ねるデスクトップ／CLI（`pkgs/t3code` で **0.1.11** へオーバーライド + Antigravity 1.5 クォータ自動再開パッチ適用、`t3` / `t3code-desktop`）。Claude・Cursor・OpenCode・Antigravity を PATH に載せて起動し、`home/t3code.nix` で `~/.local/share/t3/userdata/settings.json` の `antigravity.config.binaryPath` を `"antigravity"` に同期（同梱ランタイム 1.4.5 ではなく CLI 1.5+ を使い Orchestrator モデル表示・Antigravity 1.5 サブエージェント表示・制限到達時の自動再開に対応）。Colorshell の右上に実行中のカードが出る（`pkgs/agent-run-status` が `~/.local/share/t3/userdata/server-runtime.json` のサーバへ RPC でつなぎ、`$XDG_RUNTIME_DIR/agent-run-status.json` を書く）。対象は `pkgs/t3code` の **0.1.11** だけ。版が変わると評価が止まるので、橋を合わせてから上げる。T3 を起動せず見た目だけ確認するときは `systemctl --user stop agent-run-status` のあと `agent-run-status mock running`（`approval` / `done` / `multi`）。消すときは `agent-run-status mock clear` して `systemctl --user start agent-run-status`
-- **Hermes** — Nous Research のエージェント（`hermes` / `hermes-acp`）。flake 入力 `hermes-agent` + `home/hermes.nix`（CLI + ACP。gateway / Desktop は無し）。状態は `~/.local/share/hermes`。初回は `hermes setup` でプロバイダ認証し、T3 の Providers で Hermes / Local ACP を有効化。ACP 確認は `hermes acp --check`
+- **T3 Code** — 複数コーディングエージェントを束ねるデスクトップ／CLI（`pkgs/t3code` で **0.1.11** へオーバーライド + Antigravity 1.5 クォータ自動再開パッチ適用、`t3` / `t3code-desktop`）。Claude・Cursor・OpenCode・Antigravity を PATH に載せて起動し、`modules/home/agents/t3code.nix` で `~/.local/share/t3/userdata/settings.json` の `antigravity.config.binaryPath` を `"antigravity"` に同期（同梱ランタイム 1.4.5 ではなく CLI 1.5+ を使い Orchestrator モデル表示・Antigravity 1.5 サブエージェント表示・制限到達時の自動再開に対応）。Colorshell の右上に実行中のカードが出る（`pkgs/agent-run-status` が `~/.local/share/t3/userdata/server-runtime.json` のサーバへ RPC でつなぎ、`$XDG_RUNTIME_DIR/agent-run-status.json` を書く）。対象は `pkgs/t3code` の **0.1.11** だけ。版が変わると評価が止まるので、橋を合わせてから上げる。T3 を起動せず見た目だけ確認するときは `systemctl --user stop agent-run-status` のあと `agent-run-status mock running`（`approval` / `done` / `multi`）。消すときは `agent-run-status mock clear` して `systemctl --user start agent-run-status`
+- **Hermes** — Nous Research のエージェント（`hermes` / `hermes-acp`）。flake 入力 `hermes-agent` + `modules/home/agents/hermes.nix`（CLI + ACP。gateway / Desktop は無し）。状態は `~/.local/share/hermes`。初回は `hermes setup` でプロバイダ認証し、T3 の Providers で Hermes / Local ACP を有効化。ACP 確認は `hermes acp --check`
 - **Antigravity** — Google のターミナルエージェント（`agy` / `antigravity`、`pkgs/antigravity` で CLI バイナリをピン留め）
-- **Local LLM (`llama.cpp` + `Qwen3.5-4B`)** — `home/local-llm.nix` により `pkgs.llama-cpp`（`llama-cli` / `llama-server` / `llama-bench`）とオンデマンドランチャー `local-llm`（`pkgs/local-llm/`）を導入。初回に `unsloth/Qwen3.5-4B-GGUF`（`Q4_K_M`、約 2.55 GiB、SHA-256 検証付き）を `~/.cache/local-llm/` へ自動取得し、CPU 物理コア数・`ctx=8192`・KV 量子化 `q8_0`・思考モード既定 OFF（`--thinking` で切替可）で `127.0.0.1:18922` に OpenAI 互換 API（`/v1`）と内蔵 WebUI を起動し、無通信 600 秒で自動停止して RAM を解放する。`local-llm web`（アプリメニュー `Local LLM (Qwen3.5-4B)`）/ `chat` / `ask` / `status` / `stop` に加え、`local-llm acp` で **T3 Code** 向け ACP v1（プローブ時は RAM 0、`qwen3.5:4b` / `qwen3.5:4b-thinking`、`code` / `ask` モード、`/clear` / `/stop` / `/status`）を提供
+- **Local LLM (`llama.cpp` + `Qwen3.5-4B`)** — `modules/home/agents/local-llm.nix` により `pkgs.llama-cpp`（`llama-cli` / `llama-server` / `llama-bench`）とオンデマンドランチャー `local-llm`（`pkgs/local-llm/`）を導入。初回に `unsloth/Qwen3.5-4B-GGUF`（`Q4_K_M`、約 2.55 GiB、SHA-256 検証付き）を `~/.cache/local-llm/` へ自動取得し、CPU 物理コア数・`ctx=8192`・KV 量子化 `q8_0`・思考モード既定 OFF（`--thinking` で切替可）で `127.0.0.1:18922` に OpenAI 互換 API（`/v1`）と内蔵 WebUI を起動し、無通信 600 秒で自動停止して RAM を解放する。`local-llm web`（アプリメニュー `Local LLM (Qwen3.5-4B)`）/ `chat` / `ask` / `status` / `stop` に加え、`local-llm acp` で **T3 Code** 向け ACP v1（プローブ時は RAM 0、`qwen3.5:4b` / `qwen3.5:4b-thinking`、`code` / `ask` モード、`/clear` / `/stop` / `/status`）を提供
 - **dsh-TUI** — DeepSeek Harness の TUI（`dsh-tui` / `dst`）。Node のグローバル npm（`~/.local/share/npm-global`、`~/.config/npm/npmrc` の `prefix`）へ `npm i -g @deepseek-ai/dsh @deepseek-harness-tui/dsh-tui`。初回起動でプロファイルを初期化（`pnpm` 必須）。モデル利用は `DEEPSEEK_API_KEY` または `/auth`
 - **ChatGPT** — 公式 Linux デスクトップ（Codex 含む、nixpkgs `chatgpt`）。アプリメニュー / `chatgpt`
 - **Node.js / pnpm** — `node` / `npm` / `pnpm`（グローバル npm は `~/.local/share/npm-global`）
 - **Parsec** — `parsec-bin`（Intel VA-API / `intel-media-driver` でハードウェアエンコード）。ホテル等で `-6023/-11010` になるときは Tailscale 経由（下記）
 - **Steam** — `programs.steam.enable`
 - **VirtualBox** — `virtualisation.virtualbox.host.enable`（Extension Pack 有効、`mitac` を `vboxusers` グループへ追加）
-- **ActivityWatch** — `home/activitywatch.nix` で `aw-server`（Web UI: `http://127.0.0.1:5600`）と Hyprland 向け Wayland watcher（`awatcher`、`graphical-session.target` 起動）を常駐
-- **WhatPulse** — `pkgs/whatpulse`（7.0.1 AppImage ラッパー）＋ `pkgs/whatpulse-pcap-service`（通信量計測用 systemd サービス）。`home/whatpulse.nix` の `whatpulse.service` でログイン時にトレイ常駐（`--minimized`）し、打鍵・マウス計測のため `mitac` を `input` グループへ追加済み
+- **ActivityWatch** — `modules/home/apps/activitywatch.nix` で `aw-server`（Web UI: `http://127.0.0.1:5600`）と Hyprland 向け Wayland watcher（`awatcher`、`graphical-session.target` 起動）を常駐
+- **WhatPulse** — `pkgs/whatpulse`（7.0.1 AppImage ラッパー）＋ `pkgs/whatpulse-pcap-service`（通信量計測用 systemd サービス）。`modules/home/apps/whatpulse.nix` の `whatpulse.service` でログイン時にトレイ常駐（`--minimized`）し、打鍵・マウス計測のため `mitac` を `input` グループへ追加済み
 - **Screenpipe** — `pkgs/screenpipe`（2.7.145 AppImage ラッパー）。画面キャプチャ + OCR + 音声文字起こしのローカル検索タイムライン
 - **Bottles** — Wine プレフィックス管理（一般の Windows アプリ用）。`home.packages`
 - **Vivaldi** — `vivaldi`
@@ -358,11 +358,11 @@ flake-update-cursor   # Cursor (nixpkgs-cursor) だけ更新
 - **Tor Browser** — `tor-browser`
 - **Tilion Fortress** — ローカル版ステルス Chromium エンジン + CLI / MCP（`pkgs/tilion-fortress`：`tilion` / `tilion-mcp` / `tilion-fortress` / `fortress-browser`）。v3 機能を有効化する場合は `tilion activate` でライセンスを取得
 - **Qalculate!** — 高機能関数電卓（Qt GUI `qalculate-qt` + CLI `qalc` / `libqalculate`）
-- **JQuake** — `JQuake` / `jquake`（1.8.4 + `pkgs/jquake` ラッパー。Hyprland/XWayland AWT 修正・更新ダイアログ無効化）。ログイン時に `jquake.service` で常駐し、Hyprland では offscreen `stalonetray` にトレイを保持しつつ `jquake-open` / `jquake-toggle` / `jquake-menu`（チートシート `Super+/` やランナーから起動可）で表示・管理。Colorshell の JQuake ボタンはトグルで、表示中に押すとトレイへ戻す（サービスは常駐）。表示時・警報時はトップバーを残したままワークスペース領域いっぱいに最大化（フルスクリーンにしないため画面暗転なし）＋警報時は `hyprlock` 解除。Ctrl/Alt が押しっぱなしになるのを防ぐため、JQuake への強制フォーカス（Java/AWT の X キーボードグラブと競合して修飾キーの keyup を取りこぼす原因）をやめ、`alter_zorder` で前面化するだけにしている（`home/jquake.nix` / `home/hyprland.nix`）
+- **JQuake** — `JQuake` / `jquake`（1.8.4 + `pkgs/jquake` ラッパー。Hyprland/XWayland AWT 修正・更新ダイアログ無効化）。ログイン時に `jquake.service` で常駐し、Hyprland では offscreen `stalonetray` にトレイを保持しつつ `jquake-open` / `jquake-toggle` / `jquake-menu`（チートシート `Super+/` やランナーから起動可）で表示・管理。Colorshell の JQuake ボタンはトグルで、表示中に押すとトレイへ戻す（サービスは常駐）。表示時・警報時はトップバーを残したままワークスペース領域いっぱいに最大化（フルスクリーンにしないため画面暗転なし）＋警報時は `hyprlock` 解除。Ctrl/Alt が押しっぱなしになるのを防ぐため、JQuake への強制フォーカス（Java/AWT の X キーボードグラブと競合して修飾キーの keyup を取りこぼす原因）をやめ、`alter_zorder` で前面化するだけにしている（`modules/home/apps/jquake.nix` / `modules/home/desktop/hyprland.nix`）
 - **ONLYOFFICE** — `onlyoffice-desktopeditors`（文書・表計算・プレゼン）
 - **Affinity** — 未導入（`affinity-v3` なし。flake 入力も overlay も外してある）。戻すときは次の 3 箇所です。
   1. `flake.nix` の `inputs` に `affinity-nix.url = "github:mrshmllow/affinity-nix";` を足し、`nixpkgs.overlays` の先頭に `inputs.affinity-nix.overlays.default` を戻す
-  2. `home/programs.nix` の `home.packages` に `affinity-v3` を足す
+  2. `modules/home/core/programs.nix` の `home.packages` に `affinity-v3` を足す
   3. `modules/nixos/common.nix` の `nix.settings` に `cache.forall.systems` の substituter と公開鍵を戻す（コメントに残してある）
   Wine ビルドはキャッシュが外れると数時間かかることがあります。RTC が NTP より遅れていると、このキャッシュの証明書エラーで他の取得まで止まります
 - **LocalSend** — LAN ファイル転送（`programs.localsend`、ファイアウォール 53317）
@@ -377,13 +377,13 @@ flake-update-cursor   # Cursor (nixpkgs-cursor) だけ更新
 - **暗号化バックアップ** — `restic` + `rclone` で `/home` を Google Drive へ。`agenix` 移行時は `/run/agenix/` 経由で自動無監視実行（未移行時・他端末リカバリ時は Bitwarden `rbw`）。詳細は下記。
 - **デスクトップ** — greetd + tuigreet（Hyprland (UWSM・既定) + **Colorshell** / 任意で Niri。ログイン画面も受信専用 Lan Mouse 待機）
 - **bootvine** — 起動コンソールに systemd ジョブの依存ツリーを表示（[bootvine](https://codeberg.org/wvhulle/bootvine)、`services.bootvine.enable`）。反映には `rebuild` のあと再起動が必要
-- **起動音（`startup-sound`）** — ログイン時に `startup-sound.service` が歴代 Windows（3.1 / 95 / 98 / 2000 / XP / 7 / 11）・Mac・GameCube・Nintendo Wii・Wii Sports・ブルーアーカイブ・マリオカート8・お風呂が沸きましたチャイム（[お風呂のメロディー集【新新版】](https://youtu.be/alRIEBuUcKk)から抽出した新バージョン中心のノーリツ／リンナイ／パロマ／パーパス／パナソニック／コロナ／日立／トートー／タカラスタンダード／ダイキン／長府の計14種）・原神メインテーマ曲と `~/.local/share/startup-sounds/`（または `home/startup-sounds/`）の音声からランダム再生（`home/startup-sound.nix`）。チートシート `Super+/` や CLI から `startup-sound --list` / `--menu` / `--toggle` が利用可能
+- **起動音（`startup-sound`）** — ログイン時に `startup-sound.service` が歴代 Windows（3.1 / 95 / 98 / 2000 / XP / 7 / 11）・Mac・GameCube・Nintendo Wii・Wii Sports・ブルーアーカイブ・マリオカート8・お風呂が沸きましたチャイム（[お風呂のメロディー集【新新版】](https://youtu.be/alRIEBuUcKk)から抽出した新バージョン中心のノーリツ／リンナイ／パロマ／パーパス／パナソニック／コロナ／日立／トートー／タカラスタンダード／ダイキン／長府の計14種）・原神メインテーマ曲と `~/.local/share/startup-sounds/`（または `modules/home/desktop/startup-sounds/`）の音声からランダム再生（`modules/home/desktop/startup-sound.nix`）。チートシート `Super+/` や CLI から `startup-sound --list` / `--menu` / `--toggle` が利用可能
 - **gui** — ディスプレイ無し時は `cage` で単一 GUI アプリを起動（`gui firefox` など）。引数なしは `apps` を起動
 - **apps** — `fzf` アプリ一覧（`gui` 経由起動）。TTY やシェルから利用可。Hyprland の Super+D は Colorshell Runner
 
 ## X いいね壁紙（vaio のみ）
 
-X（Twitter）でいいねしたイラストを、Hyprland の壁紙に自動で出します（`home/x-likes-wallpaper.nix` / `home/x-likes-wallpaper.sh`）。
+X（Twitter）でいいねしたイラストを、Hyprland の壁紙に自動で出します（`modules/home/desktop/x-likes-wallpaper.nix` / `modules/home/desktop/x-likes-wallpaper.sh`）。
 
 ### しくみ
 
@@ -431,7 +431,7 @@ journalctl --user -u x-likes-wallpaper-sync            # 取得のログ
 - **Ctrl+Super+Space**: Fcitx Trigger（IME 有効 ⇔ 無効。**Super+Space** は Hyprland の Colorshell Runner 用）。グループが Meltype だけなので、どちらもエンジンは Meltype のまま
 - Meltype 内の英数 ⇔ 日本語: **半角/全角**（Fcitx の Trigger には割り当てない。ChatGPT 等 Electron で直接入力に落ちて戻せなくなるのを防ぐ）
 - **z + 記号 / hjkl**: `zl`→`→`、`zh`→`←`、`zj`→`↓`、`zk`→`↑`、`z/`→`・`、`z.`→`…` など（Meltype 1.4+、既定 ON）
-- 学習・設定: `~/.local/share/Meltype`（`home/meltype.nix` が **AppRules** を upsert。エンジンパッチではなくアプリ別設定で制御）
+- 学習・設定: `~/.local/share/Meltype`（`modules/home/apps/meltype.nix` が **AppRules** を upsert。エンジンパッチではなくアプリ別設定で制御）
   - Cursor → **General**（矢印でも日本語維持。Code だと英数に戻る）
   - Ghostty（`com.mitchellh.ghostty`）→ **General** を指定（本家が `Terminal` トレイトを AppRules より優先するため、agy はまだ Code 相当のままになることがある）
   - rofi → Wayland では `program` が空のため、Meltype アドオンが `app="_empty"` とラベルし、AppRules で `Enabled: false`（英語のみ）
@@ -470,7 +470,7 @@ Nerd Font のアイコンが空白に見える場合: `fc-cache -rf` を実行�
 
 ## タッチパッド
 
-ナチュラルスクロールはオフ（従来型: 指を上 → 内容が上）。キーボード入力中もタッチパッドは有効（`disable_while_typing = false`）。右クリックは **2本指タップ／2本指押し**（`tap_to_click = true` + `clickfinger_behavior = true`）。端を押すソフトボタン領域は使わない。3本指左右スワイプでワークスペースを切り替えられる。VAIO（`.#vaio`）のみ `scroll_factor = 0.6` でスクロール速度をやや抑えている。Hyprland の `input.touchpad`（`home/hyprland.nix`）。
+ナチュラルスクロールはオフ（従来型: 指を上 → 内容が上）。キーボード入力中もタッチパッドは有効（`disable_while_typing = false`）。右クリックは **2本指タップ／2本指押し**（`tap_to_click = true` + `clickfinger_behavior = true`）。端を押すソフトボタン領域は使わない。3本指左右スワイプでワークスペースを切り替えられる。VAIO（`.#vaio`）のみ `scroll_factor = 0.6` でスクロール速度をやや抑えている。Hyprland の `input.touchpad`（`modules/home/desktop/hyprland.nix`）。
 
 ## クリップボード履歴
 
@@ -483,7 +483,7 @@ Nerd Font のアイコンが空白に見える場合: `fc-cache -rf` を実行�
 ### 設計（単一マスター鍵 + NixOS / Home Manager 連携）
 
 - **全端末共通のマスター鍵**: Bitwarden の **`agenix-master-key`** 項目に保存した 1 本の `age` 秘密鍵を、各機体の `/etc/agenix/master.key`（`root:root` / `0400`）へ配置します（`age.identityPaths = [ "/etc/agenix/master.key" ]`）。新端末や SSD 再構築時も `secrets/agenix-rules.nix` の追記・`rekey` なしでそのまま複号できます。
-- **インメモリ複号と権限分離**: `modules/nixos/secrets.nix` が NixOS 起動時に `/run/agenix/*`（`tmpfs`）へ複号します。平文は Nix ストアにも永続ディスクにも書き出されません。ユーザー領域向けの鍵・認証・環境変数は `home/secrets.nix`（Home Manager `osConfig` 参照）が `/run/agenix/*` へ安全にシンボリックリンク／ロードするため、`/etc/agenix/master.key` は **`root` 専用** のまま維持されます。
+- **インメモリ複号と権限分離**: `modules/nixos/secrets.nix` が NixOS 起動時に `/run/agenix/*`（`tmpfs`）へ複号します。平文は Nix ストアにも永続ディスクにも書き出されません。ユーザー領域向けの鍵・認証・環境変数は `modules/home/core/secrets.nix`（Home Manager `osConfig` 参照）が `/run/agenix/*` へ安全にシンボリックリンク／ロードするため、`/etc/agenix/master.key` は **`root` 専用** のまま維持されます。
 - **新規フォーク時のブートストラップ安全性**: `builtins.pathExists`（`hasSecretFile`）で宣言しているため、`secrets/*.age` をまだ生成していない初期フォークでもシステム評価が失敗しません。
 
 | 暗号化ファイル (`secrets/`) | 展開先（ランタイム） | 用途 |
@@ -578,7 +578,7 @@ rm -f "$tmp_conf"
 ### 初回セットアップ（秘密情報は平文で git / Nix ストアに含めない）
 
 1. 必要に応じて識別子・設定を確認します。
-   - `home/programs.nix`: `programs.rbw.settings.email` → 自分の Bitwarden メールアドレス。
+   - `modules/home/core/programs.nix`: `programs.rbw.settings.email` → 自分の Bitwarden メールアドレス。
    - `modules/nixos/backup.nix`（任意）: `repository`、`paths`。
 2. **rebuild**: `sudo nixos-rebuild switch --flake .#vaio`（または `.#chromebook`）。
 3. **自分専用の Google Drive OAuth クライアントを作成**（必須: rclone 共有の `client_id` は 2026 年に廃止予定であり、共有クォータでは復元が極端に遅くなるため）。[Making your own client_id](https://rclone.org/drive/#making-your-own-client-id) も参照してください。
@@ -653,7 +653,7 @@ rm -f "$tmp_conf"
 `gdrive:` リモートまたは暗号化パスワードが未設定の場合は、対話確認（`[Y/n]`）のうえで **Bitwarden（`rbw`）からの自動取得**を行います（`RESTORE_NO_RBW=1` で `rbw` を使わず最初から手動入力にすることもできます）。
 
 1. **Bitwarden（`rbw`）の自動構成・ログイン／ロック解除・同期**
-   - `rbw` が未設定ならメールアドレス（`RBW_EMAIL`、既定 `mitac31709@gmail.com`）、公式 EU クラウドのエンドポイント（`home/programs.nix` と同一、`RBW_BASE_URL` 等で変更可）、および `pinentry`（GUI は `pinentry-qt`、非 GUI は `pinentry-curses`）を自動設定してから `rbw login && rbw unlock` と `rbw sync` を実行します（端末初回登録が必要な場合は回復メニューの `[r]` で `rbw register` → Personal API Key を入力可能）。
+   - `rbw` が未設定ならメールアドレス（`RBW_EMAIL`、既定 `mitac31709@gmail.com`）、公式 EU クラウドのエンドポイント（`modules/home/core/programs.nix` と同一、`RBW_BASE_URL` 等で変更可）、および `pinentry`（GUI は `pinentry-qt`、非 GUI は `pinentry-curses`）を自動設定してから `rbw login && rbw unlock` と `rbw sync` を実行します（端末初回登録が必要な場合は回復メニューの `[r]` で `rbw register` → Personal API Key を入力可能）。
 2. **`restic-home`（環境変数 `RBW_ITEM` で変更可）からの自動読込**
    - **暗号化パスワード**: パスワード欄を自動取得し、そのまま restic リポジトリの検証に使用します。
    - **Google Drive OAuth**: カスタムフィールド（優先）またはメモ欄（`key: value` / `key = value` 形式）から `client_id`・`client_secret`・`refresh_token`（または `token` JSON）を読み取ります。3 項目すべてが揃っていれば復元用 `rclone.conf`（権限 `0600`）を無操作で自動生成します。
@@ -751,13 +751,13 @@ restic restore latest \
 
 | パス | 役割 |
 |------|------|
-| `home/nvim/init.lua` | `config.lazy` の読み込み |
-| `home/nvim/lua/config/` | options / keymaps / autocmds / lazy セットアップ |
-| `home/nvim/lua/plugins/` | 追加・上書き用のプラグイン仕様（`nix.lua` で Mason 無効化） |
+| `modules/home/core/nvim/init.lua` | `config.lazy` の読み込み |
+| `modules/home/core/nvim/lua/config/` | options / keymaps / autocmds / lazy セットアップ |
+| `modules/home/core/nvim/lua/plugins/` | 追加・上書き用のプラグイン仕様（`nix.lua` で Mason 無効化） |
 
-- **lazy.nvim** と LazyVim のコアプラグインは `pkgs.vimPlugins` を `linkFarm` したディレクトリ（`home/lazy-plugins.nix`）。lazy の `dev.path` がそこを見る。`dev.fallback` はオフ、`install.missing` もオフなので、起動時に git clone しない
+- **lazy.nvim** と LazyVim のコアプラグインは `pkgs.vimPlugins` を `linkFarm` したディレクトリ（`modules/home/core/lazy-plugins.nix`）。lazy の `dev.path` がそこを見る。`dev.fallback` はオフ、`install.missing` もオフなので、起動時に git clone しない
 - バージョンは nixpkgs のピン（`flake.lock`）で決まる。`lazy-lock.json` はローカルプラグインを記録しない。パスは読み取り専用の `~/.config/nvim` を避けて `~/.local/state/nvim/lazy-lock.json` のまま
-- treesitter のパーサは `nvim-treesitter.withPlugins` の `parser/*.so` を `install_dir`（`~/.local/share/nvim/nix/treesitter`）に置く。LazyVim はそこにある言語を `TS.install` しない。言語を足すときは `home/lazy-plugins.nix` のリストを変える
+- treesitter のパーサは `nvim-treesitter.withPlugins` の `parser/*.so` を `install_dir`（`~/.local/share/nvim/nix/treesitter`）に置く。LazyVim はそこにある言語を `TS.install` しない。言語を足すときは `modules/home/core/lazy-plugins.nix` のリストを変える
 - LSP / formatter は Mason ではなく `programs.neovim.extraPackages`（`lua-language-server`、`stylua`、`ripgrep`、`fd`）。Mason は無効のまま
 
 ## VAIO（Intel 第8世代以降）
@@ -892,21 +892,21 @@ modules/nixos/chromebook.nix      # delbin Chromebook 固有集約（./chromeboo
 modules/nixos/chromebook/         # audio（PulseAudio + UCM）/ power（Type-C EC）/ input（cros keyd + Flip）
 modules/nixos/backup.nix          # 暗号化 /home → Google Drive バックアップ（agenix / restic / rclone）
 modules/nixos/release.nix         # system.nixos.tags（世代ラベルのスラッグ）
-home/mitac.nix                    # HM エントリ（identity + imports）
-home/local-llm.nix                # llama.cpp + Qwen3.5-4B オンデマンド管理（local-llm / WebUI）
-home/hermes.nix                   # Hermes Agent CLI + ACP（flake 入力 hermes-agent）
-home/secrets.nix                  # agenix ユーザーシークレット連携（~/.ssh / ~/.config/gh / user-env）
-home/flake-tools.nix              # repoPath / flakeHost / scripts（secrets・flake-update 等）
-home/shell.nix                    # bash エイリアス / atuin / rebuild / audio-panic / runbtop
-home/programs.nix                 # git / rbw / neovim / rofi / ghostty / mime / 共通パッケージ（T3 Code 含む）
-home/startup-sound.nix            # ランダム起動音（startup-sound.service / Colorshell・Rofi 管理 / プリセット・同梱音源）
-home/startup-sounds/              # 起動音の宣言的ローカル追加置き場（ブルアカ・マリオカート8 等、README 参照）
-home/capsomnia.nix                # Capsomnia ユーザー常駐デーモン（capsomniad.service）
-home/lazy-plugins.nix             # nixpkgs 由来 LazyVim プラグイン + treesitter パーサ
-home/clipboard.nix                # cliphist + clipboard-history
-home/niri.nix                     # Niri KDL 設定＋Niri 専用 Waybar / Mako
-home/hyprland.nix                 # Hyprland Lua 設定（Colorshell/hyprpaper/hyprlock/hypridle・HyprEndfield・Hyprtasking・polkit・チートシート）
-home/nvim/
+modules/home/default.nix                    # HM エントリ（identity + imports）
+modules/home/agents/local-llm.nix                # llama.cpp + Qwen3.5-4B オンデマンド管理（local-llm / WebUI）
+modules/home/agents/hermes.nix                   # Hermes Agent CLI + ACP（flake 入力 hermes-agent）
+modules/home/core/secrets.nix                  # agenix ユーザーシークレット連携（~/.ssh / ~/.config/gh / user-env）
+modules/home/core/flake-tools.nix              # repoPath / flakeHost / scripts（secrets・flake-update 等）
+modules/home/core/shell.nix                    # bash エイリアス / atuin / rebuild / audio-panic / runbtop
+modules/home/core/programs.nix                 # git / rbw / neovim / rofi / ghostty / mime / 共通パッケージ（T3 Code 含む）
+modules/home/desktop/startup-sound.nix            # ランダム起動音（startup-sound.service / Colorshell・Rofi 管理 / プリセット・同梱音源）
+modules/home/desktop/startup-sounds/              # 起動音の宣言的ローカル追加置き場（ブルアカ・マリオカート8 等、README 参照）
+modules/home/desktop/capsomnia.nix                # Capsomnia ユーザー常駐デーモン（capsomniad.service）
+modules/home/core/lazy-plugins.nix             # nixpkgs 由来 LazyVim プラグイン + treesitter パーサ
+modules/home/desktop/clipboard.nix                # cliphist + clipboard-history
+modules/home/desktop/niri.nix                     # Niri KDL 設定＋Niri 専用 Waybar / Mako
+modules/home/desktop/hyprland.nix                 # Hyprland Lua 設定（Colorshell/hyprpaper/hyprlock/hypridle・HyprEndfield・Hyprtasking・polkit・チートシート）
+modules/home/core/nvim/
 pkgs/local-llm/                     # local-llm CLI / オンデマンド llama-server マネージャ・T3 Code ACP (Go)
 scripts/secrets-tool.sh           # secrets CLI（init / bootstrap / import / edit / rekey / check）
 scripts/restore-on-nixos.sh       # 実機復元（--from / --new-device / --agenix-only）

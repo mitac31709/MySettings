@@ -27,5 +27,5 @@ alwaysApply: true
 ## 参照
 
 - 現状のステージング: Bluetooth / Cloudflare WARP のみ（`backup.nix`）
-- agenix 管理: `modules/nixos/secrets.nix`、`home/secrets.nix`、`secrets/agenix-rules.nix`
+- agenix 管理: `modules/nixos/secrets.nix`、`modules/home/core/secrets.nix`、`secrets/agenix-rules.nix`
 - 復元手順: `README.md` → Encrypted /home backup → Restore

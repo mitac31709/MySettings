@@ -130,7 +130,7 @@
                 # (e.g. ~/.config/user-dirs.dirs from xdg-user-dirs).
                 backupFileExtension = "backup";
                 extraSpecialArgs = { inherit inputs flakeTarget; };
-                users.mitac = import ./home/mitac.nix;
+                users.mitac = import ./modules/home/default.nix;
               };
             }
           ];
