@@ -17,9 +17,21 @@
     ./campus-apload.nix
     ./monitoring.nix
     ./shimesaba.nix
+    ./backup.nix
   ];
 
   networking.hostName = lib.mkDefault flakeTarget;
+
+  # /tmp in RAM: fewer small writes to the SD card, and it is cleared on every boot.
+  # 1 GiB cap of 7.9 GiB RAM (tmpfs only uses what is stored; /tmp holds about 72 KiB today).
+  # nix builds work under /tmp by default, so point build-dir at the disk (/var/tmp)
+  # so a large local build cannot hit the 1 GiB cap. nix.settings.build-dir exists in Nix 2.34.
+  boot.tmp = {
+    useTmpfs = true;
+    tmpfsSize = "1G";
+  };
+  nix.settings.build-dir = "/var/tmp/nix-build";
+  systemd.tmpfiles.rules = [ "d /var/tmp/nix-build 0700 root root 7d" ];
 
   # Matches live /etc/systemd/timesyncd.conf.d/10-campus-ntp.conf.
   services.timesyncd = {
