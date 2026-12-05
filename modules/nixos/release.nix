@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "audit-cleanup-perf" ];
+  system.nixos.tags = [ "dsh-setup" ];
 }

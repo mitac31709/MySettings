@@ -1578,14 +1578,20 @@ let
     }
     {
       section = "開発";
-      label = "dsh-TUI";
+      label = "dsh-TUI（dsh-tui / dst）";
       run = "dsh-tui";
       mode = "term";
     }
     {
       section = "開発";
-      label = "dsh-TUI 更新";
-      run = "npm i -g @deepseek-ai/dsh @deepseek-harness-tui/dsh-tui";
+      label = "dsh-TUI 診断（doctor）";
+      run = "dsh-tui doctor";
+      mode = "term";
+    }
+    {
+      section = "開発";
+      label = "dsh-TUI 更新＋日本語化";
+      run = "npm i -g @deepseek-ai/dsh @deepseek-harness-tui/dsh-tui && dsh-ja-patch";
       mode = "term";
     }
     {

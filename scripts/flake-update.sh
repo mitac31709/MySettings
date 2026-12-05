@@ -307,21 +307,19 @@ for pkg in "@deepseek-ai/dsh" "@deepseek-harness-tui/dsh-tui"; do
   fi
 done
 if ((${#dsh_pkgs[@]} > 0)); then
-  npm_bin=""
-  if [[ -x "${HOME}/.local/share/dsh/node22/bin/npm" ]]; then
+  npm_bin="$(command -v npm 2>/dev/null || true)"
+  if [[ -z "$npm_bin" && -x "${HOME}/.local/share/dsh/node22/bin/npm" ]]; then
     export PATH="${HOME}/.local/share/dsh/node22/bin:${PATH}"
     npm_bin="${HOME}/.local/share/dsh/node22/bin/npm"
-  elif command -v npm >/dev/null 2>&1; then
-    npm_bin="$(command -v npm)"
   fi
   if [[ -n "$npm_bin" ]]; then
-    extra_npm_args=()
-    if [[ -f "${npm_global_dir}/bin/dsh-tui" && ! -L "${npm_global_dir}/bin/dsh-tui" ]]; then
-      # Preserve custom node22 wrapper scripts in npm-global/bin.
-      extra_npm_args+=(--no-bin-links)
-    fi
     echo "==> Updating global npm packages: ${dsh_pkgs[*]}"
-    "$npm_bin" install -g --prefix "${npm_global_dir}" "${extra_npm_args[@]+"${extra_npm_args[@]}"}" "${dsh_pkgs[@]}"
+    "$npm_bin" install -g --prefix "${npm_global_dir}" "${dsh_pkgs[@]}"
+    dsh_ja_install="${DSH_HOME:-${XDG_DATA_HOME:-${HOME}/.local/share}/dsh}/localizations/dsh-tui-ja/install.sh"
+    if [[ -x "$dsh_ja_install" ]]; then
+      echo "==> Re-applying dsh-tui-ja localization"
+      "$dsh_ja_install" || echo "warn: dsh-tui-ja re-apply failed" >&2
+    fi
   else
     echo "dsh-tui: npm not found; skipping npm global update"
   fi
