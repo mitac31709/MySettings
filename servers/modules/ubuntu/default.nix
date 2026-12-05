@@ -108,7 +108,7 @@ in
     uid = 1000;
     extraGroups = [ "docker" ];
     openssh.authorizedKeys = {
-      keyFiles = [ ../secrets/id-wsl-builder.pub ];
+      keyFiles = [ ../../secrets/id-wsl-builder.pub ];
       keys = [
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINA+Viz0A1SfEl0MwqyLjLicGL+8tTGntansBGu/K8RX grokbot-box"
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGPC4hGzSF3S6BzLUPeHAO5TGPR3xRWefQpgpmrUYL9J"
@@ -116,7 +116,7 @@ in
       ];
     };
   };
-  users.users.root.openssh.authorizedKeys.keyFiles = [ ../secrets/id-wsl-builder.pub ];
+  users.users.root.openssh.authorizedKeys.keyFiles = [ ../../secrets/id-wsl-builder.pub ];
 
   # Tailscale exit node + home LAN subnet router (/var/lib/tailscale restored).
   services.tailscale = {

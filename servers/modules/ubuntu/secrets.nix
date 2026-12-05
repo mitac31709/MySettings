@@ -9,7 +9,7 @@
   ...
 }:
 let
-  secretsDir = ../secrets;
+  secretsDir = ../../secrets;
   hasSecret = name: builtins.pathExists (secretsDir + "/${name}");
   userSecret = file: {
     file = secretsDir + "/${file}";

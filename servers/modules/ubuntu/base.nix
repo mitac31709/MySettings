@@ -1,7 +1,6 @@
-# Shared NixOS base for headless server hosts in `servers/`.
-# Intentionally decoupled from the desktop flake (`../modules/nixos/*`).
+# Base system for host `ubuntu`: limine boot, btrfs scrub, journald cap, user, git, tailscale.
+# Intentionally decoupled from the desktop flake (`../../../modules/nixos/*`).
 {
-  config,
   lib,
   pkgs,
   ...
@@ -27,13 +26,6 @@
     SystemMaxUse = "1G";
     RuntimeMaxUse = "100M";
   };
-
-  time.timeZone = "Asia/Tokyo";
-
-  nix.settings.experimental-features = [
-    "nix-command"
-    "flakes"
-  ];
 
   users.users.mitac = {
     isNormalUser = true;
@@ -64,8 +56,6 @@
   environment.shellAliases = {
     ll = "ls -la";
     batcat = "bat";
-    generations = "nixos-rebuild list-generations";
-    rebuild = "sudo nixos-rebuild switch --flake /home/mitac/MySettings/servers#${config.networking.hostName}";
   };
 
   programs.bash.interactiveShellInit = ''

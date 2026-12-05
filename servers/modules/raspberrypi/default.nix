@@ -1,6 +1,5 @@
 # Headless Raspberry Pi 5 server profile (no desktop, no lightdm, no rpi-connect, no CUPS).
 {
-  config,
   lib,
   pkgs,
   flakeTarget ? "raspberrypi",
@@ -21,7 +20,6 @@
 
   networking.hostName = lib.mkDefault flakeTarget;
 
-  time.timeZone = "Asia/Tokyo";
   # Matches live /etc/systemd/timesyncd.conf.d/10-campus-ntp.conf.
   services.timesyncd = {
     enable = true;
@@ -66,10 +64,6 @@
   # security.pki.certificateFiles = [ ./burp-ca.crt ];
 
   nix.settings = {
-    experimental-features = [
-      "nix-command"
-      "flakes"
-    ];
     trusted-users = [
       "root"
       "@wheel"
@@ -81,11 +75,6 @@
     automatic = true;
     dates = "weekly";
     options = "--delete-older-than 14d";
-  };
-
-  environment.shellAliases = {
-    generations = "nixos-rebuild list-generations";
-    rebuild = "sudo nixos-rebuild switch --flake /home/mitac/MySettings/servers#${config.networking.hostName}";
   };
 
   environment.systemPackages = with pkgs; [

@@ -5,10 +5,11 @@
   imports = [
     ./hardware-configuration.nix
     ./disko.nix
-    ../../modules/base.nix
-    ../../modules/ubuntu.nix
-    ../../modules/backup.nix
-    ../../modules/release.nix
+    ../../modules/common.nix
+    ../../modules/ubuntu/base.nix
+    ../../modules/ubuntu/default.nix
+    ../../modules/ubuntu/backup.nix
+    ../../modules/ubuntu/release.nix
   ];
 
   networking.hostName = "ubuntu";

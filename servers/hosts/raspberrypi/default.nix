@@ -11,6 +11,7 @@
   imports = [
     nixos-raspberrypi.nixosModules.raspberry-pi-5.base
     ./hardware-configuration.nix
+    ../../modules/common.nix
     ../../modules/raspberrypi
   ];
 
