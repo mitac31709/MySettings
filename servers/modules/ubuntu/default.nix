@@ -137,6 +137,12 @@ in
   # Docker + standalone `docker run` containers (compose stacks ~/ntopng and
   # ~/FindSenryu4Discord stay on `docker compose`; stopped apps stay backup-only).
   virtualisation.docker.enable = true;
+  # Default log driver for containers started outside Nix (docker compose:
+  # immich, dawarich, ntopng, ...). With journald, their stderr landed in
+  # `journalctl -p err` (immich_postgres checkpoints every 5 minutes). "local"
+  # keeps `docker logs` working with rotation (5 x 20MB per container).
+  # Takes effect for a container the next time it is recreated.
+  virtualisation.docker.daemon.settings.log-driver = "local";
   virtualisation.oci-containers = {
     backend = "docker";
     containers = {
