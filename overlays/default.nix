@@ -11,10 +11,17 @@
 final: prev:
 let
   # Electron app + Agent CLI; pull latest Cursor without a full nixpkgs bump.
-  cursorPkgs = import inputs.nixpkgs-cursor {
-    system = prev.stdenv.hostPlatform.system;
-    config.allowUnfree = true;
-  };
+  # When nixpkgs-cursor is pinned to the same commit as nixpkgs (the usual
+  # state right after `flake-update`), reuse the already evaluated package set
+  # instead of evaluating a second copy of nixpkgs.
+  cursorPkgs =
+    if inputs.nixpkgs-cursor.rev or null == inputs.nixpkgs.rev or "" then
+      prev
+    else
+      import inputs.nixpkgs-cursor {
+        system = prev.stdenv.hostPlatform.system;
+        config.allowUnfree = true;
+      };
 in
 {
   inherit (cursorPkgs) cursor-cli;
