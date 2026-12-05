@@ -1,7 +1,7 @@
 # Declarative secrets via agenix, unlocked by a single shared master age key
 # kept in Bitwarden (`agenix-master-key`) and installed at `/etc/agenix/master.key`.
 #
-# Each secret under `../../secrets/*.age` is wired conditionally with
+# Each secret under `../../../secrets/*.age` is wired conditionally with
 # `builtins.pathExists` so pure flake evaluation / CI always succeeds even before
 # secrets are generated, and activates seamlessly once encrypted and git-tracked.
 {
@@ -15,7 +15,7 @@
 
 let
   user = "mitac";
-  secretsDir = ../../secrets;
+  secretsDir = ../../../secrets;
   hasSecretFile = filename: builtins.pathExists (secretsDir + "/${filename}");
   lanMouseSecretFile = "lan-mouse-${flakeTarget}.pem.age";
   nmConnectionsPath = config.age.secrets."nm-connections".path or "/run/agenix/nm-connections";

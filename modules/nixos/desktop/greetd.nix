@@ -8,8 +8,8 @@
 }:
 
 let
-  lanMouse = import ../../lib/lan-mouse.nix;
-  theme = import ../../lib/theme.nix;
+  lanMouse = import ../../../lib/lan-mouse.nix;
+  theme = import ../../../lib/theme.nix;
   # Local-only cursor themes (theme.cursor.package = null) live under the
   # user's home, which the greeter user cannot read; fall back to Adwaita.
   greeterCursorName = if theme.cursor.package == null then "Adwaita" else theme.cursor.name;

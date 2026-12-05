@@ -23,7 +23,7 @@
 }:
 
 let
-  machine = import ../../lib/machine.nix;
+  machine = import ../../../lib/machine.nix;
   user = "mitac";
   backupUnit = "restic-backups-home.service";
 
@@ -474,7 +474,7 @@ let
     ];
     text = ''
       export PATH="/run/wrappers/bin:/run/current-system/sw/bin:$PATH"
-      exec ${pkgs.bash}/bin/bash ${../../scripts/restore-on-nixos.sh} "$@"
+      exec ${pkgs.bash}/bin/bash ${../../../scripts/restore-on-nixos.sh} "$@"
     '';
   };
 
@@ -1112,7 +1112,7 @@ let
       pkgs.util-linux
     ];
     text = ''
-      exec ${pkgs.bash}/bin/bash ${../../scripts/restore-on-nixos.sh} --apply-staged
+      exec ${pkgs.bash}/bin/bash ${../../../scripts/restore-on-nixos.sh} --apply-staged
     '';
   };
 in

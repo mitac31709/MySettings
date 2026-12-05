@@ -6,8 +6,8 @@
   ...
 }:
 let
-  machine = import ../../lib/machine.nix;
-  theme = import ../../lib/theme.nix;
+  machine = import ../../../lib/machine.nix;
+  theme = import ../../../lib/theme.nix;
   p = theme.palette;
   inherit (machine) hiraginoDir;
   # Pure eval cannot read an absolute path outside the flake: pathExists is
@@ -327,7 +327,7 @@ in
       adwaita-fonts
     ]
     ++ lib.optionals hiraginoEnabled [
-      (pkgs.callPackage ../../pkgs/hiragino {
+      (pkgs.callPackage ../../../pkgs/hiragino {
         src = builtins.path {
           path = hiraginoDir;
           name = "hiragino-otf";
@@ -443,7 +443,7 @@ in
       iperf3 # LAN / WAN bandwidth test (server: -s, client: -c HOST)
       podman-compose # Multi-container labs (YAML) on top of Podman
       distrobox # Seamless host-integrated Linux containers (e.g. Kali) on Podman
-      (callPackage ../../pkgs/disktui { }) # TUI disk & partition manager (wrapped with parted/cryptsetup/mkfs/smartctl)
+      (callPackage ../../../pkgs/disktui { }) # TUI disk & partition manager (wrapped with parted/cryptsetup/mkfs/smartctl)
       # nom stays available for the manual JSON pipeline; nh is added by programs.nh.
       nix-output-monitor
     ]

@@ -3,8 +3,8 @@
 
 {
   imports = [
-    ./vaio/audio.nix
-    ./vaio/lte.nix
-    ./vaio/power.nix
+    ./audio.nix
+    ./lte.nix
+    ./power.nix
   ];
 }
