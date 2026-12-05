@@ -26,6 +26,7 @@
     ./capsomnia.nix
     ./power-save.nix
     ./activitywatch.nix
+    ./dosei-aw.nix
     ./whatpulse.nix
     ./hyprland.nix
     ./x-likes-wallpaper.nix
