@@ -3,6 +3,31 @@
 { config, lib, ... }:
 
 lib.mkIf config.mitac.server.features.monitoring {
+  # ntopng flow data on tmpfs (RAM). Preferences and users stay in Redis
+  # (/var/lib/redis on the SD card) and survive reboots.
+  #
+  # 1G cap of 7.9GiB RAM. /tmp is also a 1G tmpfs; /run is already 2G and holds
+  # only about 20M today, so a dedicated mount keeps ntopng from filling /run.
+  # Today's on-disk flow data is about 1.1G, so the cap is a little smaller.
+  # When the tmpfs is full, ntopng cannot write new dumps and logs errors; the
+  # live UI and the Redis settings remain. Reboot clears the flow history.
+  #
+  # The old /var/lib/ntopng contents on the SD card are hidden by this mount,
+  # not deleted. After apply, they can be removed from a root shell to reclaim
+  # about 1.1G (unmount the tmpfs first, or delete after a boot without it).
+  fileSystems."/var/lib/ntopng" = {
+    device = "tmpfs";
+    fsType = "tmpfs";
+    options = [
+      "mode=0700"
+      "uid=ntopng"
+      "gid=ntopng"
+      "size=1G"
+      "nosuid"
+      "nodev"
+    ];
+  };
+
   # Local Redis for ntopng (127.0.0.1:6379, matching current Pi OS redis-server).
   services.redis.servers."" = {
     enable = true;
@@ -38,6 +63,7 @@ lib.mkIf config.mitac.server.features.monitoring {
     after = [
       "redis.service"
       "network.target"
+      "var-lib-ntopng.mount"
     ];
   };
 

@@ -22,9 +22,14 @@
 #   /var/lib/NetworkManager, /var/lib/dnsmasq, /var/lib/nixos (uid/gid map),
 #   /var/lib/campus-apload, /var/lib/freeap-notify
 #   /home/mitac, /home/shimesaba, /home/grokbot
-#   a pg_dumpall of PostgreSQL 17 (the shimesaba dev database), written to RAM first
-# NOT included: /var/lib/ntopng (about 1.1G of flow data; regenerates), the live
-# /var/lib/postgresql files (the dump is used instead), /etc/agenix/master.key (kept in Bitwarden).
+#   a pg_dumpall of PostgreSQL 17 (the shimesaba dev database), written to RAM first,
+#   only when PostgreSQL is enabled (it is tied to mitac.server.features.shimesaba).
+#   When PostgreSQL is off, /var/lib/postgresql is copied instead if it still exists
+#   (a stopped cluster is safe to copy; a running one is not).
+# NOT included: /var/lib/ntopng (flow data is on tmpfs, size 1G, and is cleared on
+# every reboot; about 1.1G may still sit unused on the SD card under the mount),
+# the live /var/lib/postgresql files when PostgreSQL is running (the dump is used
+# instead), /etc/agenix/master.key (kept in Bitwarden).
 #
 # Manual use on the Pi (as root):
 #   systemctl start restic-backups-raspberrypi        # run now
@@ -77,7 +82,7 @@ let
       /var/lib/lecrec /var/lib/redis /var/lib/tailscale /var/lib/NetworkManager \
       /var/lib/dnsmasq /var/lib/nixos /var/lib/campus-apload /var/lib/freeap-notify \
       /home/mitac /home/shimesaba /home/grokbot \
-      ${dumpDir}; do
+      ${dumpDir}${lib.optionalString (!config.services.postgresql.enable) " /var/lib/postgresql"}; do
       [ -e "$p" ] && echo "$p"
     done
   '';
@@ -131,6 +136,8 @@ lib.mkIf (config.mitac.server.features.backup && hasSecrets) {
     ];
     backupPrepareCommand = ''
       ${pkgs.coreutils}/bin/install -m 0600 ${lib.escapeShellArg agenixRcloneConf} ${lib.escapeShellArg runtimeRcloneConf}
+    ''
+    + lib.optionalString config.services.postgresql.enable ''
       ${pgDump}
     '';
     timerConfig = {

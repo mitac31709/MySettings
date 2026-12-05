@@ -35,7 +35,7 @@ servers/
     common.nix               両サーバー共通（タイムゾーン、nix の GC と最適化、zram、rebuild の別名）
     features.nix             サーバーの機能スイッチ（mitac.server.features.*）
     ubuntu/                  default.nix（サービス）、base.nix、network.nix、containers.nix、backup.nix、secrets.nix、release.nix
-    raspberrypi/             freeap、lecture、campus-apload、monitoring、shimesaba、network、users、secrets
+    raspberrypi/             freeap、lecture、campus-apload、monitoring、shimesaba、backup、network、users、secrets
   secrets/                   サーバー用の agenix の暗号文
 ```
 
@@ -72,3 +72,11 @@ servers/
 - **Home Manager の読み込み順は変えない。** リスト型のオプションは読み込み順に並ぶので、順番を変えると生成物が変わる。
 - **自動アップグレード（system.autoUpgrade）は入れない。** 適用はみたっくが `rebuild` するときだけにして、
   何が変わったかを毎回確かめられるようにする。
+- **raspberrypi（2026-12-05 の判断）:**
+  - `mitac.server.features.shimesaba = false;` で開発環境（code-server、PostgreSQL、Drogon）を止める。
+    ユーザーと `/home/shimesaba` は残す。バックアップは、PostgreSQL が動いているときは `pg_dumpall`、
+    止まっているときは `/var/lib/postgresql` を対象にする。
+  - ntopng のフロー記録（`-d=/var/lib/ntopng`）は上限 1G の tmpfs。再起動でフロー履歴は消える。
+    設定とユーザーは Redis（`/var/lib/redis`、ディスク）に残る。
+  - ModemManager と povo の WWAN（UX302NC）経路は外す。FreeAP の上流はこれまでどおり usque0（WARP）。
+    vaio の LTE（`modules/nixos/hardware/vaio/lte.nix`）は残す。

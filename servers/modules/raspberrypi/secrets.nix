@@ -17,7 +17,8 @@
 #           `password-flags=0` so they work headless after migration.)
 #         * eduroam (wlan0, 802.1x)
 #         * Buffalo-A-C268, NSD1K-0820-a, plaza_hotel (wlan0, WPA-PSK)
-#         * povo (GSM APN `povo.jp`, no PSK; included so the live profile is preserved)
+#         * povo (GSM APN `povo.jp`) is still in the encrypted bundle, but is no
+#           longer deployed: ModemManager and the UX302NC WWAN path were removed.
 #       Note: `freeap.nmconnection` (NetworkManager AP mode) is intentionally omitted;
 #       FreeAP is served by hostapd via `raspberrypi-freeap-hostapd.age`.
 #   - servers/secrets/raspberrypi-freeap-hostapd.age      (/etc/hostapd/freeap.conf; OWE, no PSK)
@@ -92,6 +93,12 @@ let
     for idx, (name, body) in enumerate(sections, start=1):
         content = body.strip()
         if not content or "[connection]" not in content:
+            continue
+        # ModemManager and the UX302NC WWAN path were removed. The encrypted
+        # bundle may still contain a povo/GSM profile; do not install it.
+        type_m = re.search(r"(?m)^\s*type\s*=\s*(\S+)", content)
+        if (type_m and type_m.group(1).lower() == "gsm") or (name or "").strip().lower() == "povo":
+            print(f"raspberrypi-nm-profiles: skipped GSM profile {name!r} (ModemManager removed)", file=sys.stderr)
             continue
         base = name or f"profile-{idx}"
         if base.endswith(".nmconnection"):
@@ -177,14 +184,17 @@ in
         mode = "0400";
       };
     })
-    (lib.optionalAttrs (hasSecretFile "raspberrypi-code-server-env.age") {
-      "raspberrypi-code-server-env" = {
-        file = secretsDir + "/raspberrypi-code-server-env.age";
-        owner = "shimesaba";
-        group = "users";
-        mode = "0400";
-      };
-    })
+    (lib.optionalAttrs
+      (hasSecretFile "raspberrypi-code-server-env.age" && config.mitac.server.features.shimesaba)
+      {
+        "raspberrypi-code-server-env" = {
+          file = secretsDir + "/raspberrypi-code-server-env.age";
+          owner = "shimesaba";
+          group = "users";
+          mode = "0400";
+        };
+      }
+    )
   ];
 
   # Keep /etc/agenix strictly root-only, and link decrypted agenix secrets into

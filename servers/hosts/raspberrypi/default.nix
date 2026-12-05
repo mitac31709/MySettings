@@ -34,6 +34,10 @@
   # Reload the FreeWiFi USB adapter when rtw88_8822bu firmware hangs.
   services.freeap.firmwareWatchdog.enable = true;
 
+  # Stop the shimesaba dev stack (code-server, PostgreSQL 17, Drogon tools).
+  # The shimesaba user and /home/shimesaba stay so the data is kept.
+  mitac.server.features.shimesaba = false;
+
   # Match nixos-raspberrypi's NixOS 26.05 base release.
   system.stateVersion = "26.05";
 }
