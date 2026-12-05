@@ -14,7 +14,7 @@ let
 
   shimesabaBinary = "/home/shimesaba/repo/drogon/sangakusenshu/build/sangakusenshu";
 in
-{
+lib.mkIf config.mitac.server.features.shimesaba {
   # code-server running as shimesaba on 127.0.0.1:8080.
   # Reads restored /home/shimesaba/.config/code-server/config.yaml by default,
   # or PASSWORD / HASHED_PASSWORD from servers/secrets/raspberrypi-code-server-env.age if provided.

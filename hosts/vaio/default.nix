@@ -4,14 +4,8 @@
 {
   imports = [
     ./hardware-configuration.nix
-    ../../modules/nixos/common.nix
-    ../../modules/nixos/desktop.nix
-    ../../modules/nixos/laptop.nix
-    ../../modules/nixos/vaio.nix
-    ../../modules/nixos/backup.nix
-    ../../modules/nixos/remote-builder.nix
-    ../../modules/nixos/nix-ld.nix
-    ../../modules/nixos/release.nix
+    ../../modules/nixos/profiles/workstation.nix
+    ../../modules/nixos/hardware/vaio
   ];
 
   # VAIO is 8 threads / 15 GiB RAM. Nix's default max-jobs=8 and cores=0

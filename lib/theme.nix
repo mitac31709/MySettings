@@ -1,5 +1,5 @@
 # Unified visual design system for the Wayland desktop ("Nocturne Slate").
-# Shared across Hyprland, Niri, Hyprlock, Hyprpaper, Rofi, Ghostty, Satty,
+# Shared across Hyprland, Hyprlock, Hyprpaper, Rofi, Ghostty, Satty,
 # and Fcitx5 (Meltype).
 let
   palette = {
@@ -210,13 +210,13 @@ let
         ./gen "$out"
       '';
 
-  # Package an unpacked XCursor / Hyprcursor theme folder under home/cursors/<name>/.
+  # Package an unpacked XCursor / Hyprcursor theme folder under modules/home/core/cursors/<name>/.
   # Copies with writable permissions and synthesizes index.theme if absent.
   mkLocalCursor =
     pkgs: name:
     pkgs.runCommand "cursor-theme-${name}" { } ''
       mkdir -p "$out/share/icons/${name}"
-      cp -a --no-preserve=mode "${../home/cursors}/${name}/." "$out/share/icons/${name}/"
+      cp -a --no-preserve=mode "${../modules/home/core/cursors}/${name}/." "$out/share/icons/${name}/"
       if [ ! -f "$out/share/icons/${name}/index.theme" ]; then
         printf '[Icon Theme]\nName=%s\nComment=Local cursor theme\n' "${name}" \
           > "$out/share/icons/${name}/index.theme"
@@ -224,7 +224,7 @@ let
     '';
 
   # Active mouse cursor theme shared across Hyprland, GTK, X11/XWayland,
-  # Hyprcursor, and the greetd greeter. See home/cursors/README.md to switch to a custom
+  # Hyprcursor, and the greetd greeter. See modules/home/core/cursors/README.md to switch to a custom
   # local or externally packaged cursor theme.
   # package = null: local-only theme managed outside the repo under
   # ~/.local/share/icons/<name> (e.g. packs that forbid redistribution).

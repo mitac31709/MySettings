@@ -1,5 +1,5 @@
 // flake-update-check-flake emits REC lines for outdated flake inputs (GitHub + git)
-// and watched nixpkgs / nixpkgs-cursor apps.
+// and watched nixpkgs apps.
 package main
 
 import (
@@ -52,6 +52,8 @@ var watchTable = map[string][]watchEntry{
 		{"firefox", "ff", "\uf269", []string{"pkgs/applications/networking/browsers/firefox"}},
 		{"neovim", "nvim", "\ue62b", []string{"pkgs/applications/editors/neovim"}},
 		{"zed-editor", "zed", "\uf121", nil},
+		{"code-cursor", "curs", "\ue795", nil},
+		{"cursor-cli", "ccli", "\uf120", nil},
 		{"claude-code", "clde", "\U000f06a9", nil},
 		{"opencode", "opcd", "\uf121", nil},
 		{"chatgpt", "gpt", "\uf075", nil},
@@ -112,10 +114,6 @@ var watchTable = map[string][]watchEntry{
 		{"awatcher", "awat", "\uf017", nil},
 		{"qalculate-qt", "qalc", "\uf1ec", nil},
 		{"chawan", "cha", "\uf0ac", nil},
-	},
-	"nixpkgs-cursor": {
-		{"code-cursor", "curs", "\ue795", nil},
-		{"cursor-cli", "ccli", "\uf120", nil},
 	},
 }
 
@@ -775,9 +773,6 @@ func run(lockPath string, out io.Writer, c *checker, lsRemote func(string, strin
 				}
 			} else {
 				icon, short := "\uf313", "nix"
-				if name == "nixpkgs-cursor" {
-					icon, short = "\ue795", "cur"
-				}
 				fmt.Fprintf(out, "REC\t%s\t%s\t%s tip 更新（監視アプリに差分なし / %s）\n", icon, short, name, aheadNote)
 			}
 			continue

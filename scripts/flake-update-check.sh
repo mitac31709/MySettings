@@ -179,7 +179,7 @@ check_npm_global() {
 check_npm_global "@deepseek-harness-tui/dsh-tui" $'\uf120' "dsh" "dsh-tui"
 check_npm_global "@deepseek-ai/dsh" $'\uf120' "dshc" "@deepseek-ai/dsh"
 
-# --- Flake inputs (+ nixpkgs / nixpkgs-cursor watched apps) ---
+# --- Flake inputs (+ nixpkgs watched apps) ---
 if [[ -n "$flake_checker" && -x "$flake_checker" ]]; then
   mapfile -t flake_notes < <("$flake_checker" "$flake_lock" 2>/dev/null || true)
 elif command -v flake-update-check-flake >/dev/null 2>&1; then
