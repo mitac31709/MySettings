@@ -2,5 +2,5 @@
 _:
 
 {
-  system.nixos.tags = [ "ubuntu-log-cleanup" ];
+  system.nixos.tags = [ "rearch-zram" ];
 }
