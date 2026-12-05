@@ -2,7 +2,7 @@
 #
 # Files are grouped by role:
 #   core/    shell, CLI programs, Neovim, secrets, flake tools
-#   desktop/ Hyprland / Niri session, wallpaper, sounds, clipboard, device sharing
+#   desktop/ Hyprland session, wallpaper, sounds, clipboard, device sharing
 #   apps/    individual GUI apps (Meltype, JQuake, Vivaldi helpers, activity trackers)
 #   agents/  AI agent tools (Cursor, Grok Bot, T3 Code, Hermes, local LLM, skills)
 # The list below keeps the historical import order on purpose: list-valued
@@ -39,7 +39,6 @@ _:
     ./desktop/hyprland.nix
     ./desktop/x-likes-wallpaper.nix
     ./desktop/ws10-dashboard.nix
-    ./desktop/niri.nix
   ];
 
   home = {

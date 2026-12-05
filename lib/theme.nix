@@ -1,5 +1,5 @@
 # Unified visual design system for the Wayland desktop ("Nocturne Slate").
-# Shared across Hyprland, Niri, Hyprlock, Hyprpaper, Rofi, Ghostty, Satty,
+# Shared across Hyprland, Hyprlock, Hyprpaper, Rofi, Ghostty, Satty,
 # and Fcitx5 (Meltype).
 let
   palette = {

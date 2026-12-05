@@ -1,6 +1,6 @@
 # MySettings — NixOS flake（mitac）
 
-ホスト／ユーザー `mitac` 向けの Flakes + Home Manager 構成。ログインは **greetd + tuigreet（最小 Hyprland 上の fullscreen `foot` ＋ `lan-mouse` 受信）**、デスクトップは **Hyprland（UWSM・既定）** と **Niri（F3 で選択可）**。**VAIO（Intel 第8世代以降）** と **Chromebook（ASUS CX5500FE / delbin）** の両対応です。
+ホスト／ユーザー `mitac` 向けの Flakes + Home Manager 構成。ログインは **greetd + tuigreet（最小 Hyprland 上の fullscreen `foot` ＋ `lan-mouse` 受信）**、デスクトップは **Hyprland（UWSM）**。**VAIO（Intel 第8世代以降）** と **Chromebook（ASUS CX5500FE / delbin）** の両対応です。
 
 ## 構成
 
@@ -15,14 +15,13 @@
 
 ## セッション（greetd + tuigreet）
 
-起動後は最小構成 Hyprland 上の fullscreen `foot` で **tuigreet**（`modules/nixos/desktop/greetd.nix`）と受信専用の **Lan Mouse** が起動します（他端末からログイン入力可能。既定は **Hyprland (UWSM)**、`F3` で **Niri** も選択可）。
+起動後は最小構成 Hyprland 上の fullscreen `foot` で **tuigreet**（`modules/nixos/desktop/greetd.nix`）と受信専用の **Lan Mouse** が起動します（他端末からログイン入力可能。既定は **Hyprland (UWSM)**）。
 
 起動時から lan-mouse でログイン入力するには Wayland compositor（ここでは greeter 用 Hyprland）が必須のため、TTY 直起動ではなく greeter 専用 Hyprland 内で fullscreen `foot` 上に **tuigreet** を載せています。
 
 | セッション | 内容 |
 |------------|------|
 | **Hyprland (UWSM)** | 既定のキーボード中心タイル WM（Lua 設定＋**Colorshell** GTK4/Astal デスクトップシェル）。`pywal16` による壁紙連動の動的配色（枠色同期あり）、hyprpaper / hyprsunset / hyprlock / hypridle、HyprEndfield / Hyprtasking。ランチャーは **Colorshell Runner**（Super+D / Super+Space / Alt+Space）。キーボード配列は **jp** |
-| **Niri** | スクロール型タイリング WM（`modules/nixos/desktop/niri.nix` + `modules/home/desktop/niri.nix`、tuigreet の `F3` から選択）。Nocturne Slate 配色の専用 Waybar / Mako を Niri セッション内のみで起動 |
 
 ### 操作感
 
@@ -115,7 +114,7 @@ NixOS の世代番号はマシン固有です。コミットとの対応はビ�
      nixos-rebuild switch --flake .#vaio
    ```
 7. 完了後、カーネル／bootvine／`greetd`／Hyprland セッションへクリーンに切り替えるため `sudo reboot` する。
-   （※ この flake は一時的な LXQt を含まないため、再起動後は `tuigreet` + Hyprland / Niri になります。後で旧世代の LXQt ストアパスを掃除したい場合は `sudo nix-collect-garbage -d` を実行できます）
+   （※ この flake は一時的な LXQt を含まないため、再起動後は `tuigreet` + Hyprland になります。後で旧世代の LXQt ストアパスを掃除したい場合は `sudo nix-collect-garbage -d` を実行できます）
 
 #### パターン B: Live USB（CLI）から `nixos-install --flake` で直接導入
 
@@ -180,7 +179,7 @@ GUI インストーラを経由せず、USB のターミナルから直接この
 
 ### 2. 初回ログイン後の設定チェックリスト
 
-再起動後の `tuigreet` でユーザー `mitac` を選んでログインすると **Hyprland (UWSM)** が起動します（`F3` で **Niri** も選択可。端末: **Ctrl+Alt+T** / **Super+Return**、IME トグル: **Ctrl+Super+Space**、英数⇔日本語: **半角/全角**、ランチャー: **Super+D** / **Super+Space** / **Alt+Space**）。秘密情報はこのリポジトリ内の **`secrets/*.age`（agenix）+ Bitwarden（`agenix-master-key`）** で宣言的に管理できます。未展開または未移行の項目のみ実機で設定します。
+再起動後の `tuigreet` でユーザー `mitac` を選んでログインすると **Hyprland (UWSM)** が起動します（端末: **Ctrl+Alt+T** / **Super+Return**、IME トグル: **Ctrl+Super+Space**、英数⇔日本語: **半角/全角**、ランチャー: **Super+D** / **Super+Space** / **Alt+Space**）。秘密情報はこのリポジトリ内の **`secrets/*.age`（agenix）+ Bitwarden（`agenix-master-key`）** で宣言的に管理できます。未展開または未移行の項目のみ実機で設定します。
 
 1. **宣言的シークレットの展開（`secrets/*.age` を利用している場合）**:
    - `/etc/agenix/master.key` をまだ配置していない場合は、まず `secrets bootstrap`（または `cd ~/MySettings && ./scripts/restore-on-nixos.sh --agenix-only`）を実行して Bitwarden の `agenix-master-key` を配置し、`rebuild` を実行します（`/run/agenix/*`・Wi-Fi プロファイル・`gh` 認証・SSH 鍵・backup 鍵・ユーザー環境変数が一括展開されます）。
@@ -379,7 +378,7 @@ flake-update-cursor   # Cursor (nixpkgs-cursor) だけ更新
 - **フォント** — JetBrainsMono Nerd Font（ターミナル／等幅の既定）、Adwaita Sans / Mono（Colorshell・Hyprlock 用）
 - **シークレット管理（agenix × Bitwarden）** — `secrets/*.age` を NixOS（`modules/nixos/core/secrets.nix`）で `/run/agenix/*` へ復号し、共通マスター鍵 `agenix-master-key` のみを Bitwarden（`rbw`）で保持。`secrets` コマンド（`scripts/secrets-tool.sh`）で管理
 - **暗号化バックアップ** — `restic` + `rclone` で `/home` を Google Drive へ。`agenix` 移行時は `/run/agenix/` 経由で自動無監視実行（未移行時・他端末リカバリ時は Bitwarden `rbw`）。詳細は下記。
-- **デスクトップ** — greetd + tuigreet（Hyprland (UWSM・既定) + **Colorshell** / 任意で Niri。ログイン画面も受信専用 Lan Mouse 待機）
+- **デスクトップ** — greetd + tuigreet（Hyprland (UWSM・既定) + **Colorshell**。ログイン画面も受信専用 Lan Mouse 待機）
 - **bootvine** — 起動コンソールに systemd ジョブの依存ツリーを表示（[bootvine](https://codeberg.org/wvhulle/bootvine)、`services.bootvine.enable`）。反映には `rebuild` のあと再起動が必要
 - **起動音（`startup-sound`）** — ログイン時に `startup-sound.service` が歴代 Windows（3.1 / 95 / 98 / 2000 / XP / 7 / 11）・Mac・GameCube・Nintendo Wii・Wii Sports・ブルーアーカイブ・マリオカート8・お風呂が沸きましたチャイム（[お風呂のメロディー集【新新版】](https://youtu.be/alRIEBuUcKk)から抽出した新バージョン中心のノーリツ／リンナイ／パロマ／パーパス／パナソニック／コロナ／日立／トートー／タカラスタンダード／ダイキン／長府の計14種）・原神メインテーマ曲と `~/.local/share/startup-sounds/`（または `modules/home/desktop/startup-sounds/`）の音声からランダム再生（`modules/home/desktop/startup-sound.nix`）。チートシート `Super+/` や CLI から `startup-sound --list` / `--menu` / `--toggle` が利用可能
 - **gui** — ディスプレイ無し時は `cage` で単一 GUI アプリを起動（`gui firefox` など）。引数なしは `apps` を起動
@@ -463,7 +462,7 @@ journalctl --user -u x-likes-wallpaper-sync            # 取得のログ
 
 仕組み: `builtins.pathExists` は pure 評価では flake の外の絶対パスを読めず、結果は false です。`--impure` のときだけ実在を見て、ある場合だけ `builtins.path` でストアへコピーし `fonts.packages` に足します。第一候補は sans `Hiragino Kaku Gothic ProN` / serif `Hiragino Mincho ProN` のままです。
 
-Niri の Waybar CSS 等が名指しするのは `JetBrainsMono Nerd Font`（Colorshell は Adwaita Sans / Mono と既定の fontconfig フォールバック）だけです。日本語の字形は CSS では指定せず、fontconfig の既定（ヒラギノ、無ければ `Noto Sans CJK JP`）が埋めます。バー表示のためだけに CJK フォントは足していません。
+Colorshell は Adwaita Sans / Mono と既定の fontconfig フォールバックを使います。日本語の字形は CSS では指定せず、fontconfig の既定（ヒラギノ、無ければ `Noto Sans CJK JP`）が埋めます。バー表示のためだけに CJK フォントは足していません。
 
 Nerd Font のアイコンが空白に見える場合: `fc-cache -rf` を実行し、ログアウトして再ログインします。
 
@@ -548,7 +547,7 @@ rebuild
 - **rclone** — Google Drive バックエンド（ホスト別 restic リポジトリ: `rclone:gdrive:restic/<host>-home` — `.#chromebook` は `chromebook-home`、`.#vaio` は `vaio-home`。旧単一構成の移行前バックアップは `mitac-home` に残ります）。各端末は共通の `gdrive:` リモートと暗号化鍵を agenix 経由で共有しつつリポジトリ自体が分かれているため、複数端末を同時起動してもロック競合や世代削除（`forget`）の干渉は起きません。
 - **agenix 一元管理** — `services.restic.backups.home` と `backup` CLI は `/run/agenix/restic-home-password` と `/run/agenix/rclone-conf` のみを参照して動作するため、**タイマー実行・CLI ともに `rbw` 解錠や `~/.config/rclone/rclone.conf` の平文保存を要しません**（平文は `/run` のみで、`rclone.conf` は OAuth リフレッシュ対応のため実行時一時ファイルへコピーして使用）。`backup reconnect` で OAuth 再認証した場合も自動で `secrets import-rclone` 経由で `secrets/rclone-conf.age` を更新します。
 
-日次の `systemd` タイマー（`restic-backups-home.timer`）がバックアップを実行し、古いスナップショットを整理します（`--keep-daily 7 --keep-weekly 5 --keep-monthly 12`）。グラフィカルセッションへのログイン中は **Colorshell のトップバー** に進捗（`バックアップ N%`、`$XDG_RUNTIME_DIR/restic-home-status` 経由）が表示され、開始・完了（または失敗）がデスクトップ通知（Colorshell / Niri の Mako）で知らされます。
+日次の `systemd` タイマー（`restic-backups-home.timer`）がバックアップを実行し、古いスナップショットを整理します（`--keep-daily 7 --keep-weekly 5 --keep-monthly 12`）。グラフィカルセッションへのログイン中は **Colorshell のトップバー** に進捗（`バックアップ N%`、`$XDG_RUNTIME_DIR/restic-home-status` 経由）が表示され、開始・完了（または失敗）がデスクトップ通知（Colorshell）で知らされます。
 
 `backup status` はサービス／タイマーの状態と次回実行、Google Drive の使用量とリポジトリ容量（重複排除・圧縮後の実データ）、直近スナップショットの日時・処理時間・ファイル増減・追加データをまとめて表示します。`backup status --full` で systemd 詳細と直近ログも確認できます。
 
@@ -876,7 +875,7 @@ ts-home-routes off        # 帰宅後は必ず off（オンのまま自宅 Wi-Fi
 flake.nix                         # hosts/ の下を自動でホストにする（docs/architecture.md）
 overlays/default.nix              # 自作パッケージ・.deb・nixpkgs 上書きの overlay
 modules/nixos/profiles/workstation.nix # core + desktop + laptop + backup 等をまとめたプロファイル
-modules/nixos/core/features.nix   # mitac.features.*（niri / activitywatch / whatpulse / jquake / localLlm の切り替え）
+modules/nixos/core/features.nix   # mitac.features.*（activitywatch / whatpulse / jquake / localLlm の切り替え）
 scripts/eval-hosts.sh             # 全ホストの toplevel .drv を出す（リファクタ前後の比較用）
 lib/machine.nix                   # 作業コピー・フォールバックホスト・ヒラギノパス設定
 lib/lan-mouse.nix                 # Lan Mouse 公開指紋・端末間クライアント配置（vaio → chromebook）
@@ -887,9 +886,8 @@ hosts/vaio/                       # VAIO エントリ + hardware-configuration.n
 modules/nixos/core/default.nix          # locale、ユーザー、Meltype/Fcitx5、フォント
 modules/nixos/core/secrets.nix         # agenix 複号設定、nm-agenix-profiles、Tailscale authKeyFile
 modules/nixos/core/remote-builder.nix  # wsl-builder リモートビルダー設定（agenix 経由）
-modules/nixos/desktop/default.nix         # hyprland + niri + greetd + console-gui + portals + XKB/印刷
+modules/nixos/desktop/default.nix         # hyprland + greetd + console-gui + portals + XKB/印刷
 modules/nixos/desktop/hyprland.nix        # Hyprland (UWSM) システム側（セッション変数・hyprlock・greetd 既定セッション等）
-modules/nixos/desktop/niri.nix            # Niri セッション有効化（tuigreet F3 から選択可）
 modules/nixos/desktop/greetd.nix          # tuigreet（fullscreen foot + 最小 Hyprland 上）+ 受信専用 Lan Mouse
 modules/nixos/desktop/console-gui.nix     # gui / apps（cage 単一アプリ起動・CLI ランチャー等）
 modules/nixos/laptop/default.nix          # ノート PC 共通ハードウェア集約（同じディレクトリの *.nix を読む）
@@ -912,7 +910,6 @@ modules/home/desktop/startup-sounds/              # 起動音の宣言的ロー�
 modules/home/desktop/capsomnia.nix                # Capsomnia ユーザー常駐デーモン（capsomniad.service）
 modules/home/core/lazy-plugins.nix             # nixpkgs 由来 LazyVim プラグイン + treesitter パーサ
 modules/home/desktop/clipboard.nix                # cliphist + clipboard-history
-modules/home/desktop/niri.nix                     # Niri KDL 設定＋Niri 専用 Waybar / Mako
 modules/home/desktop/hyprland.nix                 # Hyprland Lua 設定（Colorshell/hyprpaper/hyprlock/hypridle・HyprEndfield・Hyprtasking・polkit・チートシート）
 modules/home/core/nvim/
 pkgs/local-llm/                     # local-llm CLI / オンデマンド llama-server マネージャ・T3 Code ACP (Go)

@@ -14,14 +14,14 @@ hosts/<name>/                ホスト 1 台 = default.nix + hardware-configurat
 modules/
   nixos/
     core/                    どのデスクトップにも入る土台（nix 設定、secrets、backup、remote-builder、nix-ld、release、features）
-    desktop/                 Hyprland・Niri・greetd・console-gui・portal
+    desktop/                 Hyprland・greetd・console-gui・portal
     laptop/                  電源、入力、グラフィック、capsomnia
     hardware/<機種>/         vaio、chromebook それぞれの固有設定
     profiles/workstation.nix core + desktop + laptop + backup などをまとめたプロファイル
   home/                      Home Manager（mitac）
     default.nix              読み込みの一覧（順番は変えない）
     core/                    シェル、CLI、Neovim、secrets、flake-tools
-    desktop/                 Hyprland / Niri のセッション、壁紙、起動音、クリップボード、端末間共有
+    desktop/                 Hyprland のセッション、壁紙、起動音、クリップボード、端末間共有
     apps/                    個別の GUI アプリ（Meltype、JQuake、Vivaldi、活動記録）
     agents/                  AI エージェントのツール（Cursor、Grok Bot、T3 Code、Hermes、local LLM、skills）
 pkgs/                        自作パッケージ
