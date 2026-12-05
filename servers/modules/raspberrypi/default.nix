@@ -1,6 +1,7 @@
 # Headless Raspberry Pi 5 server profile (no desktop, no lightdm, no rpi-connect, no CUPS).
 {
   lib,
+  options,
   pkgs,
   flakeTarget ? "raspberrypi",
   ...
@@ -51,10 +52,24 @@
   hardware.bluetooth.enable = false;
 
   # Cap journald disk usage (the 28.8GB SD card previously accumulated ~2.1GB of journals).
-  services.journald.extraConfig = ''
-    SystemMaxUse=200M
-    RuntimeMaxUse=50M
-  '';
+  # Newer nixpkgs removed services.journald.extraConfig in favor of
+  # services.journald.settings; pick whichever this nixpkgs has, so a future
+  # nixos-raspberrypi bump does not fail to evaluate here.
+  services.journald =
+    if options.services.journald ? settings then
+      {
+        settings.Journal = {
+          SystemMaxUse = "200M";
+          RuntimeMaxUse = "50M";
+        };
+      }
+    else
+      {
+        extraConfig = ''
+          SystemMaxUse=200M
+          RuntimeMaxUse=50M
+        '';
+      };
 
   # Japanese font for matplotlib charts (campus-apload-final).
   fonts.packages = [ pkgs.noto-fonts-cjk-sans ];
