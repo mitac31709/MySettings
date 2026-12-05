@@ -1,6 +1,6 @@
 # Network traffic monitoring (ntopng on 127.0.0.1:3000 + Redis on 127.0.0.1:6379)
 # and iperf3 throughput test server (*:5201).
-{ ... }:
+_:
 
 {
   # Local Redis for ntopng (127.0.0.1:6379, matching current Pi OS redis-server).
