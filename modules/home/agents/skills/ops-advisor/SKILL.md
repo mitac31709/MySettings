@@ -42,7 +42,7 @@ Analyze the user's real local operation history (ActivityWatch, WhatPulse, Bash,
      - High Backspace / Arrow counts in `whatpulse.nav_edit_keys_per_app` -> word-delete (`Ctrl+W`/`Ctrl+BS`), jump motions, fuzzy search, or editor/browser vim bindings.
      - Rare modifier usage in `whatpulse.top_keycombos` -> specific missing chords for top apps.
    - **Shell aliases / functions / workflows**:
-     - `bash_history.long_repeated_commands`, `top_commands`, and `repeated_sequences` -> aliases or functions in `~/MySettings/home/shell.nix`.
+     - `bash_history.long_repeated_commands`, `top_commands`, and `repeated_sequences` -> aliases or functions in `~/MySettings/modules/home/core/shell.nix`.
      - If `bash_history.has_timestamps == false`, consider proposing `HISTTIMEFORMAT` (or `atuin`) once if shell history granularity is limiting analysis.
    - **Tools / web workflows**:
      - Repeated `vivaldi.top_paths` / `typed_visits` -> Vivaldi quick commands/bookmark keywords, PWA (`vivaldi-pwa-desktop.nix`), or CLI alternative (`gh`, etc.).

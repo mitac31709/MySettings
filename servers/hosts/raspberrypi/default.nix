@@ -19,7 +19,7 @@
   system.configurationRevision = inputs.self.rev or inputs.self.dirtyRev or "dirty";
 
   # Generation label: RPi5 variant, bootloader, vendor kernel, and the latest milestone.
-  # servers/modules/release.nix is the ubuntu host's tag and is not imported here.
+  # servers/modules/ubuntu/release.nix is the ubuntu host's tag and is not imported here.
   system.nixos.tags =
     let
       cfg = config.boot.loader.raspberry-pi;

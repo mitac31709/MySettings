@@ -873,7 +873,11 @@ ts-home-routes off        # 帰宅後は必ず off（オンのまま自宅 Wi-Fi
 ## 構成
 
 ```
-flake.nix
+flake.nix                         # hosts/ の下を自動でホストにする（docs/architecture.md）
+overlays/default.nix              # 自作パッケージ・.deb・nixpkgs 上書きの overlay
+modules/nixos/profiles/workstation.nix # core + desktop + laptop + backup 等をまとめたプロファイル
+modules/nixos/core/features.nix   # mitac.features.*（niri / activitywatch / whatpulse / jquake / localLlm の切り替え）
+scripts/eval-hosts.sh             # 全ホストの toplevel .drv を出す（リファクタ前後の比較用）
 lib/machine.nix                   # 作業コピー・フォールバックホスト・ヒラギノパス設定
 lib/lan-mouse.nix                 # Lan Mouse 公開指紋・端末間クライアント配置（vaio → chromebook）
 lib/theme.nix                     # Nocturne Slate 統一デザインシステム（配色・フォント・角丸・決定論的壁紙生成）
@@ -888,11 +892,11 @@ modules/nixos/desktop/hyprland.nix        # Hyprland (UWSM) システム側（�
 modules/nixos/desktop/niri.nix            # Niri セッション有効化（tuigreet F3 から選択可）
 modules/nixos/desktop/greetd.nix          # tuigreet（fullscreen foot + 最小 Hyprland 上）+ 受信専用 Lan Mouse
 modules/nixos/desktop/console-gui.nix     # gui / apps（cage 単一アプリ起動・CLI ランチャー等）
-modules/nixos/laptop/default.nix          # ノート PC 共通ハードウェア集約（./laptop/*）
+modules/nixos/laptop/default.nix          # ノート PC 共通ハードウェア集約（同じディレクトリの *.nix を読む）
 modules/nixos/laptop/             # graphics（Intel iHD + SOF + i915.enable_psr=0/dc=0）/ input（keyd OOM）/ power（zram + thermald + auto-cpufreq + power-chords）
-modules/nixos/hardware/vaio/default.nix            # VAIO 固有集約（./vaio/*）
+modules/nixos/hardware/vaio/default.nix            # VAIO 固有集約（同じディレクトリの *.nix を読む）
 modules/nixos/hardware/vaio/               # audio（PipeWire + WirePlumber + Bluetooth）/ power
-modules/nixos/hardware/chromebook/default.nix      # delbin Chromebook 固有集約（./chromebook/*）
+modules/nixos/hardware/chromebook/default.nix      # delbin Chromebook 固有集約（同じディレクトリの *.nix を読む）
 modules/nixos/hardware/chromebook/         # audio（PulseAudio + UCM）/ power（Type-C EC）/ input（cros keyd + Flip）
 modules/nixos/core/backup.nix          # 暗号化 /home → Google Drive バックアップ（agenix / restic / rclone）
 modules/nixos/core/release.nix         # system.nixos.tags（世代ラベルのスラッグ）

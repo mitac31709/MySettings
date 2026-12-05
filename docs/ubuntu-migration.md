@@ -32,7 +32,7 @@ GMKtec NucBox G3（Intel N100 / 16GB RAM / Apacer 256GB NVMe）で動いてい�
   - `/etc/win-credentials` の agenix 暗号化（`servers/secrets/ubuntu-win-credentials.age`）
   - ユニット外の秘密ファイル（`~/.hermes/.env`・`auth.json`、`~/siesta-bot/.env`、`~/.config/lecture-asr/gemini.env`、`publish-transcripts.sh` 用 git/gh 認証等）は退避から復元するか agenix へ移行
   - （任意）NVMe を増設する予定があれば `servers/hosts/ubuntu/disko.nix` の `/dev/nvme0n1` を `/dev/disk/by-id/...` に固定
-  - 公開鍵 4 本（`pi-lecture-upload` の `rrsync` 制限含む）、`hermes-gateway` / `siesta-bot` / `lecture-asr` / `lecture-publish` の実ユニット値、単独 `docker run` 5 コンテナ（`znc` / `ts-ubuntu-at-exit` / `archiveteam-warrior` / `archiveteam-warrior-pi` / `watchtower`）は `servers/modules/ubuntu.nix` へ反映済み（`zstdvpn-server` は廃止、Minecraft は systemd 化せず `jdk21_headless` + `screen` で手動起動）
+  - 公開鍵 4 本（`pi-lecture-upload` の `rrsync` 制限含む）、`hermes-gateway` / `siesta-bot` / `lecture-asr` / `lecture-publish` の実ユニット値、単独 `docker run` 5 コンテナ（`znc` / `ts-ubuntu-at-exit` / `archiveteam-warrior` / `archiveteam-warrior-pi` / `watchtower`）は `servers/modules/ubuntu/default.nix` へ反映済み（`zstdvpn-server` は廃止、Minecraft は systemd 化せず `jdk21_headless` + `screen` で手動起動）
 
 ---
 
@@ -285,7 +285,7 @@ git add ubuntu-win-credentials.age
 - **対策**:
   - できれば **自宅 LAN 内から `192.168.1.50` へ直接実行** する方が安全です（別 IP になっても LAN 内で発見でき、ポート転送に依存しません）。
   - 外からグローバル IP 経由で実行する場合は、途中で止まったときに現地で電源リセット／Clonezilla 復元ができるタイミングで行ってください。
-  - インストール後の NixOS 本体（`servers/modules/ubuntu.nix`）では `MACAddress = "e0:51:d8:1e:90:95"` + `dhcpV4Config.ClientIdentifier = "mac"` を設定しているため、再起動後は MAC ベースの DHCP 予約と確実に一致します。
+  - インストール後の NixOS 本体（`servers/modules/ubuntu/default.nix`）では `MACAddress = "e0:51:d8:1e:90:95"` + `dhcpV4Config.ClientIdentifier = "mac"` を設定しているため、再起動後は MAC ベースの DHCP 予約と確実に一致します。
 
 ### 3-2. `--extra-files` で SSH ホスト鍵と agenix マスター鍵を同時配置（推奨）
 
@@ -456,7 +456,7 @@ docker ps
    systemctl start hermes-gateway siesta-bot
    systemctl status hermes-gateway siesta-bot lecture-asr.path lecture-asr.timer lecture-publish.timer znc-tailscale-cert.timer
    ```
-3. `lecture-asr` の `publish_hook` は `~/lectures/bin/publish-transcripts.sh` を直接実行します。この shebang は `#!/bin/bash` です。NixOS には `/bin/sh` しか無いので、`servers/modules/ubuntu.nix` の `systemd.tmpfiles.rules` で `/bin/bash` を `pkgs.bash` へのリンクとして作っています。スクリプトの書き換えは要りません。
+3. `lecture-asr` の `publish_hook` は `~/lectures/bin/publish-transcripts.sh` を直接実行します。この shebang は `#!/bin/bash` です。NixOS には `/bin/sh` しか無いので、`servers/modules/ubuntu/default.nix` の `systemd.tmpfiles.rules` で `/bin/bash` を `pkgs.bash` へのリンクとして作っています。スクリプトの書き換えは要りません。
 4. `lecture-asr` は uv の venv（`~/.local/share/lecture-asr/venv`）を使わなくなりました。nixpkgs の `python3.withPackages`（faster-whisper / ctranslate2 / onnxruntime / av / pyyaml）で動きます。手で動かすときは `lecture-asr transcribe <ファイル>` のように、`lecture-asr` コマンドを使います。古い venv は消してかまいません。モデルは `~/.local/share/lecture-asr/models/kotoba-whisper-v2.0-faster` を使います。ホームの復元でこのディレクトリが戻っていれば、最初の実行でダウンロードし直す必要はありません。
 5. `siesta-bot` は Go のバイナリ `~/siesta-bot/siesta-bot` を直接起動します（`programs.nix-ld` で動きます）。トークンは `~/siesta-bot/.env` から読みます。
 

@@ -177,7 +177,7 @@ in
   };
 
   # Structured SQLite shell history (Ctrl+R search + `atuin stats`).
-  # Data stays under XDG via ATUIN_DATA_DIR in home/programs.nix.
+  # Data stays under XDG via ATUIN_DATA_DIR in modules/home/core/programs.nix.
   programs.atuin = {
     enable = true;
     enableBashIntegration = true;
