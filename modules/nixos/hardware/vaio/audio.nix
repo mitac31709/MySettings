@@ -1,4 +1,4 @@
-# VAIO laptop audio: PipeWire + WirePlumber + ALSA/PulseAudio/JACK compat + Bluetooth.
+# VAIO laptop audio: PipeWire + WirePlumber + ALSA/PulseAudio compat + Bluetooth.
 _:
 
 {
@@ -10,7 +10,6 @@ _:
     alsa.enable = true;
     alsa.support32Bit = true;
     pulse.enable = true;
-    jack.enable = true;
     wireplumber.enable = true;
   };
 

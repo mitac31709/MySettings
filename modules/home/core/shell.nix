@@ -24,10 +24,8 @@ in
       ll = "ls -la";
       bcat = "bat";
       generations = "nixos-rebuild list-generations";
-      # .deb URLs + nix flake update of every input except nixpkgs-cursor.
+      # .deb URLs + nix flake update of every input.
       flake-update = lib.getExe config.mitac.scripts.flakeUpdate;
-      # nixpkgs-cursor only (code-cursor / cursor-cli), same rev as nixpkgs otherwise.
-      flake-update-cursor = lib.getExe config.mitac.scripts.flakeUpdateCursor;
       # Waybar upd indicator: compare pinned debs + GitHub flake tips (no mutate).
       flake-update-check = lib.getExe config.mitac.scripts.flakeUpdateCheck;
       # Emergency: mute speakers/sink and restart audio stack (PulseAudio on Chromebook, PipeWire on VAIO).

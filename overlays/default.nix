@@ -8,27 +8,12 @@
   orcaIdeVersion,
 }:
 
-final: prev:
-let
-  # Electron app + Agent CLI; pull latest Cursor without a full nixpkgs bump.
-  # When nixpkgs-cursor is pinned to the same commit as nixpkgs (the usual
-  # state right after `flake-update`), reuse the already evaluated package set
-  # instead of evaluating a second copy of nixpkgs.
-  cursorPkgs =
-    if inputs.nixpkgs-cursor.rev or null == inputs.nixpkgs.rev or "" then
-      prev
-    else
-      import inputs.nixpkgs-cursor {
-        system = prev.stdenv.hostPlatform.system;
-        config.allowUnfree = true;
-      };
-in
-{
-  inherit (cursorPkgs) cursor-cli;
+final: prev: {
+  # Cursor (GUI + Agent CLI) comes from the same nixpkgs as the rest of the system.
   # Cursor's resources/helpers/node is an unpatched FHS binary that
   # SIGSEGVs under nix-ld on this host (dl_main / SEGV_ACCERR). MCP
   # / npm-exec helpers then dump core. Point it at nixpkgs node.
-  code-cursor = cursorPkgs.code-cursor.overrideAttrs (old: {
+  code-cursor = prev.code-cursor.overrideAttrs (old: {
     postInstall = (old.postInstall or "") + ''
       helperNode="$out/lib/cursor/resources/app/resources/helpers/node"
       if [[ -e "$helperNode" ]]; then

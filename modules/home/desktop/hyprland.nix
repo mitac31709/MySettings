@@ -1408,12 +1408,6 @@ let
     }
     {
       section = "NixOS";
-      label = "Cursor だけ更新（nixpkgs-cursor）";
-      run = "flake-update-cursor";
-      mode = "term";
-    }
-    {
-      section = "NixOS";
       label = "適用（sudo 後・nh のビルドツリー）";
       run = "rebuild";
       mode = "term";

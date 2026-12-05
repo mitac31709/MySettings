@@ -40,10 +40,6 @@ let
     pkgs.nix
   ];
 
-  flakeUpdateCursor = wrap "flake-update-cursor" [
-    pkgs.coreutils
-    pkgs.nix
-  ] ../../../scripts/flake-update-cursor.sh;
   flakeUpdateCheck = wrap "flake-update-check" (
     netTools
     ++ [
@@ -107,7 +103,6 @@ in
     mitac.scripts = {
       inherit
         flakeUpdate
-        flakeUpdateCursor
         flakeUpdateCheck
         secretsTool
         ;
@@ -115,7 +110,6 @@ in
 
     home.packages = [
       flakeUpdate
-      flakeUpdateCursor
       flakeUpdateCheck
       secretsTool
     ];

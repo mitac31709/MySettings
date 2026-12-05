@@ -36,9 +36,6 @@
       url = "github:jakubkrehel/skills";
       flake = false;
     };
-    # Fresher nixpkgs solely for Cursor packages (avoid bumping the whole system).
-    # flake-update does not move this input; flake-update-cursor does.
-    nixpkgs-cursor.url = "github:NixOS/nixpkgs/nixos-unstable";
     # Hermes Agent (CLI + ACP). Do not follow nixpkgs — uv2nix lock pins upstream.
     hermes-agent.url = "github:NousResearch/hermes-agent";
     # Colorshell (GTK4 + Astal Hyprland desktop shell). Do not follow nixpkgs —

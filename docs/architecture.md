@@ -80,3 +80,7 @@ servers/
     設定とユーザーは Redis（`/var/lib/redis`、ディスク）に残る。
   - ModemManager と povo の WWAN（UX302NC）経路は外す。FreeAP の上流はこれまでどおり usque0（WARP）。
     vaio の LTE（`modules/nixos/hardware/vaio/lte.nix`）は残す。
+- **デスクトップ（2026-12-05 の判断）:**
+  - vaio の `services.pipewire.jack.enable` を外す（nixpkgs で非推奨。JACK のアプリは使っていない）。
+  - `nixpkgs-cursor` 入力をやめ、`code-cursor` / `cursor-cli` は通常の nixpkgs から取る。
+    `flake-update-cursor` も外す。Cursor の更新は `flake-update`（nixpkgs 全体）に含まれる。

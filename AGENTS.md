@@ -18,9 +18,9 @@ Nix is on PATH and the daemon normally runs. If a `nix` command errors with `can
 
 ## Non-obvious wiring
 
-- `rebuild`, `generations`, `secrets`, `flake-update`, `flake-update-cursor` are **Nix-store wrapper commands** defined in `modules/home/core/shell.nix` / `modules/home/core/flake-tools.nix`, not the files in `scripts/`. Editing `scripts/` changes nothing until `rebuild`.
+- `rebuild`, `generations`, `secrets`, `flake-update` are **Nix-store wrapper commands** defined in `modules/home/core/shell.nix` / `modules/home/core/flake-tools.nix`, not the files in `scripts/`. Editing `scripts/` changes nothing until `rebuild`.
 - They act on `repoPath` from `lib/machine.nix` (default `/home/mitac/MySettings`, overridable via `mitac.repoPath`). The `rebuild` target comes from `flakeTarget` / `mitac.flakeHost` (fallback `chromebook`); `rebuild vaio` overrides it. After this config is applied, `rebuild` runs `nh os switch <repoPath> -H <host>` (and `-- --impure` when the Hiragino OTF directory exists).
-- `flake-update` runs `nix flake update` (all inputs) **and** rewrites pinned `.deb` URLs + custom package versions in `flake.nix` (UniClipboard / Grok Bot / Meltype / Antigravity / wol-pc). Don't substitute a bare `nix flake update` — it skips the version sync. `flake-update-cursor` moves only `nixpkgs-cursor`.
+- `flake-update` runs `nix flake update` (all inputs) **and** rewrites pinned `.deb` URLs + custom package versions in `flake.nix` (UniClipboard / Grok Bot / Meltype / Antigravity / wol-pc). Don't substitute a bare `nix flake update` — it skips the version sync.
 - Home Manager sets `backupFileExtension = "backup"` — colliding files are renamed instead of failing activation.
 
 ## Gotchas

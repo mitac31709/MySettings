@@ -324,15 +324,14 @@ passwd mitac
 
 1. `flake.nix` の pinned `.deb` URL 更新（UniClipboard / ChatGPT / Grok Bot）
 2. `pkgs/` の独自パッケージ更新（**Meltype** / **OpenCode** / **Antigravity** / **wol-pc**。`nix store prefetch-file` でハッシュ再計算）
-3. `nix flake update` により `flake.lock` の全入力更新（`nixpkgs` / `nixpkgs-cursor` / `colorshell` / `bootvine` / `home-manager` 等）
+3. `nix flake update` により `flake.lock` の全入力更新（`nixpkgs` / `colorshell` / `bootvine` / `home-manager` 等）
 4. `~/.local/share/npm-global` に導入済みの場合、`@deepseek-ai/dsh` / `@deepseek-harness-tui/dsh-tui` の `npm` 更新
 5. `rebuild`（`nh os switch`）をそのまま実行するかの対話確認
 
-Cursor（`code-cursor` / `cursor-cli`）だけ先行更新したいときは `flake-update-cursor`（または `nix flake update nixpkgs-cursor`）も引き続き使えます。
+Cursor（`code-cursor` / `cursor-cli`）は、ほかのパッケージと同じ `nixpkgs` から入ります。Cursor だけ先に上げる専用の入力とコマンドはありません。
 
 ```bash
 flake-update          # 一括チェック & 更新 → rebuild 確認
-flake-update-cursor   # Cursor (nixpkgs-cursor) だけ更新
 ```
 
 ## 同梱ソフトウェア
