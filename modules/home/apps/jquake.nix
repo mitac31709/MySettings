@@ -10,6 +10,7 @@
   pkgs,
   lib,
   config,
+  osConfig,
   ...
 }:
 
@@ -329,7 +330,7 @@ let
     '';
   };
 in
-{
+lib.mkIf osConfig.mitac.features.jquake {
   home.packages = [
     jquakeAutostart
     jquakeHyprAlert

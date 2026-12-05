@@ -5,6 +5,7 @@
   lib,
   pkgs,
   flakeTarget ? "chromebook",
+  osConfig,
   ...
 }:
 
@@ -147,7 +148,7 @@ let
     default-timeout=5000
   '';
 in
-{
+lib.mkIf osConfig.mitac.features.niri {
   xdg.configFile."niri/config.kdl".text = ''
     // Niri configuration — Nocturne Slate theme & keybinds aligned with Hyprland.
 

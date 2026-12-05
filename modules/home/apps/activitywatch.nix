@@ -5,9 +5,14 @@
 # on Hyprland, so it runs under graphical-session.target (after WAYLAND_DISPLAY is
 # exported) instead of HM's default.target watcher hook (which fires before login
 # when user linger is enabled).
-{ pkgs, ... }:
-
 {
+  pkgs,
+  lib,
+  osConfig,
+  ...
+}:
+
+lib.mkIf osConfig.mitac.features.activitywatch {
   home.packages = with pkgs; [
     activitywatch
     awatcher

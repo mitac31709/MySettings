@@ -1,9 +1,14 @@
 # WhatPulse client autostart (minimized to tray; also spawns whatpulse-collector).
 # Network traffic stats use the system `whatpulse-pcap-service` unit
 # (modules/nixos/core/default.nix), and keystroke/mouse stats use the `input` group.
-{ pkgs, ... }:
-
 {
+  pkgs,
+  lib,
+  osConfig,
+  ...
+}:
+
+lib.mkIf osConfig.mitac.features.whatpulse {
   home.packages = [ pkgs.whatpulse ];
 
   systemd.user.services.whatpulse = {

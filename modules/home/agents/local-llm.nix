@@ -2,6 +2,7 @@
 {
   lib,
   pkgs,
+  osConfig,
   ...
 }:
 
@@ -21,7 +22,7 @@ let
     '';
   };
 in
-{
+lib.mkIf osConfig.mitac.features.localLlm {
   home.packages = [
     pkgs.llama-cpp
     localLlm

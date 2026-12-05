@@ -146,6 +146,7 @@ let
 in
 {
   imports = [
+    ./features.nix
     ./secrets.nix
   ];
 
@@ -674,7 +675,7 @@ in
 
   # WhatPulse External PCap Service: captures network traffic for the WhatPulse
   # AppImage without needing root/setcap on the desktop client.
-  systemd.services.whatpulse-pcap-service = {
+  systemd.services.whatpulse-pcap-service = lib.mkIf config.mitac.features.whatpulse {
     description = "WhatPulse External PCap Service";
     after = [ "network.target" ];
     wants = [ "network.target" ];
