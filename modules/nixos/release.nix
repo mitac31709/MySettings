@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "dsh-setup" ];
+  system.nixos.tags = [ "hyprlock-fast" ];
 }

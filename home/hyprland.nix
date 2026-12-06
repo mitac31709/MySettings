@@ -356,7 +356,7 @@ let
     printf '%s %s' "$icon" "$meta"
   '';
   lockStatusCmd = pkgs.writeShellScript "hyprlock-status" ''
-    ssid="$(${pkgs.networkmanager}/bin/nmcli -t -f ACTIVE,SSID dev wifi 2>/dev/null | ${pkgs.gnugrep}/bin/grep '^yes:' | ${pkgs.coreutils}/bin/head -n1 | ${pkgs.coreutils}/bin/cut -d: -f2- || true)"
+    ssid="$(${pkgs.networkmanager}/bin/nmcli -t -f TYPE,NAME connection show --active 2>/dev/null | ${pkgs.gnugrep}/bin/grep '^802-11-wireless:' | ${pkgs.coreutils}/bin/head -n1 | ${pkgs.coreutils}/bin/cut -d: -f2- || true)"
     if [ -n "$ssid" ]; then
       printf '%s · %s  󰖩 %s' "${config.home.username}" "${flakeTarget}" "$ssid"
     else
@@ -3979,6 +3979,8 @@ in
       general = {
         hide_cursor = true;
         ignore_empty_input = true;
+        immediate_render = true;
+        fail_timeout = 1000;
         text_trim = false;
         fractional_scaling = 2;
       };
@@ -3989,8 +3991,8 @@ in
           "quick, 0.15, 0, 0.1, 1"
         ];
         animation = [
-          "fadeIn, 1, 3.0, smoothOut"
-          "fadeOut, 1, 2.2, smoothOut"
+          "fadeIn, 1, 1.5, smoothOut"
+          "fadeOut, 1, 1.5, smoothOut"
           "inputFieldDots, 1, 1.6, quick"
         ];
       };
@@ -4002,8 +4004,8 @@ in
         {
           monitor = "";
           path = "screenshot";
-          blur_passes = 4;
-          blur_size = 6;
+          blur_passes = 3;
+          blur_size = 5;
           brightness = 0.65;
           contrast = 0.95;
           vibrancy = 0.15;

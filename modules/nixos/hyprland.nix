@@ -11,7 +11,9 @@
   };
 
   # PAM stack for hyprlock (invoked manually via Super+L and by hypridle).
+  # Disable pam_unix's 2-3s failure sleep so mistyped passwords can be retried immediately.
   programs.hyprlock.enable = true;
+  security.pam.services.hyprlock.nodelay = true;
   # programs.hyprlock pulls in NixOS's global /etc/systemd/user/hypridle.service,
   # which fails for users without hypridle.conf (e.g. greeter). Home Manager owns
   # hypridle.service and ~/.config/hypr/hypridle.conf for normal users.
