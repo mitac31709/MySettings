@@ -750,7 +750,7 @@ func (a *acpServer) setModeOnSession(s *acpSession, modeID string) bool {
 	return true
 }
 
-func (a *acpServer) streamCompletion(ctx context.Context, s *acpSession, messages []chatMessage, tools []map[string]any) (bool, string, []openAIToolCall, error) {
+func (a *acpServer) streamCompletion(ctx context.Context, s *acpSession, port int, messages []chatMessage, tools []map[string]any) (bool, string, []openAIToolCall, error) {
 	touchLastUsed(a.cacheDir)
 	temp := 0.7
 	if len(tools) > 0 {
@@ -770,7 +770,7 @@ func (a *acpServer) streamCompletion(ctx context.Context, s *acpSession, message
 	if err != nil {
 		return false, "", nil, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, serverURL(a.cfg.port, "/v1/chat/completions"), bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, serverURL(port, "/v1/chat/completions"), bytes.NewReader(body))
 	if err != nil {
 		return false, "", nil, err
 	}
@@ -955,17 +955,20 @@ func (a *acpServer) runPrompt(reqID any, params map[string]any) {
 		a.sendResult(reqID, map[string]any{"stopReason": "end_turn"})
 		return
 	case "/status":
+		activePort, activeBackend := resolveActiveBackend(a.cfg)
 		info := readPidFile(a.cacheDir)
-		healthy := isServerHealthy(a.cfg.port, 600*time.Millisecond)
+		healthy := isServerHealthy(activePort, 600*time.Millisecond)
 		var msg string
-		if info != nil && healthy {
+		if activeBackend == "phone" && healthy {
+			msg = fmt.Sprintf("Model: %s | Mode: %s | Backend: phone (127.0.0.1:%d, 0 MiB PC RAM)", s.modelID, s.modeID, activePort)
+		} else if info != nil && healthy {
 			rssStr := "n/a"
 			if rss, ok := readRssMiB(info.LlamaPID); ok && rss > 0 {
 				rssStr = fmt.Sprintf("%.1f MiB", rss)
 			}
-			msg = fmt.Sprintf("Model: %s | Mode: %s | Server: running (RSS %s)", s.modelID, s.modeID, rssStr)
+			msg = fmt.Sprintf("Model: %s | Mode: %s | Backend: local (RSS %s)", s.modelID, s.modeID, rssStr)
 		} else {
-			msg = fmt.Sprintf("Model: %s | Mode: %s | Server: stopped (0 MiB RAM)", s.modelID, s.modeID)
+			msg = fmt.Sprintf("Model: %s | Mode: %s | Backend: %s (stopped, 0 MiB PC RAM)", s.modelID, s.modeID, activeBackend)
 		}
 		a.sessionUpdate(s.sessionID, map[string]any{
 			"sessionUpdate": "agent_message_chunk",
@@ -978,7 +981,8 @@ func (a *acpServer) runPrompt(reqID any, params map[string]any) {
 	ensureCfg := a.cfg
 	ensureCfg.reasoning = s.reasoningFlag()
 	ensureCfg.quiet = true
-	if err := ensureServer(ensureCfg); err != nil {
+	activePort, _, err := ensureActiveServer(ensureCfg)
+	if err != nil {
 		a.sendError(reqID, -32603, fmt.Sprintf("Failed to start llama-server: %v", err), nil)
 		return
 	}
@@ -1019,7 +1023,7 @@ func (a *acpServer) runPrompt(reqID any, params map[string]any) {
 		var textOut string
 		var toolCalls []openAIToolCall
 		var err error
-		canceled, textOut, toolCalls, err = a.streamCompletion(ctx, s, reqMessages, tools)
+		canceled, textOut, toolCalls, err = a.streamCompletion(ctx, s, activePort, reqMessages, tools)
 		if err != nil {
 			a.sendError(reqID, -32603, fmt.Sprintf("Inference error: %v", err), nil)
 			return

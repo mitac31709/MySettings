@@ -34,6 +34,8 @@ const (
 
 var (
 	defaultPort        = envInt("LOCAL_LLM_PORT", 18922)
+	defaultPhonePort   = envInt("LOCAL_LLM_PHONE_PORT", 18923)
+	defaultBackend     = envStr("LOCAL_LLM_BACKEND", "auto")
 	defaultIdleSeconds = envInt("LOCAL_LLM_IDLE_SECONDS", 600)
 	defaultCtxSize     = envInt("LOCAL_LLM_CTX_SIZE", 8192)
 	defaultModelAlias  = envStr("LOCAL_LLM_ALIAS", "qwen3.5:4b")
@@ -553,6 +555,42 @@ func readLogTail(path string, n int) string {
 	return strings.Join(lines, "\n")
 }
 
+func resolveActiveBackend(cfg serverConfig) (int, string) {
+	backend := cfg.backend
+	if backend == "" {
+		backend = defaultBackend
+	}
+	phonePort := cfg.phonePort
+	if phonePort <= 0 {
+		phonePort = defaultPhonePort
+	}
+	switch backend {
+	case "phone":
+		return phonePort, "phone"
+	case "local":
+		return cfg.port, "local"
+	default:
+		if !cfg.portExplicit && phonePort > 0 && isServerHealthy(phonePort, 300*time.Millisecond) {
+			return phonePort, "phone"
+		}
+		return cfg.port, "local"
+	}
+}
+
+func ensureActiveServer(cfg serverConfig) (int, string, error) {
+	port, backend := resolveActiveBackend(cfg)
+	if backend == "phone" {
+		if !isServerHealthy(port, 600*time.Millisecond) {
+			return port, backend, fmt.Errorf("phone LLM server is not healthy on 127.0.0.1:%d (run: phone llm start)", port)
+		}
+		return port, backend, nil
+	}
+	if err := ensureServer(cfg); err != nil {
+		return cfg.port, "local", err
+	}
+	return cfg.port, "local", nil
+}
+
 func ensureServer(cfg serverConfig) error {
 	cacheDir, err := getCacheDir()
 	if err != nil {
@@ -714,7 +752,8 @@ func stopServer(port int, quiet bool) int {
 	return 0
 }
 
-func statusServer(port, idleTimeout int) int {
+func statusServer(cfg serverConfig) int {
+	idleTimeout := cfg.idleTimeout
 	cacheDir, err := getCacheDir()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "%v\n", err)
@@ -732,7 +771,13 @@ func statusServer(port, idleTimeout int) int {
 		ready = isDefaultModelReady(cacheDir)
 	}
 	info := readPidFile(cacheDir)
-	healthy := isServerHealthy(port, 600*time.Millisecond)
+	activePort, activeBackend := resolveActiveBackend(cfg)
+	healthy := isServerHealthy(activePort, 600*time.Millisecond)
+	phonePort := cfg.phonePort
+	if phonePort <= 0 {
+		phonePort = defaultPhonePort
+	}
+	phoneHealthy := phonePort > 0 && isServerHealthy(phonePort, 300*time.Millisecond)
 
 	stateLabel := "not downloaded"
 	if ready {
@@ -747,10 +792,16 @@ func statusServer(port, idleTimeout int) int {
 	if healthy {
 		healthyPy = "True"
 	}
+	phoneState := "offline"
+	if phoneHealthy {
+		phoneState = "healthy"
+	}
+	fmt.Printf("backend: %s (127.0.0.1:%d)\n", activeBackend, activePort)
+	fmt.Printf("phone:   %s (127.0.0.1:%d)\n", phoneState, phonePort)
 	fmt.Printf("model:   %s (%s)\n", modelPath, stateLabel)
 	fmt.Printf("alias:   %s\n", defaultModelAlias)
-	fmt.Printf("webui:   http://127.0.0.1:%d/\n", port)
-	fmt.Printf("api:     http://127.0.0.1:%d/v1\n", port)
+	fmt.Printf("webui:   http://127.0.0.1:%d/\n", activePort)
+	fmt.Printf("api:     http://127.0.0.1:%d/v1\n", activePort)
 	fmt.Printf("healthy: %s\n", healthyPy)
 	if info != nil {
 		rssStr := "n/a"

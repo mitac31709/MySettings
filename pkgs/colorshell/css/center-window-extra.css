@@ -56,3 +56,92 @@ popupwindow.center-window .container .world-clocks .wc-ntp-button label {
   font-size: 11px;
   font-weight: 600;
 }
+
+/* MySettings: Apple iCloud Calendar events card in CenterWindow */
+popupwindow.center-window .container .calendar-events {
+  background: var(--bg-primary);
+  border-radius: 14px;
+  padding: 10px 12px;
+}
+popupwindow.center-window .container .calendar-events .cal-ev-header {
+  padding-bottom: 4px;
+  border-bottom: 1px solid oklch(from var(--fg-primary) l c h / .12);
+}
+popupwindow.center-window .container .calendar-events .cal-ev-date {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--fg-primary);
+}
+popupwindow.center-window .container .calendar-events .cal-ev-status {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--fg-disabled);
+}
+popupwindow.center-window .container .calendar-events .cal-ev-status.ok {
+  color: #52d699;
+}
+popupwindow.center-window .container .calendar-events .cal-ev-status.error {
+  color: #f06e6e;
+}
+popupwindow.center-window .container .calendar-events .cal-ev-status.unconfigured {
+  color: #f0b866;
+}
+popupwindow.center-window .container .calendar-events .cal-ev-today-btn {
+  padding: 2px 8px;
+  border-radius: 8px;
+}
+popupwindow.center-window .container .calendar-events .cal-ev-today-btn label {
+  font-size: 10px;
+  font-weight: 600;
+}
+popupwindow.center-window .container .calendar-events .cal-ev-sync-btn {
+  padding: 3px 6px;
+  border-radius: 8px;
+}
+popupwindow.center-window .container .calendar-events .cal-ev-sync-btn image {
+  -gtk-icon-size: 12px;
+}
+popupwindow.center-window .container .calendar-events .cal-ev-row {
+  padding: 3px 0;
+}
+popupwindow.center-window .container .calendar-events .cal-ev-dot {
+  min-width: 7px;
+  min-height: 7px;
+  border-radius: 999px;
+  background-color: var(--accent-color, #5ea8ff);
+}
+popupwindow.center-window .container .calendar-events .cal-ev-time {
+  font-family: "JetBrainsMono Nerd Font", "Adwaita Mono", monospace;
+  font-size: 11px;
+  font-weight: 600;
+  min-width: 78px;
+  color: var(--fg-disabled);
+}
+popupwindow.center-window .container .calendar-events .cal-ev-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--fg-primary);
+}
+popupwindow.center-window .container .calendar-events .cal-ev-meta {
+  font-size: 10px;
+  color: var(--fg-disabled);
+}
+popupwindow.center-window .container .calendar-events .cal-ev-empty {
+  font-size: 11px;
+  color: var(--fg-disabled);
+  padding: 4px 0;
+}
+popupwindow.center-window .container .calendar-events .cal-ev-error {
+  font-size: 10px;
+  color: #f06e6e;
+  padding-bottom: 2px;
+}
+popupwindow.center-window .container .calendar-box calendar.view grid label.day-number:checked {
+  font-weight: 800;
+  color: var(--fg-primary);
+  box-shadow: inset 0 -2px 0 0 var(--accent-color, #5ea8ff);
+  border-radius: 6px;
+}
+popupwindow.center-window .container .calendar-box calendar.view grid label.day-number:checked:selected {
+  box-shadow: inset 0 -2px 0 0 var(--accent-color, #5ea8ff);
+}

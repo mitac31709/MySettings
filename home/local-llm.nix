@@ -17,6 +17,8 @@ let
       export SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt
       export LOCAL_LLM_LLAMA_SERVER=${lib.getExe' pkgs.llama-cpp "llama-server"}
       export LOCAL_LLM_LLAMA_CLI=${lib.getExe' pkgs.llama-cpp "llama-cli"}
+      export LOCAL_LLM_BACKEND="''${LOCAL_LLM_BACKEND:-auto}"
+      export LOCAL_LLM_PHONE_PORT="''${LOCAL_LLM_PHONE_PORT:-18923}"
       exec ${lib.getExe pkgs.local-llm} "$@"
     '';
   };

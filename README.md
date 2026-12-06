@@ -1,6 +1,6 @@
 # MySettings — NixOS flake（mitac）
 
-ホスト／ユーザー `mitac` 向けの Flakes + Home Manager 構成。ログインは **greetd + tuigreet（最小 Hyprland 上の fullscreen `foot` ＋ `lan-mouse` 受信）**、デスクトップは **Hyprland（UWSM・既定）** と **Niri（F3 で選択可）**。**VAIO（Intel 第8世代以降）** と **Chromebook（ASUS CX5500FE / delbin）** の両対応です。
+ホスト／ユーザー `mitac` 向けの Flakes + Home Manager 構成。ログインは **greetd + tuigreet（最小 Hyprland 上の fullscreen `foot` ＋ `lan-mouse` 受信）**、デスクトップは **Hyprland（UWSM）**。**VAIO（Intel 第8世代以降）** と **Chromebook（ASUS CX5500FE / delbin）** の両対応です。
 
 ## ブランチ
 
@@ -11,14 +11,13 @@
 
 ## セッション（greetd + tuigreet）
 
-起動後は最小構成 Hyprland 上の fullscreen `foot` で **tuigreet**（`modules/nixos/greetd.nix`）と受信専用の **Lan Mouse** が起動します（他端末からログイン入力可能。既定は **Hyprland (UWSM)**、`F3` で **Niri** も選択可）。
+起動後は最小構成 Hyprland 上の fullscreen `foot` で **tuigreet**（`modules/nixos/greetd.nix`）と受信専用の **Lan Mouse** が起動します（他端末からログイン入力可能。既定は **Hyprland (UWSM)**）。
 
 起動時から lan-mouse でログイン入力するには Wayland compositor（ここでは greeter 用 Hyprland）が必須のため、TTY 直起動ではなく greeter 専用 Hyprland 内で fullscreen `foot` 上に **tuigreet** を載せています。
 
 | セッション | 内容 |
 |------------|------|
-| **Hyprland (UWSM)** | 既定のキーボード中心タイル WM（Lua 設定＋**Colorshell** GTK4/Astal デスクトップシェル）。`pywal16` による壁紙連動の動的配色（枠色同期あり）、hyprpaper / hyprsunset / hyprlock / hypridle、HyprEndfield / Hyprtasking。ランチャーは **Colorshell Runner**（Super+D / Super+Space / Alt+Space）。キーボード配列は **jp** |
-| **Niri** | スクロール型タイリング WM（`modules/nixos/niri.nix` + `home/niri.nix`、tuigreet の `F3` から選択）。Nocturne Slate 配色の専用 Waybar / Mako を Niri セッション内のみで起動 |
+| **Hyprland (UWSM)** | 既定のキーボード中心タイル WM（Lua 設定＋**Colorshell** GTK4/Astal デスクトップシェル）。`pywal16` による壁紙連動の動的配色（枠色同期あり）、hyprpaper / hyprsunset / hyprlock / hypridle、Hyprshell。ランチャーは **Colorshell Runner**（Super+D / Super+Space / Alt+Space）。キーボード配列は **jp** |
 
 ### 操作感
 
@@ -38,7 +37,7 @@
 | ファイルマネージャ | **Super+E** / **Super+Shift+E** | **Yazi**（Ghostty 内） / **Nemo**（GUI ファイラー） |
 | ロック | **Super+L** | **hyprlock**（Colorshell 標準テーマ・pywal16 連動） |
 | クリップボード履歴 | **Super+V** | **cliphist** + rofi（Colorshell Runner の `>` からも検索可） |
-| HUD / 俯瞰・タブグループ | **Super+Tab** / **Alt+Tab** / **Super+G**・**Super+(Alt\|Shift)+Tab** | **HyprEndfield** HUD / **Hyprtasking** 俯瞰（`Alt+Shift+Tab` で全モニタ） / ウィンドウのグループ化・タブ切替 |
+| ウィンドウ切替・タブグループ | **Alt+Tab** / **Super+G**・**Super+(Alt\|Shift)+Tab** | **Hyprshell** ウィンドウ切替 / ウィンドウのグループ化・タブ切替 |
 | スクラッチパッド | **Super+S** / **Super+Alt+S** | special ワークスペース（`magic`）表示切替／送り込み |
 | スクショ | **Super+Shift+S** / **Shift+Print** / **Print** / **Super+Print** | **hyprshot** + **satty**（画面停止して範囲選択／全画面／ウィンドウ → 注釈・切り抜き・クリップボード・`~/Pictures/Screenshots/` 保存。`screenshot` CLI） |
 | チートシート | **Super+/** | **rofi** 検索・実行メニュー（サービス管理・JQuake・起動音・Capsomnia・NTP 同期等） |
@@ -192,7 +191,7 @@ GUI インストーラを経由せず、USB のターミナルから直接この
    `/home/mitac/.local/share/fonts/hiragino-otf/` に OTF ファイルを配置し、`rebuild` を実行する（ディレクトリが存在すると `rebuild` が自動で `--impure` を付けて同梱します）。
 6. **その他の任意設定と実機確認**:
    - **リモートビルダー**（`modules/nixos/remote-builder.nix`）: `id-wsl-builder.age` を登録済みなら `/run/agenix/id-wsl-builder-root`（`nix-daemon` 用）と `/run/agenix/id-wsl-builder-user`（`ssh` / `~/.ssh/id_wsl_builder`）および `/etc/nix/machines` が自動展開されます（公開鍵は `galleria-mitac` 側へ登録）。通常はローカルのみでビルドするよう `nix.distributedBuilds = false`（オプトイン）にしており、リモートビルダーを使いたいときだけ `rebuild --remote`（または任意の `nix` コマンドに `--builders @/etc/nix/machines`）を指定します（`@wheel` を `trusted-users` に含めてあるため一般ユーザーから指定可能）。`nix.conf` の `connect-timeout` はバイナリキャッシュ（curl）にしか効かないため、SSH 側と `nix-daemon` の `NIX_SSHOPTS` にも `ConnectTimeout=5` を渡し、明示有効化時に GALLERIA が落ちていても数秒でローカルへフォールバックします。vaio はメモリ 15GiB のため、同時ジョブは 2、1 ジョブあたりの CPU は 4 に抑えています（リモート側の `maxJobs` は 8 のまま）。
-   - **dsh-TUI**: `npm i -g @deepseek-ai/dsh @deepseek-harness-tui/dsh-tui`
+   - **dsh-TUI**: `npm i -g @deepseek-ai/dsh @deepseek-harness-tui/dsh-tui`（`home/dsh.nix` が公式 Node 22.19.0 ラッパーを前置）
    - **ハードウェア確認**: 下記「VAIO オーディオ確認」「Chromebook オーディオ確認」「VA-API / Parsec 確認」を実行する。
 
 ### Chromebook を btrfs 透過圧縮でクリーン再インストール
@@ -322,7 +321,7 @@ passwd mitac
 1. `flake.nix` の pinned `.deb` URL 更新（UniClipboard / ChatGPT / Grok Bot）
 2. `pkgs/` の独自パッケージ更新（**Meltype** / **OpenCode** / **Antigravity** / **wol-pc**。`nix store prefetch-file` でハッシュ再計算）
 3. `nix flake update` により `flake.lock` の全入力更新（`nixpkgs` / `nixpkgs-cursor` / `colorshell` / `bootvine` / `home-manager` 等）
-4. `~/.local/share/npm-global` に導入済みの場合、`@deepseek-ai/dsh` / `@deepseek-harness-tui/dsh-tui` の `npm` 更新
+4. `~/.local/share/npm-global` に導入済みの場合、`@deepseek-ai/dsh` / `@deepseek-harness-tui/dsh-tui` の `npm` 更新＋日本語化再適用（`dsh-tui-ja`）
 5. `rebuild`（`nh os switch`）をそのまま実行するかの対話確認
 
 Cursor（`code-cursor` / `cursor-cli`）だけ先行更新したいときは `flake-update-cursor`（または `nix flake update nixpkgs-cursor`）も引き続き使えます。
@@ -343,18 +342,17 @@ flake-update-cursor   # Cursor (nixpkgs-cursor) だけ更新
 - **Hermes** — Nous Research のエージェント（`hermes` / `hermes-acp`）。flake 入力 `hermes-agent` + `home/hermes.nix`（CLI + ACP。gateway / Desktop は無し）。状態は `~/.local/share/hermes`。初回は `hermes setup` でプロバイダ認証し、T3 の Providers で Hermes / Local ACP を有効化。ACP 確認は `hermes acp --check`
 - **Antigravity** — Google のターミナルエージェント（`agy` / `antigravity`、`pkgs/antigravity` で CLI バイナリをピン留め）
 - **Local LLM (`llama.cpp` + `Qwen3.5-4B`)** — `home/local-llm.nix` により `pkgs.llama-cpp`（`llama-cli` / `llama-server` / `llama-bench`）とオンデマンドランチャー `local-llm`（`pkgs/local-llm/`）を導入。初回に `unsloth/Qwen3.5-4B-GGUF`（`Q4_K_M`、約 2.55 GiB、SHA-256 検証付き）を `~/.cache/local-llm/` へ自動取得し、CPU 物理コア数・`ctx=8192`・KV 量子化 `q8_0`・思考モード既定 OFF（`--thinking` で切替可）で `127.0.0.1:18922` に OpenAI 互換 API（`/v1`）と内蔵 WebUI を起動し、無通信 600 秒で自動停止して RAM を解放する。`local-llm web`（アプリメニュー `Local LLM (Qwen3.5-4B)`）/ `chat` / `ask` / `status` / `stop` に加え、`local-llm acp` で **T3 Code** 向け ACP v1（プローブ時は RAM 0、`qwen3.5:4b` / `qwen3.5:4b-thinking`、`code` / `ask` モード、`/clear` / `/stop` / `/status`）を提供
-- **dsh-TUI** — DeepSeek Harness の TUI（`dsh-tui` / `dst`）。Node のグローバル npm（`~/.local/share/npm-global`、`~/.config/npm/npmrc` の `prefix`）へ `npm i -g @deepseek-ai/dsh @deepseek-harness-tui/dsh-tui`。初回起動でプロファイルを初期化（`pnpm` 必須）。モデル利用は `DEEPSEEK_API_KEY` または `/auth`
+- **dsh-TUI** — DeepSeek Harness の TUI（`dsh-tui` / `dst` / `dsh tui`）。Node のグローバル npm（`~/.local/share/npm-global`、`~/.config/npm/npmrc` の `prefix`）へ `npm i -g @deepseek-ai/dsh @deepseek-harness-tui/dsh-tui` で導入し、`pkgs/nodejs-official`（公式 Node 22.19.0）＋ `home/dsh.nix` のラッパーを `home.sessionPath` 先頭に配置して `node-addon-require-builtin` 互換を確保。プロファイルは `~/.local/share/dsh/profiles/{dsh-tui,tui}`（`pnpm` 必須）、日本語化パッチの再適用は `dsh-ja-patch`。モデル利用は `dsh-opencode-bridge` / `GOOGLE_API_KEY`（Gemini） / `NVIDIA_API_KEY`（NVIDIA NIM） / `DEEPSEEK_API_KEY` / `/provider` / `/auth`
 - **ChatGPT** — 公式 Linux デスクトップ（Codex 含む、nixpkgs `chatgpt`）。アプリメニュー / `chatgpt`
 - **Node.js / pnpm** — `node` / `npm` / `pnpm`（グローバル npm は `~/.local/share/npm-global`）
 - **Parsec** — `parsec-bin`（Intel VA-API / `intel-media-driver` でハードウェアエンコード）。ホテル等で `-6023/-11010` になるときは Tailscale 経由（下記）
 - **Steam** — `programs.steam.enable`
 - **VirtualBox** — `virtualisation.virtualbox.host.enable`（Extension Pack 有効、`mitac` を `vboxusers` グループへ追加）
 - **ActivityWatch** — `home/activitywatch.nix` で `aw-server`（Web UI: `http://127.0.0.1:5600`）と Hyprland 向け Wayland watcher（`awatcher`、`graphical-session.target` 起動）を常駐。vaio では `home/dosei-aw.nix` が 15 分ごとに YouTube / X の利用区間だけを `~/dosei-aw/out/YYYY-MM-DD.json` へ書き出し、Syncthing（sendonly、folder id `dosei-aw-vaio`）で ubuntu へ送る
-- **WhatPulse** — `pkgs/whatpulse`（7.0.1 AppImage ラッパー）＋ `pkgs/whatpulse-pcap-service`（通信量計測用 systemd サービス）。`home/whatpulse.nix` の `whatpulse.service` でログイン時にトレイ常駐（`--minimized`）し、打鍵・マウス計測のため `mitac` を `input` グループへ追加済み
+- **WhatPulse** — `pkgs/whatpulse`（7.0.1 AppImage ラッパー）。`home/whatpulse.nix` の `whatpulse.service` でログイン時にトレイ常駐（`--minimized`）し、打鍵・マウス計測のため `mitac` を `input` グループへ追加済み
 - **Screenpipe** — `pkgs/screenpipe`（2.7.145 AppImage ラッパー）。画面キャプチャ + OCR + 音声文字起こしのローカル検索タイムライン
 - **Bottles** — Wine プレフィックス管理（一般の Windows アプリ用）。`home.packages`
 - **Vivaldi** — `vivaldi`
-- **Firefox** — `firefox`
 - **Tor Browser** — `tor-browser`
 - **Tilion Fortress** — ローカル版ステルス Chromium エンジン + CLI / MCP（`pkgs/tilion-fortress`：`tilion` / `tilion-mcp` / `tilion-fortress` / `fortress-browser`）。v3 機能を有効化する場合は `tilion activate` でライセンスを取得
 - **Qalculate!** — 高機能関数電卓（Qt GUI `qalculate-qt` + CLI `qalc` / `libqalculate`）
@@ -366,7 +364,6 @@ flake-update-cursor   # Cursor (nixpkgs-cursor) だけ更新
   3. `modules/nixos/common.nix` の `nix.settings` に `cache.forall.systems` の substituter と公開鍵を戻す（コメントに残してある）
   Wine ビルドはキャッシュが外れると数時間かかることがあります。RTC が NTP より遅れていると、このキャッシュの証明書エラーで他の取得まで止まります
 - **LocalSend** — LAN ファイル転送（`programs.localsend`、ファイアウォール 53317）
-- **RQuickShare** — Google Quick Share / Nearby Share の Linux クライアント（`rquickshare`）
 - **wol-pc** — Wake-on-LAN クライアント（`pkgs/wol-pc` により `github:mitac-31709/wol-pc` をパッケージ化し、`wake-pc` / `wake-pc-relay` / `.desktop` を同梱。依存 `sshpass` / `rofi-prompt` 等をラップ済み）。設定は `WOL_PC_CONFIG` → `/run/agenix/wol-pc-env`（`secrets import-wol`）→ `~/.config/wol-pc/config.env` → `~/Projects/wol-pc/config.env` の順に読み込み、秘密値はストアへ含めない
 - **X いいね壁紙（vaio のみ・`x-likes-wallpaper`）** — X でいいねしたイラストを壁紙にする。詳しくは下の「X いいね壁紙」。
 - **7-Zip** — `_7zip-zstd`（コマンド `7z` / `7zz`、Zstd ほか対応）+ GUI `peazip`（PeaZip）
@@ -375,7 +372,7 @@ flake-update-cursor   # Cursor (nixpkgs-cursor) だけ更新
 - **フォント** — JetBrainsMono Nerd Font（ターミナル／等幅の既定）、Adwaita Sans / Mono（Colorshell・Hyprlock 用）
 - **シークレット管理（agenix × Bitwarden）** — `secrets/*.age` を NixOS（`modules/nixos/secrets.nix`）で `/run/agenix/*` へ復号し、共通マスター鍵 `agenix-master-key` のみを Bitwarden（`rbw`）で保持。`secrets` コマンド（`scripts/secrets-tool.sh`）で管理
 - **暗号化バックアップ** — `restic` + `rclone` で `/home` を Google Drive へ。`agenix` 移行時は `/run/agenix/` 経由で自動無監視実行（未移行時・他端末リカバリ時は Bitwarden `rbw`）。詳細は下記。
-- **デスクトップ** — greetd + tuigreet（Hyprland (UWSM・既定) + **Colorshell** / 任意で Niri。ログイン画面も受信専用 Lan Mouse 待機）
+- **デスクトップ** — greetd + tuigreet（Hyprland (UWSM) + **Colorshell**。ログイン画面も受信専用 Lan Mouse 待機）
 - **bootvine** — 起動コンソールに systemd ジョブの依存ツリーを表示（[bootvine](https://codeberg.org/wvhulle/bootvine)、`services.bootvine.enable`）。反映には `rebuild` のあと再起動が必要
 - **起動音（`startup-sound`）** — ログイン時に `startup-sound.service` が歴代 Windows（3.1 / 95 / 98 / 2000 / XP / 7 / 11）・Mac・GameCube・Nintendo Wii・Wii Sports・ブルーアーカイブ・マリオカート8・お風呂が沸きましたチャイム（[お風呂のメロディー集【新新版】](https://youtu.be/alRIEBuUcKk)から抽出した新バージョン中心のノーリツ／リンナイ／パロマ／パーパス／パナソニック／コロナ／日立／トートー／タカラスタンダード／ダイキン／長府の計14種）・原神メインテーマ曲と `~/.local/share/startup-sounds/`（または `home/startup-sounds/`）の音声からランダム再生（`home/startup-sound.nix`）。チートシート `Super+/` や CLI から `startup-sound --list` / `--menu` / `--toggle` が利用可能
 - **gui** — ディスプレイ無し時は `cage` で単一 GUI アプリを起動（`gui firefox` など）。引数なしは `apps` を起動
@@ -501,6 +498,7 @@ Nerd Font のアイコンが空白に見える場合: `fc-cache -rf` を実行�
 | `opencode-service.json.age` | `/run/agenix/opencode-service.json` | OpenCode ローカルサービスパスワード `~/.config/opencode/service.json` |
 | `lan-mouse-{chromebook,vaio}.pem.age` | `/run/agenix/lan-mouse-{,greeter-}pem` | 端末別 Lan Mouse TLS 秘密鍵（`mitac` `~/.config/lan-mouse/lan-mouse.pem` と `greeter` 用で同一ホスト鍵を共有） |
 | `x-likes-cookies.txt.age` | `/run/agenix/x-likes-cookies.txt`（vaio のみ） | X（Twitter）の cookies.txt（Netscape 形式）。`x-likes-wallpaper` の gallery-dl が「いいね」一覧を読むためのログイン情報。ログインと同じ強さの秘密なので必ず agenix で暗号化する |
+| `icloud-calendar-env.age` | `/run/agenix/icloud-calendar-env` | Apple iCloud CalDAV 認証情報（`ICLOUD_CALDAV_USERNAME` / `ICLOUD_CALDAV_PASSWORD`）。`icloud-calendar-sync`（`vdirsyncer` 読み取り専用同期）が Colorshell カレンダー表示用に参照 |
 
 ### 初回セットアップ・日常運用（`secrets` CLI）
 
@@ -866,6 +864,38 @@ ts-home-routes off        # 帰宅後は必ず off（オンのまま自宅 Wi-Fi
 
 常時 `--accept-routes` は入れない（自宅で同じ `192.168.1.0/24` を受けて Wi-Fi が死ぬため）。
 
+## RedMagic / Android オフロード（`phone` CLI・scrcpy・仮想ゲームパッド）
+
+高性能な Android スマホ（RedMagic 想定・非 root + F-Droid 版 Termux）を USB（ADB 優先）＋ Tailscale（無線フォールバック）で接続し、ローカル LLM 推論・`ffmpeg`/Python 計算・仮想ディスプレイ・120fps 低遅延ゲーミングをオフロードする構成です（`home/android-offload.nix`、`scripts/phone-offload.sh`、`scripts/termux/setup-redmagic.sh`、`modules/nixos/common.nix`）。
+
+### 初回セットアップ（RedMagic 側・非 root）
+
+1. RedMagic に F-Droid 版 **Termux** を導入し、開発者向けオプションで **USB デバッグ** を有効にする。
+2. USB 接続して PC 側で `phone bootstrap` を実行し、Termux 上で案内されたコマンドを実行する：
+   ```bash
+   # PC 側
+   phone bootstrap
+
+   # RedMagic の Termux 側
+   termux-setup-storage
+   bash ~/storage/downloads/setup-redmagic.sh
+   ```
+3. 無線フォールバックを使う場合は、Tailscale IP を `~/.config/phone-offload/config.env` に記載する（例: `PHONE_TS_HOST="100.x.y.z"`）。
+4. 長時間の LLM・動画エンコード・ゲーム時は、RedMagic OS の **充電分離（Charge Separation）** と **内蔵空冷ファン** を有効にしておく。
+
+### 主なコマンド（チートシート `Super+/` からも起動可）
+
+| コマンド | 用途 |
+|---|---|
+| `phone status` | USB/ADB 接続・バッテリー残量/温度/充電分離状態・Tailscale・Termux SSH・スマホ LLM 状態を表示 |
+| `phone ssh` / `phone run <cmd>` | USB 優先（`127.0.0.1:8022`）→ Tailscale フォールバックで Termux へ接続・実行 |
+| `phone offload-ffmpeg <in> <out> [...]` | 入力をスマホへ `rsync` → Termux の `ffmpeg` で処理 → 結果を回収・自動掃除 |
+| `phone mount` / `phone umount` | スマホの `~/offload` を `~/mnt/phone` に `sshfs` マウント／解除 |
+| `phone app [package]` | `scrcpy --new-display=1920x1080/240` で重いブラウザや Android アプリを独立ウィンドウ表示 |
+| `phone game [--screen-off] [--gamepad-only]` | 120fps / H.265 / Opus 音声 / UHID 入力の低遅延ゲーミングミラー（`--gamepad-only` は物理パッドまたは `input-remapper` 仮想 Xbox パッド専用） |
+| `phone llm start\|stop\|status\|bench` | スマホ側 `llama-server`（`:18923`）をオンデマンド起動・停止。起動中は `local-llm`（CLI / WebUI / T3 Code ACP）が自動でスマホ推論へルーティング（オフライン時は PC ローカル `:18922` にフォールバック） |
+| `phone remapper` | `input-remapper-gtk` を起動し、PC のキーボード／マウスを `/dev/uinput` 仮想 Xbox コントローラへ変換（原神・エンドフィールド等の公式コントローラ対応タイトルを `phone game --gamepad-only` で操作） |
+
 ## 構成
 
 ```
@@ -879,13 +909,12 @@ hosts/vaio/                       # VAIO エントリ + hardware-configuration.n
 modules/nixos/common.nix          # locale、ユーザー、Meltype/Fcitx5、フォント
 modules/nixos/secrets.nix         # agenix 複号設定、nm-agenix-profiles、Tailscale authKeyFile
 modules/nixos/remote-builder.nix  # wsl-builder リモートビルダー設定（agenix 経由）
-modules/nixos/desktop.nix         # hyprland + niri + greetd + console-gui + portals + XKB/印刷
+modules/nixos/desktop.nix         # hyprland + greetd + console-gui + portals + XKB/印刷
 modules/nixos/hyprland.nix        # Hyprland (UWSM) システム側（セッション変数・hyprlock・greetd 既定セッション等）
-modules/nixos/niri.nix            # Niri セッション有効化（tuigreet F3 から選択可）
 modules/nixos/greetd.nix          # tuigreet（fullscreen foot + 最小 Hyprland 上）+ 受信専用 Lan Mouse
 modules/nixos/console-gui.nix     # gui / apps（cage 単一アプリ起動・CLI ランチャー等）
 modules/nixos/laptop.nix          # ノート PC 共通ハードウェア集約（./laptop/*）
-modules/nixos/laptop/             # graphics（Intel iHD + SOF + i915.enable_psr=0/dc=0）/ input（keyd OOM）/ power（zram + thermald + auto-cpufreq + power-chords）
+modules/nixos/laptop/             # graphics（Intel iHD + SOF + i915.enable_psr=0/dc=0）/ input（keyd OOM）/ power（zram + thermald + power-profiles-daemon + power-chords）
 modules/nixos/vaio.nix            # VAIO 固有集約（./vaio/*）
 modules/nixos/vaio/               # audio（PipeWire + WirePlumber + Bluetooth）/ power
 modules/nixos/chromebook.nix      # delbin Chromebook 固有集約（./chromebook/*）
@@ -904,8 +933,7 @@ home/startup-sounds/              # 起動音の宣言的ローカル追加置�
 home/capsomnia.nix                # Capsomnia ユーザー常駐デーモン（capsomniad.service）
 home/lazy-plugins.nix             # nixpkgs 由来 LazyVim プラグイン + treesitter パーサ
 home/clipboard.nix                # cliphist + clipboard-history
-home/niri.nix                     # Niri KDL 設定＋Niri 専用 Waybar / Mako
-home/hyprland.nix                 # Hyprland Lua 設定（Colorshell/hyprpaper/hyprlock/hypridle・HyprEndfield・Hyprtasking・polkit・チートシート）
+home/hyprland.nix                 # Hyprland Lua 設定（Colorshell/hyprpaper/hyprlock/hypridle・Hyprshell・polkit・チートシート）
 home/nvim/
 pkgs/local-llm/                     # local-llm CLI / オンデマンド llama-server マネージャ・T3 Code ACP (Go)
 scripts/secrets-tool.sh           # secrets CLI（init / bootstrap / import / edit / rekey / check）

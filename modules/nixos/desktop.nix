@@ -1,4 +1,4 @@
-# Graphical desktop stack: Hyprland (UWSM) + Niri + greetd/tuigreet + console-gui + portals.
+# Graphical desktop stack: Hyprland (UWSM) + greetd/tuigreet + console-gui + portals.
 {
   config,
   lib,
@@ -26,7 +26,6 @@ in
 {
   imports = [
     ./hyprland.nix
-    ./niri.nix
     ./greetd.nix
     ./console-gui.nix
   ];

@@ -356,7 +356,7 @@ let
     printf '%s %s' "$icon" "$meta"
   '';
   lockStatusCmd = pkgs.writeShellScript "hyprlock-status" ''
-    ssid="$(${pkgs.networkmanager}/bin/nmcli -t -f ACTIVE,SSID dev wifi 2>/dev/null | ${pkgs.gnugrep}/bin/grep '^yes:' | ${pkgs.coreutils}/bin/head -n1 | ${pkgs.coreutils}/bin/cut -d: -f2- || true)"
+    ssid="$(${pkgs.networkmanager}/bin/nmcli -t -f TYPE,NAME connection show --active 2>/dev/null | ${pkgs.gnugrep}/bin/grep '^802-11-wireless:' | ${pkgs.coreutils}/bin/head -n1 | ${pkgs.coreutils}/bin/cut -d: -f2- || true)"
     if [ -n "$ssid" ]; then
       printf '%s · %s  󰖩 %s' "${config.home.username}" "${flakeTarget}" "$ssid"
     else
@@ -961,11 +961,6 @@ let
       section = "ウィンドウ・WS";
       label = "グループ（タブ）切替 / タブ移動 / ロック";
       keys = "Super+G / Super+(Alt|Shift)+Tab / Super+Alt+G";
-    }
-    {
-      section = "ウィンドウ・WS";
-      label = "HyprEndfield HUD 開閉";
-      keys = "Super+Tab";
     }
     {
       section = "ウィンドウ・WS";
@@ -1583,14 +1578,20 @@ let
     }
     {
       section = "開発";
-      label = "dsh-TUI";
+      label = "dsh-TUI（dsh-tui / dst）";
       run = "dsh-tui";
       mode = "term";
     }
     {
       section = "開発";
-      label = "dsh-TUI 更新";
-      run = "npm i -g @deepseek-ai/dsh @deepseek-harness-tui/dsh-tui";
+      label = "dsh-TUI 診断（doctor）";
+      run = "dsh-tui doctor";
+      mode = "term";
+    }
+    {
+      section = "開発";
+      label = "dsh-TUI 更新＋日本語化";
+      run = "npm i -g @deepseek-ai/dsh @deepseek-harness-tui/dsh-tui && dsh-ja-patch";
       mode = "term";
     }
     {
@@ -1818,8 +1819,50 @@ let
     }
     {
       section = "ネット・BT・WARP";
+      label = "モバイルホットスポット ON/OFF 切替";
+      run = "${lib.getExe config.mitac.hotspot.package} toggle";
+      mode = "exec";
+    }
+    {
+      section = "ネット・BT・WARP";
+      label = "モバイルホットスポット状態・接続一覧";
+      run = "${lib.getExe config.mitac.hotspot.package} status";
+      mode = "term";
+    }
+    {
+      section = "ネット・BT・WARP";
+      label = "モバイルホットスポット QRコード表示";
+      run = "${lib.getExe config.mitac.hotspot.package} qr";
+      mode = "term";
+    }
+    {
+      section = "ネット・BT・WARP";
+      label = "モバイルホットスポット SSID/PW 変更";
+      run = "hotspot config --ssid 'SSID' --password 'PASSWORD'";
+      mode = "show";
+    }
+    {
+      section = "ネット・BT・WARP";
       label = "LTE モデム状態（SIM/電波）";
       run = "mmcli -L && mmcli -m 0";
+      mode = "term";
+    }
+    {
+      section = "ネット・BT・WARP";
+      label = "povo Data Oasis / データ管理 (UI)";
+      run = "povo-oasis web";
+      mode = "exec";
+    }
+    {
+      section = "ネット・BT・WARP";
+      label = "povo 残データ / Oasis 状態 (CLI)";
+      run = "povo-oasis status";
+      mode = "term";
+    }
+    {
+      section = "ネット・BT・WARP";
+      label = "povo Data Oasis 取得 (保存座標)";
+      run = "povo-oasis claim";
       mode = "term";
     }
     {
@@ -1850,6 +1893,12 @@ let
       section = "ネット・BT・WARP";
       label = "WARP モバイル自動切替ログ";
       run = "journalctl -t warp-mobile-auto -n 30 --no-pager";
+      mode = "term";
+    }
+    {
+      section = "ネット・BT・WARP";
+      label = "LTE 自動切替ログ (vaio)";
+      run = "journalctl -t lte-auto-switch -n 30 --no-pager";
       mode = "term";
     }
     {
@@ -2279,6 +2328,48 @@ let
     # 周辺
     {
       section = "周辺";
+      label = "RedMagic 接続・温度・LLM 状態 (phone status)";
+      run = "phone status";
+      mode = "term";
+    }
+    {
+      section = "周辺";
+      label = "RedMagic ゲーム起動 (120fps / UHID)";
+      run = "phone game";
+      mode = "exec";
+    }
+    {
+      section = "周辺";
+      label = "RedMagic ゲームパッド専用起動 (仮想/物理パッド)";
+      run = "phone game --gamepad-only";
+      mode = "exec";
+    }
+    {
+      section = "周辺";
+      label = "RedMagic 仮想ディスプレイ (重いブラウザ/アプリ)";
+      run = "phone app";
+      mode = "exec";
+    }
+    {
+      section = "周辺";
+      label = "RedMagic Termux SSH (USB優先/Tailscale)";
+      run = "phone ssh";
+      mode = "term";
+    }
+    {
+      section = "周辺";
+      label = "RedMagic LLM 起動 (local-llm 自動連携)";
+      run = "phone llm start";
+      mode = "term";
+    }
+    {
+      section = "周辺";
+      label = "仮想ゲームパッド設定 (input-remapper)";
+      run = "phone remapper";
+      mode = "exec";
+    }
+    {
+      section = "周辺";
       label = "QtScrcpy";
       run = "QtScrcpy";
       mode = "exec";
@@ -2493,7 +2584,6 @@ in
     toggleKeepScreenOn
     openFlakeUpdate
     agentRunStatus
-    pkgs.hyprendfield
     pkgs.hyprshell
   ];
 
@@ -2523,25 +2613,6 @@ in
     Service = {
       ExecStart = "${lib.getExe pkgs.hyprshell} -c %h/.config/hyprshell/config.toml run";
       Environment = [ "HYPRSHELL_EXPERIMENTAL=1" ];
-      Restart = "on-failure";
-      RestartSec = 2;
-    };
-    Install = {
-      WantedBy = [ "graphical-session.target" ];
-    };
-  };
-
-  # HyprEndfield (Arknights: Endfield HUD overlay) background daemon.
-  systemd.user.services.hyprendfield = {
-    Unit = {
-      Description = "HyprEndfield HUD Overlay Daemon";
-      PartOf = [ "graphical-session.target" ];
-      After = [ "graphical-session.target" ];
-      StartLimitIntervalSec = 30;
-      StartLimitBurst = 3;
-    };
-    Service = {
-      ExecStart = "${lib.getExe pkgs.hyprendfield} --background";
       Restart = "on-failure";
       RestartSec = 2;
     };
@@ -2782,14 +2853,6 @@ in
           blur = true;
           ignore_alpha = 0.2;
           animation = "popin 92%";
-        }
-        {
-          name = "hyprendfield-frosted-background";
-          match = {
-            namespace = "^hyprendfield$";
-          };
-          blur = true;
-          ignore_alpha = 0.1;
         }
         {
           name = "snip-overlay-no-anim";
@@ -3658,10 +3721,6 @@ in
       hl.bind(mod .. " + SHIFT + Tab", hl.dsp.group.prev())
       hl.bind(mod .. " + ALT + G",     hl.dsp.group.lock())
 
-      -- HyprEndfield HUD overlay
-      local hyprEndfield = ${builtins.toJSON (lib.getExe pkgs.hyprendfield)}
-      hl.bind(mod .. " + Tab", hl.dsp.exec_cmd(hyprEndfield .. " --toggle"))
-
       -- Special workspace (scratchpad)
       hl.bind(mod .. " + S",       hl.dsp.workspace.toggle_special("magic"))
       hl.bind(mod .. " + ALT + S", hl.dsp.window.move({ workspace = "special:magic" }))
@@ -3728,16 +3787,6 @@ in
         hl.bind("k",      hl.dsp.window.resize({ x = 0,   y = -24, relative = true }), { repeating = true })
         hl.bind("j",      hl.dsp.window.resize({ x = 0,   y = 24,  relative = true }), { repeating = true })
         hl.bind("Return", hl.dsp.submap("reset"))
-      end)
-
-      -- HyprEndfield submap (activated while HUD is visible)
-      hl.define_submap("hyprendfield", function()
-        hl.bind(mod .. " + Tab", function()
-          hl.dispatch(hl.dsp.submap("reset"))
-          hl.dispatch(hl.dsp.exec_cmd(hyprEndfield .. " --toggle"))
-        end)
-        hl.bind("Print", hl.dsp.exec_cmd(${builtins.toJSON "${lib.getExe screenshotBin} full"}))
-        hl.bind("CTRL + ALT + A", hl.dsp.exec_cmd(${builtins.toJSON "${lib.getExe screenshotBin} region"}))
       end)
     '';
   };
@@ -3850,6 +3899,9 @@ in
         "COLORSHELL_SERVICES_MENU_CMD=${lib.getExe servicesMenu}"
         "COLORSHELL_STARTUP_SOUND_CMD=${lib.getExe config.mitac.scripts.startupSound}"
         "COLORSHELL_CHEATSHEET_CMD=${showCheatsheet}"
+        "COLORSHELL_POVO_CMD=${lib.getExe config.mitac.povoOasis.package}"
+        "COLORSHELL_HOTSPOT_CMD=${lib.getExe config.mitac.hotspot.package}"
+        "COLORSHELL_CALENDAR_SYNC_CMD=${lib.getExe config.mitac.icloudCalendar.package}"
         "COLORSHELL_BTOP_CMD=${openBtop}"
         "COLORSHELL_NMTUI_CMD=${openNmtui}"
         "COLORSHELL_GHOSTTY_CMD=${ghosttyBin}"
@@ -3879,6 +3931,9 @@ in
     Service = {
       Type = "oneshot";
       ExecStart = flakeUpdateCheck;
+      TimeoutStartSec = "3min";
+      Nice = 15;
+      IOSchedulingClass = "idle";
     };
   };
   systemd.user.timers.flake-update-check = {
@@ -3924,6 +3979,8 @@ in
       general = {
         hide_cursor = true;
         ignore_empty_input = true;
+        immediate_render = true;
+        fail_timeout = 1000;
         text_trim = false;
         fractional_scaling = 2;
       };
@@ -3934,8 +3991,8 @@ in
           "quick, 0.15, 0, 0.1, 1"
         ];
         animation = [
-          "fadeIn, 1, 3.0, smoothOut"
-          "fadeOut, 1, 2.2, smoothOut"
+          "fadeIn, 1, 1.5, smoothOut"
+          "fadeOut, 1, 1.5, smoothOut"
           "inputFieldDots, 1, 1.6, quick"
         ];
       };
@@ -3947,8 +4004,8 @@ in
         {
           monitor = "";
           path = "screenshot";
-          blur_passes = 4;
-          blur_size = 6;
+          blur_passes = 3;
+          blur_size = 5;
           brightness = 0.65;
           contrast = 0.95;
           vibrancy = 0.15;

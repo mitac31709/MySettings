@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"net/url"
+	"os"
 	"regexp"
 	"sort"
 	"strings"
@@ -37,8 +38,27 @@ var (
 		"command_execution": true,
 		"file_search":       true,
 		"web_search":        true,
+		"dynamic_tool":      true,
+		"subagent":          true,
 	}
-	pastPatterns = []struct {
+	genericCommandTitles = map[string]bool{
+		"ran command":      true,
+		"run command":      true,
+		"running command":  true,
+		"command":          true,
+		"executed command": true,
+		"shell command":    true,
+	}
+	genericToolTitles = map[string]bool{
+		"ran tool":     true,
+		"run tool":     true,
+		"running tool": true,
+		"tool call":    true,
+	}
+	scheduledTaskPrefix = regexp.MustCompile(`^\[Triggered by schedule task: [^\r\n]+\]\s*`)
+	markdownLeadRe      = regexp.MustCompile(`^(?:#{1,6}\s+|>\s+|[-*+]\s+|\d+[.)]\s+)`)
+	whitespaceRe        = regexp.MustCompile(`\s+`)
+	pastPatterns        = []struct {
 		re   *regexp.Regexp
 		repl string
 	}{
@@ -81,9 +101,15 @@ type pendingReq struct {
 	Summary string
 }
 
+type projectInfo struct {
+	Title         string
+	WorkspaceRoot string
+}
+
 type turnItem struct {
 	ID          string
 	Type        string
+	ToolName    string
 	Text        string
 	Status      string
 	Ordinal     float64
@@ -97,34 +123,63 @@ type turnItem struct {
 }
 
 type threadState struct {
-	ID                string
-	Title             string
-	Model             string
-	InstanceID        string
-	Status            string
-	ActivityRunStatus string
-	ActiveRunID       string
-	LatestRunID       string
-	StartedAt         string
-	Pending           *pendingReq
-	SettledAt         string
-	Items             []turnItem
-	FilesChanged      *int
-	Headline          string
-	UpdatedAt         string
-	CreatedAt         string
-	SeenActive        bool
-	FinishedAtMs      *int64
-	PhaseHold         string
-	Removed           bool
+	ID                     string
+	ProjectID              string
+	Title                  string
+	Branch                 string
+	Model                  string
+	InstanceID             string
+	Status                 string
+	ActivityRunStatus      string
+	ActiveRunID            string
+	LatestRunID            string
+	StartedAt              string
+	Pending                *pendingReq
+	SettledAt              string
+	Items                  []turnItem
+	FilesChanged           *int
+	Headline               string
+	GoalObjective          string
+	GoalStatus             string
+	LastError              string
+	LastErrorClass         string
+	UsageLimitResetAt      string
+	BlockedOnThreadWait    bool
+	PendingBackgroundCount int
+	UserPrompt             string
+	LatestAssistantText    string
+	LatestAssistantRunID   string
+	LatestAssistantOrdinal float64
+	LatestReasoningText    string
+	LatestReasoningRunID   string
+	LatestReasoningOrdinal float64
+	LatestTodoSummary      string
+	LatestTodoRunID        string
+	LatestErrorText        string
+	LatestErrorRunID       string
+	LatestInputQuestion    string
+	LatestInputRunID       string
+	LatestSubagentProgress string
+	LatestSubagentRunID    string
+	LatestSubagentRunning  bool
+	UpdatedAt              string
+	CreatedAt              string
+	SeenActive             bool
+	FinishedAtMs           *int64
+	PhaseHold              string
+	Removed                bool
 }
 
 type aggState struct {
-	threads map[string]*threadState
+	threads  map[string]*threadState
+	projects map[string]projectInfo
 }
 
 func createState() *aggState {
-	return &aggState{threads: make(map[string]*threadState)}
+	return &aggState{
+		threads:  make(map[string]*threadState),
+		projects: make(map[string]projectInfo),
+	}
 }
 
 func ensureThreadState(st *aggState, id string) *threadState {
@@ -134,6 +189,25 @@ func ensureThreadState(st *aggState, id string) *threadState {
 		st.threads[id] = t
 	}
 	return t
+}
+
+func resetTurnDerived(t *threadState) {
+	t.UserPrompt = ""
+	t.LatestAssistantText = ""
+	t.LatestAssistantRunID = ""
+	t.LatestAssistantOrdinal = -1
+	t.LatestReasoningText = ""
+	t.LatestReasoningRunID = ""
+	t.LatestReasoningOrdinal = -1
+	t.LatestTodoSummary = ""
+	t.LatestTodoRunID = ""
+	t.LatestErrorText = ""
+	t.LatestErrorRunID = ""
+	t.LatestInputQuestion = ""
+	t.LatestInputRunID = ""
+	t.LatestSubagentProgress = ""
+	t.LatestSubagentRunID = ""
+	t.LatestSubagentRunning = false
 }
 
 func providerLabel(instanceID string) string {
@@ -150,9 +224,25 @@ func providerLabel(instanceID string) string {
 		return "OpenCode"
 	case strings.HasPrefix(key, "codex"):
 		return "Codex"
+	case strings.HasPrefix(key, "antigravity"):
+		return "Antigravity"
 	default:
 		return instanceID
 	}
+}
+
+func truncateRunes(s string, maxRunes int) string {
+	if maxRunes <= 0 {
+		return ""
+	}
+	runes := []rune(s)
+	if len(runes) <= maxRunes {
+		return s
+	}
+	if maxRunes == 1 {
+		return "…"
+	}
+	return strings.TrimRight(string(runes[:maxRunes-1]), " \t") + "…"
 }
 
 func firstLine(value string) string {
@@ -161,10 +251,121 @@ func firstLine(value string) string {
 		return ""
 	}
 	line, _, _ := strings.Cut(text, "\n")
-	if len(line) > 160 {
-		line = line[:160]
+	return truncateRunes(strings.TrimSpace(line), 160)
+}
+
+func cleanSummaryText(value string, maxRunes int) string {
+	text := strings.TrimSpace(value)
+	if text == "" {
+		return ""
 	}
-	return line
+	text = scheduledTaskPrefix.ReplaceAllString(text, "")
+	var parts []string
+	inFence := false
+	for _, rawLine := range strings.Split(text, "\n") {
+		line := strings.TrimSpace(rawLine)
+		if strings.HasPrefix(line, "```") {
+			inFence = !inFence
+			continue
+		}
+		if inFence || line == "" || line == "---" || line == "***" {
+			continue
+		}
+		line = markdownLeadRe.ReplaceAllString(line, "")
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		parts = append(parts, line)
+		if len(parts) >= 2 || len([]rune(strings.Join(parts, " "))) >= maxRunes {
+			break
+		}
+	}
+	if len(parts) == 0 {
+		return ""
+	}
+	joined := whitespaceRe.ReplaceAllString(strings.Join(parts, " "), " ")
+	return truncateRunes(strings.TrimSpace(joined), maxRunes)
+}
+
+func shortenPaths(text, workspaceRoot string) string {
+	if text == "" {
+		return ""
+	}
+	out := text
+	if workspaceRoot != "" {
+		prefix := strings.TrimRight(workspaceRoot, "/") + "/"
+		out = strings.ReplaceAll(out, prefix, "")
+	}
+	if home, err := os.UserHomeDir(); err == nil && home != "" {
+		prefix := strings.TrimRight(home, "/") + "/"
+		out = strings.ReplaceAll(out, prefix, "~/")
+	}
+	return out
+}
+
+func cleanToolName(name string) string {
+	s := strings.TrimSpace(name)
+	for _, prefix := range []string{"mcp_t3-code_", "t3-code.", "default_api:"} {
+		s = strings.TrimPrefix(s, prefix)
+	}
+	return s
+}
+
+func formatTodoSteps(steps []any) string {
+	total := 0
+	done := 0
+	running := ""
+	firstPending := ""
+	for _, raw := range steps {
+		step, ok := raw.(map[string]any)
+		if !ok {
+			continue
+		}
+		txt := firstLine(getStr(step, "text"))
+		if txt == "" {
+			continue
+		}
+		total++
+		switch getStr(step, "status") {
+		case "completed":
+			done++
+		case "running":
+			if running == "" {
+				running = txt
+			}
+		default:
+			if firstPending == "" {
+				firstPending = txt
+			}
+		}
+	}
+	if total == 0 {
+		return ""
+	}
+	if running != "" {
+		return truncateRunes(fmt.Sprintf("[%d/%d] %s", done+1, total, running), 140)
+	}
+	if firstPending != "" {
+		return truncateRunes(fmt.Sprintf("[%d/%d] %s", done, total, firstPending), 140)
+	}
+	return fmt.Sprintf("[%d/%d] 完了", done, total)
+}
+
+func extractInputQuestion(raw map[string]any) string {
+	for _, qRaw := range getSlice(raw, "questions") {
+		q, ok := qRaw.(map[string]any)
+		if !ok {
+			continue
+		}
+		if s := firstLine(getStr(q, "question")); s != "" {
+			return s
+		}
+		if s := firstLine(getStr(q, "header")); s != "" {
+			return s
+		}
+	}
+	return ""
 }
 
 func getStr(m map[string]any, key string) string {
@@ -202,26 +403,82 @@ func getFloat(m map[string]any, key string) (float64, bool) {
 	return v, true
 }
 
-func itemText(raw map[string]any) string {
+func dynamicToolText(raw map[string]any, workspaceRoot string) string {
+	input := getMap(raw, "input")
+	if input != nil {
+		if s := firstLine(getStr(input, "toolSummary")); s != "" {
+			return shortenPaths(s, workspaceRoot)
+		}
+	}
+	title := strings.TrimSpace(getStr(raw, "title"))
+	if title != "" && !genericToolTitles[strings.ToLower(title)] {
+		return truncateRunes(shortenPaths(title, workspaceRoot), 120)
+	}
+	tool := cleanToolName(getStr(raw, "toolName"))
+	if tool == "" {
+		return ""
+	}
+	if input != nil {
+		for _, k := range []string{"Path", "path", "file_path", "fileName", "query", "CommandLine", "command"} {
+			if v := firstLine(getStr(input, k)); v != "" {
+				return truncateRunes(tool+" "+shortenPaths(v, workspaceRoot), 120)
+			}
+		}
+	}
+	return truncateRunes(tool, 120)
+}
+
+func itemText(raw map[string]any, workspaceRoot string) string {
 	if raw == nil {
 		return ""
 	}
-	if title := strings.TrimSpace(getStr(raw, "title")); title != "" {
-		return title
+	typ := getStr(raw, "type")
+	title := strings.TrimSpace(getStr(raw, "title"))
+	switch typ {
+	case "dynamic_tool":
+		return dynamicToolText(raw, workspaceRoot)
+	case "command_execution":
+		if title != "" && !genericCommandTitles[strings.ToLower(title)] {
+			return truncateRunes(shortenPaths(title, workspaceRoot), 120)
+		}
+		cmd := strings.TrimPrefix(firstLine(getStr(raw, "input")), "$ ")
+		if cmd == "" {
+			if title != "" {
+				return title
+			}
+			cmd = "a command"
+		}
+		return truncateRunes("Running "+shortenPaths(cmd, workspaceRoot), 120)
+	case "user_input_request":
+		if q := extractInputQuestion(raw); q != "" {
+			return q
+		}
+		if title != "" {
+			return title
+		}
+		return "Waiting for input"
+	case "subagent":
+		if title != "" {
+			return truncateRunes(title, 120)
+		}
+		if p := firstLine(getStr(raw, "progress")); p != "" {
+			return p
+		}
+		if p := cleanSummaryText(getStr(raw, "prompt"), 100); p != "" {
+			return p
+		}
+		return "Running subagent"
 	}
-	switch getStr(raw, "type") {
+	if title != "" {
+		return truncateRunes(shortenPaths(title, workspaceRoot), 120)
+	}
+	switch typ {
 	case "file_change":
-		name := getStr(raw, "fileName")
+		name := shortenPaths(getStr(raw, "fileName"), workspaceRoot)
 		if name == "" {
 			name = "a file"
 		}
 		return "Editing " + name
-	case "command_execution":
-		cmd := firstLine(getStr(raw, "input"))
-		if cmd == "" {
-			cmd = "a command"
-		}
-		return "Running " + cmd
 	case "file_search":
 		pat := getStr(raw, "pattern")
 		if pat == "" {
@@ -239,8 +496,6 @@ func itemText(raw map[string]any) string {
 			return "Waiting for approval"
 		}
 		return p
-	case "user_input_request":
-		return "Waiting for input"
 	case "error":
 		msg := firstLine(getStr(getMap(raw, "failure"), "message"))
 		if msg == "" {
@@ -264,6 +519,22 @@ func rowKindFromItem(it turnItem) string {
 		return "edit"
 	case "file_search", "web_search":
 		return "search"
+	case "dynamic_tool":
+		key := strings.ToLower(it.ToolName + " " + it.Text)
+		switch {
+		case strings.Contains(key, "edit") || strings.Contains(key, "write") || strings.Contains(key, "patch"):
+			return "edit"
+		case strings.Contains(key, "read") || strings.Contains(key, "view") || strings.Contains(key, "list"):
+			return "read"
+		case strings.Contains(key, "search") || strings.Contains(key, "grep") || strings.Contains(key, "glob") || strings.Contains(key, "find"):
+			return "search"
+		case strings.Contains(key, "command") || strings.Contains(key, "bash") || strings.Contains(key, "shell"):
+			return "command"
+		default:
+			return "tool"
+		}
+	case "subagent":
+		return "tool"
 	}
 	if strings.Contains(it.Type, "read") {
 		return "read"
@@ -310,10 +581,15 @@ func normalizePending(raw map[string]any) *pendingReq {
 	if status != "pending" {
 		return nil
 	}
+	summary := firstLine(getStr(raw, "prompt"))
+	if summary == "" {
+		summary = firstLine(getStr(raw, "reason"))
+	}
 	return &pendingReq{
-		ID:     id,
-		Kind:   getStr(raw, "kind"),
-		Status: status,
+		ID:      id,
+		Kind:    getStr(raw, "kind"),
+		Status:  status,
+		Summary: summary,
 	}
 }
 
@@ -323,8 +599,14 @@ func mergeShell(st *aggState, shell map[string]any) {
 		return
 	}
 	t := ensureThreadState(st, id)
+	if projID := getStr(shell, "projectId"); projID != "" {
+		t.ProjectID = projID
+	}
 	if title := getStr(shell, "title"); title != "" {
 		t.Title = title
+	}
+	if _, ok := shell["branch"]; ok {
+		t.Branch = getStr(shell, "branch")
 	}
 	if ms := getMap(shell, "modelSelection"); ms != nil {
 		if m, ok := ms["model"].(string); ok {
@@ -354,15 +636,43 @@ func mergeShell(st *aggState, shell map[string]any) {
 		t.StartedAt = s
 	}
 	if _, ok := shell["pendingRuntimeRequest"]; ok {
-		t.Pending = normalizePending(getMap(shell, "pendingRuntimeRequest"))
+		nextPending := normalizePending(getMap(shell, "pendingRuntimeRequest"))
+		if nextPending != nil && nextPending.Summary == "" && t.Pending != nil && t.Pending.ID == nextPending.ID {
+			nextPending.Summary = t.Pending.Summary
+		}
+		t.Pending = nextPending
 	}
 	if _, ok := shell["settledAt"]; ok {
 		t.SettledAt = getStr(shell, "settledAt")
 	}
 	if lvm := getMap(shell, "latestVisibleMessage"); lvm != nil {
 		if txt, ok := lvm["text"].(string); ok {
-			t.Headline = firstLine(txt)
+			t.Headline = cleanSummaryText(txt, 140)
 		}
+	}
+	if _, ok := shell["goal"]; ok {
+		if goal := getMap(shell, "goal"); goal != nil {
+			t.GoalObjective = cleanSummaryText(getStr(goal, "objective"), 160)
+			t.GoalStatus = getStr(goal, "status")
+		} else {
+			t.GoalObjective = ""
+			t.GoalStatus = ""
+		}
+	}
+	if _, ok := shell["lastError"]; ok {
+		t.LastError = firstLine(getStr(shell, "lastError"))
+	}
+	if _, ok := shell["lastErrorClass"]; ok {
+		t.LastErrorClass = getStr(shell, "lastErrorClass")
+	}
+	if _, ok := shell["usageLimitResetAt"]; ok {
+		t.UsageLimitResetAt = getStr(shell, "usageLimitResetAt")
+	}
+	if v, ok := shell["blockedOnThreadWait"].(bool); ok {
+		t.BlockedOnThreadWait = v
+	}
+	if tasks := getSlice(shell, "pendingBackgroundTasks"); tasks != nil {
+		t.PendingBackgroundCount = len(tasks)
 	}
 	if s := getStr(shell, "updatedAt"); s != "" {
 		t.UpdatedAt = s
@@ -391,20 +701,138 @@ func isTruthy(v any) bool {
 	}
 }
 
-func upsertItem(t *threadState, raw map[string]any) {
-	text := itemText(raw)
+func workspaceRootFor(st *aggState, t *threadState) string {
+	if st == nil || t == nil || t.ProjectID == "" {
+		return ""
+	}
+	return st.projects[t.ProjectID].WorkspaceRoot
+}
+
+func applyMessage(t *threadState, raw map[string]any) {
+	if t == nil || raw == nil {
+		return
+	}
+	role := getStr(raw, "role")
+	txt := cleanSummaryText(getStr(raw, "text"), 160)
+	if txt == "" {
+		return
+	}
+	switch role {
+	case "user":
+		if raw["delegatedCompletion"] != nil || raw["idleCompaction"] != nil || isTruthy(raw["workflowScript"]) {
+			return
+		}
+		t.UserPrompt = txt
+	case "assistant":
+		runID := getStr(raw, "runId")
+		t.LatestAssistantText = txt
+		if runID != "" {
+			t.LatestAssistantRunID = runID
+		}
+	}
+}
+
+func applyPlan(t *threadState, raw map[string]any) {
+	if t == nil || raw == nil {
+		return
+	}
+	if getStr(raw, "kind") != "todo_list" {
+		return
+	}
+	status := getStr(raw, "status")
+	if status == "superseded" {
+		return
+	}
+	if summary := formatTodoSteps(getSlice(raw, "steps")); summary != "" {
+		t.LatestTodoSummary = summary
+		if runID := getStr(raw, "runId"); runID != "" {
+			t.LatestTodoRunID = runID
+		}
+	}
+}
+
+func upsertItem(st *aggState, t *threadState, raw map[string]any) {
+	if raw == nil {
+		return
+	}
+	typ := getStr(raw, "type")
+	runID, hasRunID := raw["runId"].(string)
+	ord, hasOrd := getFloat(raw, "ordinal")
+
+	switch typ {
+	case "user_message":
+		if raw["idleCompaction"] == nil && !isTruthy(raw["workflowScript"]) {
+			if txt := cleanSummaryText(getStr(raw, "text"), 160); txt != "" {
+				t.UserPrompt = txt
+			}
+		}
+		return
+	case "assistant_message":
+		if txt := cleanSummaryText(getStr(raw, "text"), 160); txt != "" {
+			if !hasOrd || runID != t.LatestAssistantRunID || ord >= t.LatestAssistantOrdinal {
+				t.LatestAssistantText = txt
+				t.LatestAssistantRunID = runID
+				if hasOrd {
+					t.LatestAssistantOrdinal = ord
+				}
+			}
+		}
+		return
+	case "reasoning":
+		if txt := cleanSummaryText(getStr(raw, "text"), 140); txt != "" {
+			if !hasOrd || runID != t.LatestReasoningRunID || ord >= t.LatestReasoningOrdinal {
+				t.LatestReasoningText = txt
+				t.LatestReasoningRunID = runID
+				if hasOrd {
+					t.LatestReasoningOrdinal = ord
+				}
+			}
+		}
+		return
+	case "todo_list":
+		if summary := formatTodoSteps(getSlice(raw, "steps")); summary != "" {
+			t.LatestTodoSummary = summary
+			t.LatestTodoRunID = runID
+		}
+		return
+	case "error":
+		if msg := firstLine(getStr(getMap(raw, "failure"), "message")); msg != "" {
+			t.LatestErrorText = msg
+			t.LatestErrorRunID = runID
+		}
+	case "user_input_request":
+		if q := extractInputQuestion(raw); q != "" {
+			t.LatestInputQuestion = q
+			t.LatestInputRunID = runID
+		}
+	case "subagent":
+		stVal := getStr(raw, "status")
+		prog := firstLine(getStr(raw, "progress"))
+		if prog == "" {
+			prog = firstLine(getStr(raw, "title"))
+		}
+		if prog == "" {
+			prog = cleanSummaryText(getStr(raw, "prompt"), 120)
+		}
+		if prog != "" {
+			t.LatestSubagentProgress = prog
+			t.LatestSubagentRunID = runID
+			t.LatestSubagentRunning = stVal == "running" || stVal == "pending" || stVal == "waiting"
+		}
+	}
+
+	text := itemText(raw, workspaceRootFor(st, t))
 	id := getStr(raw, "id")
 	if id == "" || text == "" {
 		return
 	}
-	ord, ok := getFloat(raw, "ordinal")
-	if !ok {
+	if !hasOrd {
 		ord = float64(len(t.Items))
 	}
-	runID, hasRunID := raw["runId"].(string)
 	it := turnItem{
 		ID:          id,
-		Type:        getStr(raw, "type"),
+		Type:        typ,
+		ToolName:    getStr(raw, "toolName"),
 		Text:        text,
 		Status:      getStr(raw, "status"),
 		Ordinal:     ord,
@@ -434,11 +862,19 @@ func upsertItem(t *threadState, raw map[string]any) {
 		t.Items = t.Items[len(t.Items)-maxItems:]
 	}
 	if it.Type == "approval_request" && it.RequestID != "" && it.Status != "completed" {
+		kind := getStr(raw, "requestKind")
+		if kind == "" {
+			kind = "command"
+		}
 		t.Pending = &pendingReq{
 			ID:      it.RequestID,
-			Kind:    "command",
+			Kind:    kind,
 			Status:  "pending",
 			Summary: it.Text,
+		}
+	} else if it.Type == "user_input_request" && it.RequestID != "" && it.Status != "completed" {
+		if t.Pending != nil && t.Pending.ID == it.RequestID && t.Pending.Summary == "" {
+			t.Pending.Summary = it.Text
 		}
 	}
 }
@@ -460,6 +896,20 @@ func rememberFiles(t *threadState, payload map[string]any) {
 	}
 }
 
+func mergeProject(st *aggState, proj map[string]any) {
+	if st == nil || proj == nil {
+		return
+	}
+	id := getStr(proj, "id")
+	if id == "" {
+		return
+	}
+	st.projects[id] = projectInfo{
+		Title:         getStr(proj, "title"),
+		WorkspaceRoot: getStr(proj, "workspaceRoot"),
+	}
+}
+
 func applyShellItem(st *aggState, item map[string]any) {
 	if item == nil {
 		return
@@ -469,6 +919,14 @@ func applyShellItem(st *aggState, item map[string]any) {
 		snap := getMap(item, "snapshot")
 		if snap == nil {
 			return
+		}
+		if projs := getSlice(snap, "projects"); projs != nil {
+			st.projects = make(map[string]projectInfo, len(projs))
+			for _, raw := range projs {
+				if p, ok := raw.(map[string]any); ok {
+					mergeProject(st, p)
+				}
+			}
 		}
 		ids := make(map[string]bool)
 		var all []any
@@ -493,6 +951,12 @@ func applyShellItem(st *aggState, item map[string]any) {
 			if !ids[id] {
 				t.Removed = true
 			}
+		}
+	case "project.updated":
+		mergeProject(st, getMap(item, "project"))
+	case "project.removed":
+		if pid := getStr(item, "projectId"); pid != "" {
+			delete(st.projects, pid)
 		}
 	case "thread.updated":
 		th := getMap(item, "thread")
@@ -530,9 +994,20 @@ func applyThreadItem(st *aggState, item map[string]any) {
 		mergeShell(st, meta)
 		t := ensureThreadState(st, id)
 		t.Items = nil
+		resetTurnDerived(t)
+		for _, raw := range getSlice(proj, "messages") {
+			if m, ok := raw.(map[string]any); ok {
+				applyMessage(t, m)
+			}
+		}
+		for _, raw := range getSlice(proj, "plans") {
+			if p, ok := raw.(map[string]any); ok {
+				applyPlan(t, p)
+			}
+		}
 		for _, raw := range getSlice(proj, "turnItems") {
 			if m, ok := raw.(map[string]any); ok {
-				upsertItem(t, m)
+				upsertItem(st, t, m)
 			}
 		}
 		checkpoints := getSlice(proj, "checkpoints")
@@ -545,7 +1020,11 @@ func applyThreadItem(st *aggState, item map[string]any) {
 		reqs := getSlice(proj, "runtimeRequests")
 		for i := len(reqs) - 1; i >= 0; i-- {
 			if req, ok := reqs[i].(map[string]any); ok && getStr(req, "status") == "pending" {
-				t.Pending = normalizePending(req)
+				next := normalizePending(req)
+				if next != nil && next.Summary == "" && t.Pending != nil && t.Pending.ID == next.ID {
+					next.Summary = t.Pending.Summary
+				}
+				t.Pending = next
 				break
 			}
 		}
@@ -562,10 +1041,18 @@ func applyThreadItem(st *aggState, item map[string]any) {
 		t := ensureThreadState(st, tid)
 		switch getStr(ev, "type") {
 		case "turn-item.updated":
-			upsertItem(t, payload)
+			upsertItem(st, t, payload)
+		case "message.updated":
+			applyMessage(t, payload)
+		case "plan.updated":
+			applyPlan(t, payload)
 		case "runtime-request.updated":
 			if getStr(payload, "status") == "pending" {
-				t.Pending = normalizePending(payload)
+				next := normalizePending(payload)
+				if next != nil && next.Summary == "" && t.Pending != nil && t.Pending.ID == next.ID {
+					next.Summary = t.Pending.Summary
+				}
+				t.Pending = next
 			} else if t.Pending != nil && t.Pending.ID == getStr(payload, "id") {
 				t.Pending = nil
 			}
@@ -710,6 +1197,11 @@ type statusApproval struct {
 type statusThread struct {
 	ID           string          `json:"id"`
 	Title        string          `json:"title"`
+	Project      string          `json:"project,omitempty"`
+	Branch       string          `json:"branch,omitempty"`
+	Summary      string          `json:"summary,omitempty"`
+	Status       string          `json:"status,omitempty"`
+	StatusDetail string          `json:"statusDetail,omitempty"`
 	Phase        string          `json:"phase"`
 	Provider     string          `json:"provider"`
 	Model        string          `json:"model"`
@@ -744,7 +1236,122 @@ func strPtrOrNil(s string) *string {
 	return &v
 }
 
-func presentThread(t *threadState, nowMs int64, environmentID string) statusThread {
+func threadStatusLabel(t *threadState, phase string, approval bool) string {
+	switch phase {
+	case "approval":
+		if approval {
+			return "承認待ち"
+		}
+		return "入力待ち"
+	case "error":
+		if t.LastErrorClass == "usage_limit" {
+			return "利用制限"
+		}
+		if t.Status == "interrupted" || t.Status == "cancelled" {
+			return "中断"
+		}
+		return "エラー"
+	case "done":
+		return "完了"
+	default:
+		switch {
+		case t.BlockedOnThreadWait:
+			return "他スレッド待機"
+		case t.Status == "queued":
+			return "待機中"
+		case t.Status == "preparing" || t.ActivityRunStatus == "preparing":
+			return "準備中"
+		case t.Status == "starting" || t.ActivityRunStatus == "starting":
+			return "起動中"
+		case t.Status == "waiting" || t.ActivityRunStatus == "waiting":
+			return "応答待ち"
+		case t.PendingBackgroundCount > 0 && t.Status != "running" && t.ActivityRunStatus != "running":
+			return "バックグラウンド待機"
+		default:
+			return "実行中"
+		}
+	}
+}
+
+func formatResetTime(iso string) string {
+	tm, err := time.Parse(time.RFC3339Nano, iso)
+	if err != nil {
+		tm, err = time.Parse(time.RFC3339, iso)
+		if err != nil {
+			return iso
+		}
+	}
+	return tm.Local().Format("15:04")
+}
+
+func threadSummary(t *threadState) string {
+	if t.GoalObjective != "" {
+		return t.GoalObjective
+	}
+	if t.UserPrompt != "" {
+		return t.UserPrompt
+	}
+	return ""
+}
+
+func threadStatusDetail(t *threadState, phase string, approval bool, action, runID string) string {
+	matchesRun := func(itemRunID string) bool {
+		return runID == "" || itemRunID == "" || itemRunID == runID
+	}
+	switch phase {
+	case "approval":
+		if t.Pending != nil && t.Pending.Summary != "" {
+			return t.Pending.Summary
+		}
+		if !approval && t.LatestInputQuestion != "" && matchesRun(t.LatestInputRunID) {
+			return t.LatestInputQuestion
+		}
+		return action
+	case "error":
+		if t.LatestErrorText != "" && matchesRun(t.LatestErrorRunID) {
+			return t.LatestErrorText
+		}
+		if t.LastError != "" {
+			return t.LastError
+		}
+		if t.UsageLimitResetAt != "" {
+			return "クォータ制限 (再開予定: " + formatResetTime(t.UsageLimitResetAt) + ")"
+		}
+		return action
+	case "done":
+		if t.LatestAssistantText != "" && matchesRun(t.LatestAssistantRunID) {
+			return t.LatestAssistantText
+		}
+		if t.Headline != "" {
+			return t.Headline
+		}
+		return action
+	default:
+		if t.BlockedOnThreadWait {
+			return "他スレッドの完了を待機中"
+		}
+		if t.LatestTodoSummary != "" && matchesRun(t.LatestTodoRunID) {
+			return t.LatestTodoSummary
+		}
+		if t.LatestSubagentRunning && t.LatestSubagentProgress != "" && matchesRun(t.LatestSubagentRunID) {
+			return t.LatestSubagentProgress
+		}
+		hasAssistant := t.LatestAssistantText != "" && matchesRun(t.LatestAssistantRunID)
+		hasReasoning := t.LatestReasoningText != "" && matchesRun(t.LatestReasoningRunID)
+		if hasAssistant && (!hasReasoning || t.LatestAssistantOrdinal >= t.LatestReasoningOrdinal) {
+			return t.LatestAssistantText
+		}
+		if hasReasoning {
+			return t.LatestReasoningText
+		}
+		if t.PendingBackgroundCount > 0 && t.Status != "running" && t.ActivityRunStatus != "running" {
+			return fmt.Sprintf("バックグラウンド処理 %d 件を実行中", t.PendingBackgroundCount)
+		}
+		return action
+	}
+}
+
+func presentThread(st *aggState, t *threadState, nowMs int64, environmentID string) statusThread {
 	live := isLive(t)
 	pending := t.Pending
 	waiting := live && pending != nil
@@ -922,9 +1529,22 @@ func presentThread(t *threadState, nowMs int64, environmentID string) statusThre
 		openURLPtr = &u
 	}
 
+	projectTitle := ""
+	if st != nil && t.ProjectID != "" {
+		projectTitle = st.projects[t.ProjectID].Title
+	}
+	statusLabel := threadStatusLabel(t, phase, approval)
+	summary := threadSummary(t)
+	statusDetail := threadStatusDetail(t, phase, approval, action, runID)
+
 	return statusThread{
 		ID:           t.ID,
 		Title:        t.Title,
+		Project:      projectTitle,
+		Branch:       t.Branch,
+		Summary:      summary,
+		Status:       statusLabel,
+		StatusDetail: statusDetail,
 		Phase:        phase,
 		Provider:     providerLabel(t.InstanceID),
 		Model:        t.Model,
@@ -959,7 +1579,7 @@ func projectThreads(st *aggState, nowMs int64, environmentID string) []statusThr
 		if !showing(t, nowMs) {
 			continue
 		}
-		threads = append(threads, presentThread(t, nowMs, environmentID))
+		threads = append(threads, presentThread(st, t, nowMs, environmentID))
 	}
 	sort.Slice(threads, func(i, j int) bool {
 		a, b := "", ""

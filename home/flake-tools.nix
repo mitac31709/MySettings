@@ -62,6 +62,7 @@ let
         netTools
         ++ [
           pkgs.nix-output-monitor
+          pkgs.nodejs-official
         ]
       )
       ../scripts/flake-update.sh;

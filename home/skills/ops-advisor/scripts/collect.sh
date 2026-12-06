@@ -258,6 +258,7 @@ collect_whatpulse() {
   local -a candidates=()
   [ -n "${WHATPULSE_DB:-}" ] && candidates+=("$WHATPULSE_DB")
   candidates+=(
+    "${XDG_DATA_HOME}/WhatPulse/whatpulse.db"
     "${XDG_CONFIG_HOME}/whatpulse/whatpulse.db"
     "${XDG_DATA_HOME}/whatpulse/whatpulse.db"
     "${HOME}/.whatpulse/whatpulse.db"

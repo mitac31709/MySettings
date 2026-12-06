@@ -16,12 +16,15 @@ import (
 )
 
 type serverConfig struct {
-	port        int
-	idleTimeout int
-	ctxSize     int
-	threads     int
-	reasoning   string // "", "on", "off", "auto"
-	quiet       bool
+	port         int
+	phonePort    int
+	backend      string // "auto", "phone", "local"
+	portExplicit bool
+	idleTimeout  int
+	ctxSize      int
+	threads      int
+	reasoning    string // "", "on", "off", "auto"
+	quiet        bool
 }
 
 type cliOptions struct {
@@ -44,6 +47,8 @@ func defaultCLIOptions() cliOptions {
 	return cliOptions{
 		cfg: serverConfig{
 			port:        defaultPort,
+			phonePort:   defaultPhonePort,
+			backend:     defaultBackend,
 			idleTimeout: defaultIdleSeconds,
 			ctxSize:     defaultCtxSize,
 		},
@@ -56,8 +61,9 @@ func defaultCLIOptions() cliOptions {
 }
 
 func printUsage(w io.Writer) {
-	fmt.Fprintf(w, `usage: local-llm [-h] [-V] [--port PORT] [--idle-timeout SEC] [--ctx-size N]
-                 [--threads N] [-q] [--thinking | --no-thinking]
+	fmt.Fprintf(w, `usage: local-llm [-h] [-V] [--port PORT] [--backend auto|phone|local]
+                 [--idle-timeout SEC] [--ctx-size N] [--threads N] [-q]
+                 [--thinking | --no-thinking]
                  {ensure,web,ui,stop,status,daemon,ask,chat,logs,acp} ...
 
 On-demand llama.cpp server + CLI for Qwen3.5-4B (Q4_K_M)
@@ -167,6 +173,16 @@ func parseArgs(rawArgv []string, stdinIsTTY bool) (cliOptions, error) {
 				return opts, fmt.Errorf("invalid --port: %s", v)
 			}
 			opts.cfg.port = n
+			opts.cfg.portExplicit = true
+		case "--backend":
+			v, err := getVal()
+			if err != nil {
+				return opts, err
+			}
+			if v != "auto" && v != "phone" && v != "local" {
+				return opts, fmt.Errorf("invalid --backend: %s (expected auto|phone|local)", v)
+			}
+			opts.cfg.backend = v
 		case "--idle-timeout":
 			v, err := getVal()
 			if err != nil {
@@ -266,13 +282,15 @@ func parseArgs(rawArgv []string, stdinIsTTY bool) (cliOptions, error) {
 }
 
 func cmdWeb(opts cliOptions) int {
-	if err := ensureServer(opts.cfg); err != nil {
+	activePort, backend, err := ensureActiveServer(opts.cfg)
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "%v\n", err)
 		return 1
 	}
-	url := fmt.Sprintf("http://127.0.0.1:%d/", opts.cfg.port)
+	url := fmt.Sprintf("http://127.0.0.1:%d/", activePort)
+	fmt.Printf("Backend: %s\n", backend)
 	fmt.Printf("WebUI: %s\n", url)
-	fmt.Printf("OpenAI API: http://127.0.0.1:%d/v1 (model: %s)\n", opts.cfg.port, defaultModelAlias)
+	fmt.Printf("OpenAI API: http://127.0.0.1:%d/v1 (model: %s)\n", activePort, defaultModelAlias)
 	if opener, err := exec.LookPath("xdg-open"); err == nil {
 		if os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != "" {
 			cmd := exec.Command(opener, url)
@@ -294,7 +312,8 @@ func cmdAsk(opts cliOptions) int {
 	if prompt == "" {
 		return 0
 	}
-	if err := ensureServer(opts.cfg); err != nil {
+	activePort, _, err := ensureActiveServer(opts.cfg)
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "%v\n", err)
 		return 1
 	}
@@ -303,7 +322,7 @@ func cmdAsk(opts cliOptions) int {
 		messages = append(messages, chatMessage{Role: "system", Content: opts.system})
 	}
 	messages = append(messages, chatMessage{Role: "user", Content: prompt})
-	if _, err := streamChatCompletion(context.Background(), opts.cfg.port, messages, opts.maxTokens, opts.temperature, opts.cfg.reasoning == "on"); err != nil {
+	if _, err := streamChatCompletion(context.Background(), activePort, messages, opts.maxTokens, opts.temperature, opts.cfg.reasoning == "on"); err != nil {
 		fmt.Fprintf(os.Stderr, "Request error: %v\n", err)
 		return 1
 	}
@@ -361,7 +380,8 @@ func cmdChat(opts cliOptions) int {
 		return 0
 	}
 
-	if err := ensureServer(opts.cfg); err != nil {
+	activePort, backend, err := ensureActiveServer(opts.cfg)
+	if err != nil {
 		fmt.Fprintf(os.Stderr, "%v\n", err)
 		return 1
 	}
@@ -369,7 +389,7 @@ func cmdChat(opts cliOptions) int {
 	if opts.system != "" {
 		messages = append(messages, chatMessage{Role: "system", Content: opts.system})
 	}
-	fmt.Fprintf(os.Stderr, "Connected to %s (127.0.0.1:%d). Commands: /clear, /stop, exit\n", defaultModelAlias, opts.cfg.port)
+	fmt.Fprintf(os.Stderr, "Connected to %s [%s] (127.0.0.1:%d). Commands: /clear, /stop, exit\n", defaultModelAlias, backend, activePort)
 
 	reader := bufio.NewReader(os.Stdin)
 	for {
@@ -403,7 +423,7 @@ func cmdChat(opts cliOptions) int {
 		}
 		messages = append(messages, chatMessage{Role: "user", Content: userInput})
 		ctx, stopSig := signal.NotifyContext(context.Background(), syscall.SIGINT)
-		reply, rerr := streamChatCompletion(ctx, opts.cfg.port, messages, opts.maxTokens, opts.temperature, opts.cfg.reasoning == "on")
+		reply, rerr := streamChatCompletion(ctx, activePort, messages, opts.maxTokens, opts.temperature, opts.cfg.reasoning == "on")
 		stopSig()
 		if rerr != nil {
 			if errors.Is(rerr, context.Canceled) {
@@ -483,7 +503,7 @@ func main() {
 	case "daemon":
 		code = runDaemon(opts.cfg, opts.daemonReason)
 	case "ensure":
-		if err := ensureServer(opts.cfg); err != nil {
+		if _, _, err := ensureActiveServer(opts.cfg); err != nil {
 			fmt.Fprintf(os.Stderr, "%v\n", err)
 			code = 1
 		}
@@ -492,7 +512,7 @@ func main() {
 	case "stop":
 		code = stopServer(opts.cfg.port, opts.cfg.quiet)
 	case "status":
-		code = statusServer(opts.cfg.port, opts.cfg.idleTimeout)
+		code = statusServer(opts.cfg)
 	case "ask":
 		code = cmdAsk(opts)
 	case "chat":

@@ -49,7 +49,6 @@ var watchTable = map[string][]watchEntry{
 	"nixpkgs": {
 		{"ghostty", "gsty", "\uf120", nil},
 		{"vivaldi", "viv", "\uf27c", nil},
-		{"firefox", "ff", "\uf269", []string{"pkgs/applications/networking/browsers/firefox"}},
 		{"neovim", "nvim", "\ue62b", []string{"pkgs/applications/editors/neovim"}},
 		{"zed-editor", "zed", "\uf121", nil},
 		{"claude-code", "clde", "\U000f06a9", nil},
@@ -78,7 +77,6 @@ var watchTable = map[string][]watchEntry{
 		{"parsec-bin", "prsc", "\uf11b", nil},
 		{"steam", "stm", "\uf1b6", nil},
 		{"localsend", "lsnd", "\uf1d8", nil},
-		{"rquickshare", "qs", "\uf1e0", nil},
 		{"lan-mouse", "lmse", "\uf245", nil},
 		{"fcitx5", "ime", "\uf1ab", nil},
 		{"showmethekey", "smtk", "\uf11c", nil},

@@ -90,9 +90,9 @@ func TestRunCompareAndGraphQLFallback(t *testing.T) {
 			_ = json.NewDecoder(r.Body).Decode(&req)
 			repo := map[string]any{}
 			if strings.Contains(req["query"], "pkgs/applications/editors/neovim") {
-				// Find neovim's alias pair by returning distinct OIDs for index 3 (neovim is 4th in watchTable["nixpkgs"])
-				repo["b3"] = map[string]string{"oid": "old"}
-				repo["h3"] = map[string]string{"oid": "new"}
+				// Find neovim's alias pair by returning distinct OIDs for index 2 (neovim is 3rd in watchTable["nixpkgs"])
+				repo["b2"] = map[string]string{"oid": "old"}
+				repo["h2"] = map[string]string{"oid": "new"}
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"data": map[string]any{"repository": repo},

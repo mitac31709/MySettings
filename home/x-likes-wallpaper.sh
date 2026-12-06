@@ -102,7 +102,8 @@ cmd_fetch() {
 
   if ! wait_online; then
     log "x.com に 1 分つながらなかったので、今回の取得はあきらめます（次のタイマーでやり直します）"
-    return 1
+    # EX_TEMPFAIL (75): systemd 側で SuccessExitStatus=75 として扱い、単なるオフラインをエラーにしない
+    return 75
   fi
 
   # 多重起動を防ぐ
@@ -188,8 +189,12 @@ cmd_process() {
         -resize "${w}x${h}^" -gravity center -extent "${w}x${h}" \
         -quality 92 "$tmp"
     else
+      # フル解像度に直接 -blur 0x40 をかけると CPU を数分消費するため、
+      # 1/8 解像度でぼかしてから拡大する（視覚的な差はなく数十倍高速）。
+      local bw=$(((w + 7) / 8))
+      local bh=$(((h + 7) / 8))
       magick "${f}[0]" -auto-orient +repage -background '#101010' -flatten \
-        \( +clone -resize "${w}x${h}^" -gravity center -extent "${w}x${h}" -blur 0x40 -modulate 50 \) \
+        \( +clone -resize "${bw}x${bh}^" -gravity center -extent "${bw}x${bh}" -blur 0x5 -resize "${w}x${h}!" -modulate 50 \) \
         \( -clone 0 -resize "${w}x${h}" \) \
         -delete 0 -gravity center -composite \
         -quality 92 "$tmp"

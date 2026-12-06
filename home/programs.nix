@@ -661,7 +661,6 @@ in
       fd
       trayscale
       vivaldi
-      firefox
       # Tor Browser Bundle (not the tor daemon alone).
       tor-browser
       # Terminal web browser (`cha`) and man-page viewer (`mancha`).
@@ -670,8 +669,6 @@ in
       showmethekey
       # Activity / work history trackers (ActivityWatch: home/activitywatch.nix, WhatPulse: home/whatpulse.nix).
       screenpipe
-      # Google Quick Share / Nearby Share client for Linux.
-      rquickshare
       discord
       # ESP32 / Arduino CLI flash & board package manager.
       arduino-cli

@@ -3,14 +3,138 @@
 #      rx_errors floods and NETDEV WATCHDOG TX hangs on this host/firmware.
 #   2: ECM (cdc_ether, factory default) — ModemManager cannot drive it.
 #   3: MBIM (cdc_mbim) — standard NTB framing, natively driven by ModemManager.
-{ pkgs, ... }:
+#
+# Caveat: the kernel `option` USB serial driver has a class-wildcard entry for
+# 1bc7:1900 (designed for QMI config 1) and steals interface 3.0 (CDC MBIM
+# control, class 02/0e/00) if it binds before `cdc_mbim`. We load `cdc_mbim`
+# ahead of `option` and also rebind 3.0 from `option` to `cdc_mbim` via udev
+# and `lte-reset`.
+{ lib, pkgs, ... }:
 
 let
+  lteBindMbim = pkgs.writeShellApplication {
+    name = "lte-bind-mbim";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.kmod
+    ];
+    text = ''
+      intf="''${1:-}"
+      [ -n "$intf" ] || exit 0
+      [ -d "/sys/bus/usb/devices/$intf" ] || exit 0
+
+      modprobe cdc_mbim || true
+
+      if [ -L "/sys/bus/usb/drivers/option/$intf" ]; then
+        printf '%s' "$intf" > /sys/bus/usb/drivers/option/unbind || true
+      fi
+
+      if [ ! -e "/sys/bus/usb/devices/$intf/driver" ] && [ -w /sys/bus/usb/drivers/cdc_mbim/bind ]; then
+        printf '%s' "$intf" > /sys/bus/usb/drivers/cdc_mbim/bind || true
+      fi
+    '';
+  };
+
+  lteFailover = pkgs.writeShellApplication {
+    name = "lte-failover";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.gawk
+      pkgs.gnugrep
+      pkgs.networkmanager
+      pkgs.util-linux
+    ];
+    text = ''
+      export LC_ALL=C
+
+      log() {
+        logger -t lte-auto-switch "$*"
+      }
+
+      # Ignore Wi-Fi AP / shared connections (e.g. mobile hotspot) so tethering
+      # LTE over Wi-Fi does not look like an active non-mobile uplink.
+      has_non_mobile_uplink() {
+        local uuid type mode ipv4_method
+        while IFS=: read -r uuid type; do
+          case "$type" in
+            802-11-wireless | 802-3-ethernet) ;;
+            *) continue ;;
+          esac
+          mode="$(nmcli -g 802-11-wireless.mode connection show uuid "$uuid" 2>/dev/null || true)"
+          ipv4_method="$(nmcli -g ipv4.method connection show uuid "$uuid" 2>/dev/null || true)"
+          if [ "$mode" = "ap" ] || [ "$ipv4_method" = "shared" ]; then
+            continue
+          fi
+          return 0
+        done < <(nmcli -t -f UUID,TYPE connection show --active 2>/dev/null || true)
+        return 1
+      }
+
+      has_active_gsm() {
+        nmcli -t -f TYPE connection show --active 2>/dev/null | grep -qx 'gsm'
+      }
+
+      # Debounce so brief Wi-Fi roams / re-auths do not spin up LTE unnecessarily.
+      sleep 8
+
+      if has_non_mobile_uplink; then
+        exit 0
+      fi
+
+      if [ "$(nmcli radio wwan 2>/dev/null || true)" != "enabled" ]; then
+        log "WWAN radio is disabled; skipping LTE failover"
+        exit 0
+      fi
+
+      if has_active_gsm; then
+        exit 0
+      fi
+
+      # On cold boot / resume, ModemManager may still be probing Telit LN940.
+      gsm_ready=0
+      for _ in $(seq 1 10); do
+        if has_non_mobile_uplink; then
+          exit 0
+        fi
+        if nmcli -t -f TYPE,STATE device status 2>/dev/null \
+          | awk -F: '$1 == "gsm" && ($2 == "disconnected" || $2 == "connected") { found = 1; exit } END { exit (found ? 0 : 1) }'
+        then
+          gsm_ready=1
+          break
+        fi
+        sleep 2
+      done
+
+      if [ "$gsm_ready" -ne 1 ] || has_non_mobile_uplink || has_active_gsm; then
+        exit 0
+      fi
+
+      # Prefer the declarative ensureProfiles entry if a legacy /etc duplicate exists.
+      target_uuid="$(
+        nmcli -t -f UUID,TYPE,NAME,FILENAME connection show 2>/dev/null \
+          | awk -F: '$2 == "gsm" && $3 == "lte-povo" && $4 ~ /^\/(var\/)?run\/NetworkManager\// { print $1; exit }'
+      )"
+      if [ -z "$target_uuid" ]; then
+        target_uuid="$(
+          nmcli -t -f UUID,TYPE,NAME connection show 2>/dev/null \
+            | awk -F: '$2 == "gsm" && $3 == "lte-povo" { print $1; exit }'
+        )"
+      fi
+
+      if [ -n "$target_uuid" ]; then
+        log "no Wi-Fi/wired uplink; bringing up lte-povo ($target_uuid)"
+        nmcli connection up uuid "$target_uuid" >/dev/null 2>&1 \
+          || log "failed to bring up lte-povo ($target_uuid)"
+      fi
+    '';
+  };
+
   lteReset = pkgs.writeShellApplication {
     name = "lte-reset";
     runtimeInputs = [
       pkgs.coreutils
       pkgs.systemd
+      lteBindMbim
     ];
     text = ''
       if [ "$(id -u)" -ne 0 ]; then
@@ -35,6 +159,13 @@ let
           if [ -w "$dev/power/control" ]; then
             echo on > "$dev/power/control"
           fi
+          sleep 1
+          for intf in "$dev":*; do
+            [ -f "$intf/bInterfaceClass" ] && [ -f "$intf/bInterfaceSubClass" ] || continue
+            if [ "$(cat "$intf/bInterfaceClass")" = "02" ] && [ "$(cat "$intf/bInterfaceSubClass")" = "0e" ]; then
+              lte-bind-mbim "$(basename "$intf")"
+            fi
+          done
         fi
       done
 
@@ -45,7 +176,8 @@ let
 
       echo "Restarting systemd-resolved ..."
       systemctl restart systemd-resolved
-      echo "Done. ModemManager will re-detect and reconnect lte-povo automatically."
+      systemctl restart --no-block lte-failover.service || true
+      echo "Done. ModemManager will re-detect the MBIM modem (lte-povo connects automatically when offline)."
     '';
   };
 in
@@ -53,6 +185,13 @@ in
   # Disable USB 3.0 LPM (U1/U2) for Telit LN940: device-initiated U1 fails on
   # this host.
   boot.kernelParams = [ "usbcore.quirks=1bc7:1900:k" ];
+
+  # Ensure `cdc_mbim` registers before `option` so `option`'s wildcard match for
+  # 1bc7:1900 does not claim the MBIM control interface (class 02/0e/00).
+  boot.kernelModules = [ "cdc_mbim" ];
+  boot.extraModprobeConfig = ''
+    softdep option pre: cdc_mbim
+  '';
 
   networking.modemmanager.enable = true;
   # NixOS does not add ModemManager to multi-user.target.wants, and
@@ -64,16 +203,153 @@ in
   services.udev.extraRules = ''
     ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="1bc7", ATTR{idProduct}=="1900", ATTR{bConfigurationValue}!="3", RUN+="${pkgs.bash}/bin/sh -c 'echo 3 > /sys$env{DEVPATH}/bConfigurationValue'"
     ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="1bc7", ATTR{idProduct}=="1900", TEST=="power/control", ATTR{power/control}="on"
+    ACTION=="add|bind", SUBSYSTEM=="usb", DRIVER=="option", ATTRS{idVendor}=="1bc7", ATTRS{idProduct}=="1900", ATTR{bInterfaceClass}=="02", ATTR{bInterfaceSubClass}=="0e", ATTR{bInterfaceProtocol}=="00", RUN+="${lteBindMbim}/bin/lte-bind-mbim %k"
   '';
+
+  # Keep LTE disconnected while Wi-Fi or wired Ethernet is up so a cellular
+  # link cannot hold stale IPv6 default routes or DNS servers alongside Wi-Fi.
+  # `lte-failover.service` brings `lte-povo` up after an 8s debounce when no
+  # Wi-Fi/wired uplink is connected.
+  systemd.services.lte-failover = {
+    description = "Bring up LTE (lte-povo) when no Wi-Fi or wired uplink is active";
+    after = [
+      "NetworkManager.service"
+      "ModemManager.service"
+      "suspend.target"
+      "hibernate.target"
+      "hybrid-sleep.target"
+      "suspend-then-hibernate.target"
+    ];
+    wants = [
+      "NetworkManager.service"
+      "ModemManager.service"
+    ];
+    wantedBy = [
+      "multi-user.target"
+      "suspend.target"
+      "hibernate.target"
+      "hybrid-sleep.target"
+      "suspend-then-hibernate.target"
+    ];
+    restartIfChanged = false;
+    serviceConfig = {
+      Type = "simple";
+      ExecStart = "${lteFailover}/bin/lte-failover";
+    };
+  };
+
+  networking.networkmanager.dispatcherScripts = [
+    {
+      source = pkgs.writeShellScript "85-lte-auto-switch" ''
+        set -euo pipefail
+        export LC_ALL=C
+        export PATH="${
+          lib.makeBinPath [
+            pkgs.coreutils
+            pkgs.gawk
+            pkgs.networkmanager
+            pkgs.systemd
+            pkgs.util-linux
+          ]
+        }:$PATH"
+
+        iface="''${1:-}"
+        action="''${2:-}"
+
+        case "$action" in
+          up | down) ;;
+          *) exit 0 ;;
+        esac
+
+        case "$iface" in
+          lo | CloudflareWARP | tailscale* | docker* | podman* | veth* | br-* | virbr* | vboxnet* | tun* | tap*)
+            exit 0
+            ;;
+        esac
+
+        log() {
+          logger -t lte-auto-switch "$*"
+        }
+
+        # Ignore Wi-Fi AP / shared connections (e.g. mobile hotspot) so tethering
+        # LTE over Wi-Fi does not trigger disconnecting GSM.
+        has_non_mobile_uplink() {
+          local uuid type mode ipv4_method
+          while IFS=: read -r uuid type; do
+            case "$type" in
+              802-11-wireless | 802-3-ethernet) ;;
+              *) continue ;;
+            esac
+            mode="$(nmcli -g 802-11-wireless.mode connection show uuid "$uuid" 2>/dev/null || true)"
+            ipv4_method="$(nmcli -g ipv4.method connection show uuid "$uuid" 2>/dev/null || true)"
+            if [ "$mode" = "ap" ] || [ "$ipv4_method" = "shared" ]; then
+              continue
+            fi
+            return 0
+          done < <(nmcli -t -f UUID,TYPE connection show --active 2>/dev/null || true)
+          return 1
+        }
+
+        disconnect_gsm() {
+          local uuid type name
+          while IFS=: read -r uuid type name; do
+            [ "$type" = "gsm" ] || continue
+            log "Wi-Fi/wired active ($iface $action); disconnecting GSM '$name' ($uuid)"
+            nmcli connection down uuid "$uuid" >/dev/null 2>&1 || true
+          done < <(nmcli -t -f UUID,TYPE,NAME connection show --active 2>/dev/null || true)
+        }
+
+        if [ "$action" = "up" ]; then
+          if has_non_mobile_uplink; then
+            systemctl stop --no-block lte-failover.service >/dev/null 2>&1 || true
+            disconnect_gsm
+          fi
+        elif [ "$action" = "down" ]; then
+          # Do not re-dial LTE when a GSM interface itself was disconnected.
+          case "$iface" in
+            wwp* | wwan* | cdc-wdm*) exit 0 ;;
+          esac
+
+          dev_type="$(
+            nmcli -t -f GENERAL.DEVICE,GENERAL.IP-IFACE,GENERAL.TYPE device show 2>/dev/null \
+              | awk -F: -v target="$iface" '
+                  /^GENERAL\.DEVICE:/ { d = $2 }
+                  /^GENERAL\.IP-IFACE:/ { ip = $2 }
+                  /^GENERAL\.TYPE:/ { t = $2 }
+                  /^$/ { if (d == target || ip == target) { print t; exit }; d = ""; ip = ""; t = "" }
+                  END { if (d == target || ip == target) print t }
+                '
+          )"
+          case "$dev_type" in
+            wifi | ethernet | "")
+              if ! has_non_mobile_uplink; then
+                systemctl restart --no-block lte-failover.service >/dev/null 2>&1 || true
+              fi
+              ;;
+          esac
+        fi
+      '';
+    }
+  ];
 
   networking.networkmanager.ensureProfiles.profiles.lte-povo = {
     connection = {
       id = "lte-povo";
       type = "gsm";
-      autoconnect = true;
+      # Managed by lte-failover.service / 85-lte-auto-switch so LTE stays off
+      # while Wi-Fi or wired Ethernet is connected.
+      autoconnect = false;
     };
     gsm.apn = "povo.jp";
-    ipv4.method = "auto";
-    ipv6.method = "auto";
+    ipv4 = {
+      method = "auto";
+      route-metric = 700;
+      dns-priority = 200;
+    };
+    ipv6 = {
+      method = "auto";
+      route-metric = 700;
+      dns-priority = 200;
+    };
   };
 }

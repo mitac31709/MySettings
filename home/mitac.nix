@@ -5,7 +5,12 @@
   imports = [
     ./flake-tools.nix
     ./agent-skills.nix
+    ./dsh.nix
+    ./android-offload.nix
     ./local-llm.nix
+    ./povo-oasis.nix
+    ./hotspot.nix
+    ./icloud-calendar.nix
     ./hermes.nix
     ./secrets.nix
     ./shell.nix
@@ -17,7 +22,6 @@
     ./grok-bot.nix
     ./t3code.nix
     ./lan-mouse.nix
-    ./rquickshare.nix
     ./taildrop.nix
     ./uniclipboard.nix
     ./vivaldi-extensions-repair.nix
@@ -31,7 +35,6 @@
     ./hyprland.nix
     ./x-likes-wallpaper.nix
     ./ws10-dashboard.nix
-    ./niri.nix
   ];
 
   home = {
