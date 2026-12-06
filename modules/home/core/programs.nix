@@ -371,7 +371,7 @@ in
   ];
 
   # Bitwarden client (rbw). Holds the restic backup encryption key; see
-  # modules/nixos/backup.nix. Log in once with `rbw login` after first switch.
+  # modules/nixos/core/backup.nix. Log in once with `rbw login` after first switch.
   programs.rbw = {
     enable = true;
     settings = {
@@ -634,7 +634,7 @@ in
       claude-code
       # Computer use CLI for AI agents (`agent-desktop`; pkgs/agent-desktop).
       agentDesktop
-      # T3 Code package and boot-time user service are declared in home/t3code.nix.
+      # T3 Code package and boot-time user service are declared in modules/home/agents/t3code.nix.
       # Google Antigravity CLI (`agy` / `antigravity`; pkgs/antigravity).
       antigravity
       # ChatGPT desktop (Codex included). App menu: ChatGPT.
@@ -661,7 +661,6 @@ in
       fd
       trayscale
       vivaldi
-      firefox
       # Tor Browser Bundle (not the tor daemon alone).
       tor-browser
       # Terminal web browser (`cha`) and man-page viewer (`mancha`).
@@ -670,8 +669,6 @@ in
       showmethekey
       # Activity / work history trackers (ActivityWatch: modules/home/apps/activitywatch.nix, WhatPulse: modules/home/apps/whatpulse.nix).
       screenpipe
-      # Google Quick Share / Nearby Share client for Linux.
-      rquickshare
       discord
       # ESP32 / Arduino CLI flash & board package manager.
       arduino-cli

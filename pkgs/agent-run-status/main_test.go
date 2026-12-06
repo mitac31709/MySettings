@@ -285,3 +285,132 @@ func TestWebSocketRoundTrip(t *testing.T) {
 		t.Fatalf("readMessage got=%q err=%v", string(got), err)
 	}
 }
+
+func TestSummaryStatusDetailAndDynamicTools(t *testing.T) {
+	st := createState()
+	applyShellItem(st, map[string]any{
+		"kind": "snapshot",
+		"snapshot": map[string]any{
+			"projects": []any{
+				map[string]any{
+					"id":            "project_1",
+					"title":         "MySettings",
+					"workspaceRoot": "/home/mitac/MySettings",
+				},
+			},
+			"threads": []any{makeShellThread(map[string]any{
+				"title":              "AI状況カードに作業概要と現状を表示",
+				"branch":             "main",
+				"providerInstanceId": "antigravity",
+				"modelSelection":     map[string]any{"instanceId": "antigravity", "model": "gemini-4-neon"},
+			})},
+		},
+	})
+	applyThreadItem(st, map[string]any{
+		"kind": "snapshot",
+		"projection": map[string]any{
+			"thread": map[string]any{"id": "thread_1"},
+			"messages": []any{
+				map[string]any{
+					"id": "m1", "threadId": "thread_1", "role": "user",
+					"text": "AIの状況のカードに、作業の概要と現状も表示するようにしたい。",
+				},
+			},
+			"turnItems": []any{
+				map[string]any{
+					"id": "r1", "type": "reasoning", "runId": "run_1", "ordinal": float64(1),
+					"text": "Inspecting aggregate.go and Colorshell card layout.",
+				},
+				map[string]any{
+					"id": "t1", "type": "dynamic_tool", "runId": "run_1", "ordinal": float64(2),
+					"toolName": "Read", "title": "Read /home/mitac/MySettings/pkgs/agent-run-status/aggregate.go",
+					"status": "completed", "startedAt": "2026-11-22T11:59:48.000Z", "completedAt": "2026-11-22T11:59:49.000Z",
+				},
+				map[string]any{
+					"id": "t2", "type": "command_execution", "runId": "run_1", "ordinal": float64(3),
+					"title": "Ran command", "input": "$ go test -v ./...",
+					"status": "completed", "startedAt": "2026-11-22T11:59:49.000Z", "completedAt": "2026-11-22T11:59:50.000Z",
+				},
+				map[string]any{
+					"id": "t3", "type": "dynamic_tool", "runId": "run_1", "ordinal": float64(4),
+					"toolName": "t3-code.t3_thread_read", "title": nil,
+					"input":  map[string]any{"toolSummary": "Read current thread activity fields"},
+					"status": "running", "startedAt": "2026-11-22T11:59:51.000Z",
+				},
+			},
+			"plans":           []any{},
+			"checkpoints":     []any{},
+			"runtimeRequests": []any{},
+		},
+	})
+
+	doc := renderStatus(st, testNowMs, renderContext{Connected: true, EnvironmentID: "env_1", ServerVersion: "0.1.11"})
+	if len(doc.Threads) != 1 {
+		t.Fatalf("expected 1 thread, got %d", len(doc.Threads))
+	}
+	th := doc.Threads[0]
+	if th.Provider != "Antigravity" || th.Project != "MySettings" || th.Branch != "main" {
+		t.Fatalf("metadata mismatch: %+v", th)
+	}
+	if th.Summary != "AIの状況のカードに、作業の概要と現状も表示するようにしたい。" {
+		t.Fatalf("unexpected summary: %q", th.Summary)
+	}
+	if th.Status != "実行中" {
+		t.Fatalf("unexpected status: %q", th.Status)
+	}
+	if th.StatusDetail != "Inspecting aggregate.go and Colorshell card layout." {
+		t.Fatalf("unexpected statusDetail: %q", th.StatusDetail)
+	}
+	if len(th.Rows) != 3 {
+		t.Fatalf("expected 3 rows, got %d: %+v", len(th.Rows), th.Rows)
+	}
+	if th.Rows[0].Kind != "read" || th.Rows[0].Text != "Read pkgs/agent-run-status/aggregate.go" {
+		t.Fatalf("row 0 mismatch: %+v", th.Rows[0])
+	}
+	if th.Rows[1].Kind != "command" || th.Rows[1].Text != "Ran go test -v ./..." {
+		t.Fatalf("row 1 mismatch: %+v", th.Rows[1])
+	}
+	if th.Rows[2].Text != "Read current thread activity fields" || th.Rows[2].State != "active" {
+		t.Fatalf("row 2 mismatch: %+v", th.Rows[2])
+	}
+
+	// Todo list takes precedence for StatusDetail while running
+	applyThreadItem(st, map[string]any{
+		"kind": "event",
+		"event": map[string]any{
+			"type": "turn-item.updated", "occurredAt": "2026-11-22T11:59:56.000Z",
+			"payload": map[string]any{
+				"id": "todo1", "threadId": "thread_1", "runId": "run_1", "type": "todo_list",
+				"steps": []any{
+					map[string]any{"id": "s1", "text": "Bridge data", "status": "completed"},
+					map[string]any{"id": "s2", "text": "Colorshell UI を更新", "status": "running"},
+					map[string]any{"id": "s3", "text": "Verify", "status": "pending"},
+				},
+			},
+		},
+	})
+	withTodo := renderStatus(st, testNowMs, renderContext{Connected: true})
+	if withTodo.Threads[0].StatusDetail != "[2/3] Colorshell UI を更新" {
+		t.Fatalf("expected todo statusDetail, got %q", withTodo.Threads[0].StatusDetail)
+	}
+
+	// Goal objective overrides user prompt for Summary
+	applyShellItem(st, map[string]any{
+		"kind": "thread.updated", "location": "active",
+		"thread": makeShellThread(map[string]any{
+			"goal": map[string]any{"objective": "Ship card overview and live status", "status": "active"},
+		}),
+	})
+	withGoal := renderStatus(st, testNowMs, renderContext{Connected: true})
+	if withGoal.Threads[0].Summary != "Ship card overview and live status" {
+		t.Fatalf("expected goal objective summary, got %q", withGoal.Threads[0].Summary)
+	}
+}
+
+func TestTruncateRunesUTF8Safe(t *testing.T) {
+	in := strings.Repeat("あ", 50)
+	got := truncateRunes(in, 10)
+	if len([]rune(got)) != 10 || !strings.HasSuffix(got, "…") {
+		t.Fatalf("bad rune truncation: %q (len=%d)", got, len([]rune(got)))
+	}
+}

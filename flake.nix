@@ -44,11 +44,6 @@
       url = "github:retrozinndev/colorshell";
       inputs.home-manager.follows = "home-manager";
     };
-    # HyprEndfield (Linux / Hyprland port of DDDuoDuo/EndfieldHUD).
-    hyprendfield = {
-      url = "github:OctoberPrayRain/HyprEndfield";
-      flake = false;
-    };
     # Hyprshell v4.11.0-alpha.2 (live window previews in Alt+Tab switcher; nixpkgs ships 4.10.9).
     hyprshell = {
       url = "github:H3rmt/hyprshell/v4.11.0-alpha.2";

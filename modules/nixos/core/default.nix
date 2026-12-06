@@ -173,15 +173,29 @@ in
   services.bootvine.enable = true;
 
   # Distinct per-host hostname (chromebook / vaio) avoids Avahi/mDNS, Tailscale,
-  # RQuickShare, and Chromium SingletonLock collisions across machines.
+  # and Chromium SingletonLock collisions across machines.
   networking.hostName = lib.mkDefault flakeTarget;
   networking.networkmanager = {
     enable = true;
     wifi.backend = "iwd";
   };
-  # Use systemd-resolved so NetworkManager, Tailscale, and Cloudflare WARP
-  # coordinate per-interface DNS via D-Bus instead of fighting over /etc/resolv.conf.
+  # Avoid blocking graphical.target for ~6s waiting for network-online at boot.
+  systemd.services.NetworkManager-wait-online.enable = false;
+  # Use systemd-resolved so NetworkManager and Tailscale coordinate per-interface
+  # DNS via D-Bus instead of fighting over /etc/resolv.conf.
   services.resolved.enable = true;
+  # Drop nss-resolve (`resolve [!UNAVAIL=return]`) so glibc resolves via
+  # /etc/resolv.conf (`dns` -> 127.0.0.53 when WARP is off, 127.0.2.2 when on).
+  # Cloudflare WARP (warp-svc) fails to parse NixOS's hyphen-less systemd D-Bus
+  # version (e.g. `262.2`) and falls back to overwriting /etc/resolv.conf; with
+  # nss-resolve active, glibc bypasses /etc/resolv.conf and WARP's internal
+  # `connectivity-check.warp-svc.` lookup fails indefinitely.
+  system.nssDatabases.hosts = lib.mkForce [
+    "mymachines"
+    "files"
+    "myhostname"
+    "dns"
+  ];
 
   # Avoid leaving networking down if activation stops NM then fails mid-switch
   # (seen with switch-to-configuration exit 101).
@@ -377,23 +391,15 @@ in
     # freeing up to 8 GiB so rebuilds don't fail mid-way on smaller SSDs.
     min-free = 2 * 1024 * 1024 * 1024;
     max-free = 8 * 1024 * 1024 * 1024;
-    # Affinity is not installed (input and overlay removed; see README).
-    # Do not hard-depend on cache.forall.systems — a wrong RTC before NTP
-    # makes every fetch fail with SSL "certificate is not yet valid", and
-    # misses also stall rebuild. When re-enabling affinity-v3, restore:
-    #   extra-substituters = [ "https://cache.forall.systems" ];
-    #   extra-trusted-public-keys = [
-    #     "cache.forall.systems:5PmD7QO4MSF8YgyRZtkSGXRDo96H3bybIf2SsQh8ScI="
-    #   ];
   };
 
-  # Automatically prune generations older than 14 days and collect unreferenced
+  # Automatically prune generations older than 7 days and collect unreferenced
   # store paths weekly (active/booted generations are always kept).
   nix.gc = {
     automatic = true;
     dates = "weekly";
     persistent = true;
-    options = "--delete-older-than 14d";
+    options = "--delete-older-than 7d";
   };
 
   # Deduplicate identical files in /nix/store via hard links on a weekly schedule
@@ -511,9 +517,10 @@ in
         fi
 
         STATE_DIR="/run/warp-mobile-auto"
+        PERSIST_DIR="/var/lib/warp-mobile-auto"
         MODE_FILE="$STATE_DIR/mode"
-        AUTO_FILE="$STATE_DIR/auto-connected"
-        mkdir -p "$STATE_DIR"
+        AUTO_FILE="$PERSIST_DIR/auto-connected"
+        mkdir -p "$STATE_DIR" "$PERSIST_DIR"
 
         exec 9>"$STATE_DIR/lock"
         flock -w 10 9 || exit 0
@@ -630,8 +637,9 @@ in
           if [ -f "$AUTO_FILE" ]; then
             rm -f "$AUTO_FILE"
             case "$warp_status" in
-              Connected | Connecting)
-                log "switched to non-mobile ($primary_iface); disconnecting auto-started WARP"
+              Disconnected | "") ;;
+              *)
+                log "switched to non-mobile ($primary_iface); disconnecting auto-started WARP ($warp_status)"
                 warp-cli --accept-tos --no-ansi disconnect >/dev/null 2>&1 || true
                 ;;
             esac
@@ -673,38 +681,6 @@ in
     defaultNetwork.settings.dns_enabled = true;
   };
 
-  # WhatPulse External PCap Service: captures network traffic for the WhatPulse
-  # AppImage without needing root/setcap on the desktop client.
-  systemd.services.whatpulse-pcap-service = lib.mkIf config.mitac.features.whatpulse {
-    description = "WhatPulse External PCap Service";
-    after = [ "network.target" ];
-    wants = [ "network.target" ];
-    wantedBy = [ "multi-user.target" ];
-    serviceConfig = {
-      Type = "simple";
-      ExecStart = "${pkgs.whatpulse-pcap-service}/bin/whatpulse-pcap-service";
-      Restart = "always";
-      RestartSec = 5;
-      NoNewPrivileges = true;
-      ProtectSystem = "strict";
-      ProtectHome = true;
-      PrivateTmp = true;
-      ProtectKernelTunables = true;
-      ProtectKernelModules = true;
-      ProtectControlGroups = true;
-      RestrictRealtime = true;
-      RestrictNamespaces = true;
-      CapabilityBoundingSet = [
-        "CAP_NET_RAW"
-        "CAP_NET_ADMIN"
-      ];
-      AmbientCapabilities = [
-        "CAP_NET_RAW"
-        "CAP_NET_ADMIN"
-      ];
-    };
-  };
-
   # LocalSend (LAN file transfer); opens TCP/UDP 53317 by default.
   programs.localsend.enable = true;
 
@@ -725,8 +701,13 @@ in
   # T3 Code server (`t3code.service`, `t3 serve --lan --port 3773` in modules/home/agents/t3code.nix)
   # listens on 0.0.0.0:3773. Allow the web GUI from the home LAN (Tailscale is
   # already trusted via tailscale0 above), not from the internet at large.
+  # Also allow DHCP (UDP 67 on wireless AP interfaces) and DNS (TCP/UDP 53 from
+  # 10.42.0.0/24) for NetworkManager mobile hotspot (`ipv4.method = shared`).
   networking.firewall.extraCommands = ''
     iptables -A nixos-fw -p tcp -s 192.168.0.0/18 --dport 3773 -j nixos-fw-accept
+    iptables -A nixos-fw -i wl+ -p udp --dport 67 -j nixos-fw-accept
+    iptables -A nixos-fw -s 10.42.0.0/24 -p udp --dport 53 -j nixos-fw-accept
+    iptables -A nixos-fw -s 10.42.0.0/24 -p tcp --dport 53 -j nixos-fw-accept
   '';
 
   hardware.enableRedistributableFirmware = true;
@@ -795,4 +776,13 @@ in
     ) knownHostSpecs;
 
   services.openssh.enable = false;
+
+  # Virtual gamepad / input remapping (keyboard+mouse -> virtual Xbox controller via /dev/uinput)
+  # for playing controller-enabled Android games (Genshin, Endfield, etc.) over `scrcpy --gamepad=uhid`.
+  services.input-remapper.enable = true;
+
+  # Ensure Nubia / RedMagic USB devices (VID 19d2) are accessible to the logged-in user via uaccess.
+  services.udev.extraRules = ''
+    SUBSYSTEM=="usb", ATTR{idVendor}=="19d2", MODE="0660", TAG+="uaccess"
+  '';
 }

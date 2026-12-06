@@ -3,8 +3,12 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -105,5 +109,51 @@ func TestACPWorkspaceTools(t *testing.T) {
 	ok, out, _ = acpExecTool("list_files", map[string]any{"path": "."}, tmp)
 	if !ok || !strings.Contains(out, filepath.Join("sub", "hello.txt")) {
 		t.Fatalf("list_files got ok=%v out=%q", ok, out)
+	}
+}
+
+func TestResolveActiveBackend(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/health" {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{"status":"ok"}`))
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer ts.Close()
+
+	u, err := url.Parse(ts.URL)
+	if err != nil {
+		t.Fatalf("parse url: %v", err)
+	}
+	phonePort, err := strconv.Atoi(u.Port())
+	if err != nil {
+		t.Fatalf("parse port: %v", err)
+	}
+
+	// auto prefers healthy phone backend
+	gotPort, gotBackend := resolveActiveBackend(serverConfig{port: 18922, phonePort: phonePort, backend: "auto"})
+	if gotPort != phonePort || gotBackend != "phone" {
+		t.Fatalf("auto with healthy phone: got (%d, %q), want (%d, %q)", gotPort, gotBackend, phonePort, "phone")
+	}
+
+	// explicit --port stays local even in auto mode
+	gotPort, gotBackend = resolveActiveBackend(serverConfig{port: 19999, phonePort: phonePort, backend: "auto", portExplicit: true})
+	if gotPort != 19999 || gotBackend != "local" {
+		t.Fatalf("auto with explicit port: got (%d, %q), want (19999, local)", gotPort, gotBackend)
+	}
+
+	// explicit --backend=local ignores healthy phone
+	gotPort, gotBackend = resolveActiveBackend(serverConfig{port: 18922, phonePort: phonePort, backend: "local"})
+	if gotPort != 18922 || gotBackend != "local" {
+		t.Fatalf("local backend: got (%d, %q), want (18922, local)", gotPort, gotBackend)
+	}
+
+	// auto falls back to local when phone is offline
+	ts.Close()
+	gotPort, gotBackend = resolveActiveBackend(serverConfig{port: 18922, phonePort: phonePort, backend: "auto"})
+	if gotPort != 18922 || gotBackend != "local" {
+		t.Fatalf("auto with offline phone: got (%d, %q), want (18922, local)", gotPort, gotBackend)
 	}
 }

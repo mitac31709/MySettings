@@ -21,6 +21,11 @@ export interface AgentRunApproval {
 export interface AgentRunThread {
     id?: string;
     title?: string;
+    project?: string;
+    branch?: string;
+    summary?: string;
+    status?: string;
+    statusDetail?: string;
     phase?: string;
     provider?: string;
     model?: string;
@@ -135,8 +140,13 @@ class AgentRunMonitor extends GObject.Object {
             this.phase = pillPhase(threads);
             this.label = pillLabel(threads);
             const lines = threads.map((thread) => {
-                const who = thread.provider || thread.title || "agent";
-                return `${who}: ${thread.action || thread.phase || ""}`;
+                const head = thread.title || thread.provider || "agent";
+                const state = thread.status || thread.phase || "";
+                const cur = thread.statusDetail || thread.action || "";
+                const prefix = state ? `[${state}] ` : "";
+                return cur && cur !== head
+                    ? `${prefix}${head}\n  ${cur}`
+                    : `${prefix}${head}`;
             });
             const detail = parsed.detail ? `\n${parsed.detail}` : "";
             this.tooltip = threads.length === 0

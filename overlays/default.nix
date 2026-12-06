@@ -42,6 +42,8 @@ final: prev: {
   jquake = final.callPackage ../pkgs/jquake { inherit (prev) jquake; };
   # Google Antigravity CLI (`agy`; binary from antigravity-public).
   antigravity = final.callPackage ../pkgs/antigravity { };
+  # Official Node.js 22.19.0 binary for DeepSeek Harness (`node-addon-require-builtin`).
+  nodejs-official = final.callPackage ../pkgs/nodejs-official { };
   # Honor -no-imdkit and -password on Wayland text-input-v3 so
   # password prompts bypass Fcitx5/Meltype (upstream PR #2372).
   rofi-unwrapped = prev.rofi-unwrapped.overrideAttrs (old: {
@@ -69,11 +71,12 @@ final: prev: {
   vivaldi-extensions-repair = final.callPackage ../pkgs/vivaldi-extensions-repair { };
   # On-demand llama.cpp server manager, CLI, and T3 Code ACP stdio server.
   local-llm = final.callPackage ../pkgs/local-llm { };
+  # API-based povo Data Oasis and data management client (local Web UI + CLI).
+  povo-oasis = final.callPackage ../pkgs/povo-oasis { };
   # Native Go helper for restore-on-nixos tree moves, CRX extract, and scrubbing.
   restore-helper = final.callPackage ../pkgs/restore-helper { };
-  # Activity trackers: WhatPulse (+ external pcap daemon) and Screenpipe.
+  # Activity trackers: WhatPulse and Screenpipe.
   whatpulse = final.callPackage ../pkgs/whatpulse { };
-  whatpulse-pcap-service = final.callPackage ../pkgs/whatpulse-pcap-service { };
   screenpipe = final.callPackage ../pkgs/screenpipe { };
   # Cursor Gothic sans-serif typeface (OpenType extracted from WOFF2).
   cursor-gothic = final.callPackage ../pkgs/cursor-gothic { };
@@ -81,10 +84,6 @@ final: prev: {
   t3code = final.callPackage ../pkgs/t3code { };
   # Tilion Fortress: local stealth Chromium engine + tilion / tilion-mcp CLI.
   tilion-fortress = final.callPackage ../pkgs/tilion-fortress { };
-  # HyprEndfield: Arknights: Endfield inspired HUD overlay for Hyprland.
-  hyprendfield = final.callPackage ../pkgs/hyprendfield {
-    src = inputs.hyprendfield;
-  };
   # Hyprshell v4.11.0-alpha.2 for live window previews (nixpkgs ships 4.10.9).
   hyprshell = inputs.hyprshell.packages.${prev.stdenv.hostPlatform.system}.hyprshell;
   # Workaround for nixpkgs#593243: nixos/virtualbox-host.nix passes `virtualbox`

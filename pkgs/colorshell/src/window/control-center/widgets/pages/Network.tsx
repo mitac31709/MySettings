@@ -2,7 +2,18 @@ import { Gtk } from "ags/gtk4";
 import Page from "../Page";
 import Windows from "../../../../window";
 import Notifications from "../../../../modules/notifications";
-import { openNmtui } from "../../../../modules/sysstats";
+import { openNmtui, openPovoOasis } from "../../../../modules/sysstats";
+import {
+    mobileNetwork,
+    setWwanEnabled,
+    toggleMobileConnection,
+} from "../../../../modules/mobile-network";
+import {
+    hotspot,
+    openHotspotQr,
+    setHotspotEnabled,
+    toggleHotspot,
+} from "../../../../modules/hotspot";
 import { variableToBoolean } from "../../../../modules/utils";
 import { createBinding, createComputed, createState, For, With } from "ags";
 import { execAsync } from "ags/process";
@@ -69,6 +80,10 @@ function deviceIconName(type: NM.DeviceType): string {
     switch (type) {
         case NM.DeviceType.WIFI:
             return "network-wireless-symbolic";
+        case NM.DeviceType.MODEM:
+            return "network-cellular-symbolic";
+        case NM.DeviceType.BT:
+            return "bluetooth-active-symbolic";
         case NM.DeviceType.TUN:
         case NM.DeviceType.WIREGUARD:
             return "network-vpn-symbolic";
@@ -147,8 +162,20 @@ export const PageNetwork = () => {
         [
             createBinding(net, "primary"),
             wifiBinding,
+            mobileNetwork,
         ],
-        (primary, wifi) => {
+        (primary, wifi, mobile) => {
+            if (mobile.active) {
+                const status = mobile.connecting ? "接続中..." : "接続中";
+                const info = [
+                    mobile.operator || mobile.connectionName,
+                    mobile.accessTech,
+                    mobile.signal !== null ? `${mobile.signal}%` : "",
+                ]
+                    .filter(Boolean)
+                    .join(" · ");
+                return info ? `モバイル通信 ${status}: ${info}` : `モバイル通信 ${status}`;
+            }
             if (primary === AstalNetwork.Primary.WIFI && wifi?.ssid) {
                 return `Wi-Fi 接続中: ${wifi.ssid}`;
             }
@@ -288,6 +315,13 @@ export const PageNetwork = () => {
             )}
             bottomButtons={[
                 {
+                    label: "povo Data Oasis / データ管理",
+                    actionClicked: () => {
+                        Windows.getDefault().close("control-center");
+                        openPovoOasis();
+                    },
+                },
+                {
                     label: "nmtui を端末で開く",
                     actionClicked: () => {
                         Windows.getDefault().close("control-center");
@@ -297,6 +331,136 @@ export const PageNetwork = () => {
             ]}
             onClosed={() => setPromptSsid(null)}
         >
+            <Gtk.Box
+                class={"mobile-section"}
+                hexpand
+                orientation={Gtk.Orientation.VERTICAL}
+                visible={mobileNetwork((m) => m.modemPresent)}
+                spacing={6}
+            >
+                <Gtk.Box class={"wifi-header"} hexpand spacing={8}>
+                    <Gtk.Label
+                        class={"sub-header"}
+                        label={"モバイル通信"}
+                        xalign={0}
+                        hexpand
+                        valign={Gtk.Align.CENTER}
+                    />
+                    <Gtk.Switch
+                        valign={Gtk.Align.CENTER}
+                        active={mobileNetwork((m) => m.wwanEnabled)}
+                        onStateSet={(_sw, state) => {
+                            if (mobileNetwork.peek().wwanEnabled !== state) {
+                                void setWwanEnabled(state).catch((e: unknown) => {
+                                    notifyNetwork(
+                                        "モバイル通信の切替に失敗しました",
+                                        e instanceof Error ? e.message : String(e),
+                                    );
+                                });
+                            }
+                            return false;
+                        }}
+                    />
+                </Gtk.Box>
+                <Page.DecoratedButton
+                    class={mobileNetwork((m) => (m.connected ? "selected" : ""))}
+                    title={mobileNetwork((m) => m.tileTitle)}
+                    description={mobileNetwork((m) => m.tileDescription)}
+                    icon={mobileNetwork((m) => m.iconName)}
+                    extraButtons={
+                        <Gtk.Button
+                            iconName={"window-close-symbolic"}
+                            tooltipText={tr("disconnect")}
+                            visible={mobileNetwork((m) => m.connected || m.connecting)}
+                            onClicked={() => {
+                                void toggleMobileConnection().catch((e: unknown) => {
+                                    notifyNetwork(
+                                        "モバイル通信の切断に失敗しました",
+                                        e instanceof Error ? e.message : String(e),
+                                    );
+                                });
+                            }}
+                        />
+                    }
+                    actionClicked={() => {
+                        void toggleMobileConnection().catch((e: unknown) => {
+                            notifyNetwork(
+                                "モバイル通信の接続に失敗しました",
+                                e instanceof Error ? e.message : String(e),
+                            );
+                        });
+                    }}
+                />
+            </Gtk.Box>
+
+            <Gtk.Box
+                class={"hotspot-section"}
+                hexpand
+                orientation={Gtk.Orientation.VERTICAL}
+                visible={hotspot((h) => h.wifiAvailable)}
+                spacing={6}
+            >
+                <Gtk.Box class={"wifi-header"} hexpand spacing={8}>
+                    <Gtk.Label
+                        class={"sub-header"}
+                        label={"モバイルホットスポット"}
+                        xalign={0}
+                        hexpand
+                        valign={Gtk.Align.CENTER}
+                    />
+                    <Gtk.Switch
+                        valign={Gtk.Align.CENTER}
+                        sensitive={hotspot((h) => !h.busy)}
+                        active={hotspot((h) => h.active)}
+                        onStateSet={(_sw, state) => {
+                            if (hotspot.peek().active !== state) {
+                                void setHotspotEnabled(state).catch((e: unknown) => {
+                                    notifyNetwork(
+                                        "ホットスポットの切替に失敗しました",
+                                        e instanceof Error ? e.message : String(e),
+                                    );
+                                });
+                            }
+                            return false;
+                        }}
+                    />
+                </Gtk.Box>
+                <Page.DecoratedButton
+                    class={hotspot((h) => (h.active ? "selected" : ""))}
+                    title={hotspot((h) =>
+                        h.active ? (h.ssid || "モバイルホットスポット") : "モバイルホットスポット",
+                    )}
+                    description={hotspot((h) => {
+                        if (h.busy) return "切替中...";
+                        if (h.active) {
+                            const parts = [`稼働中 · ${h.clients}台接続`];
+                            if (h.password) parts.push(`PW: ${h.password}`);
+                            return parts.join(" · ");
+                        }
+                        return h.ssid ? `オフ · SSID: ${h.ssid}` : "オフ · クリックで開始";
+                    })}
+                    icon={"network-wireless-hotspot-symbolic"}
+                    extraButtons={
+                        <Gtk.Button
+                            iconName={"view-grid-symbolic"}
+                            tooltipText={"Wi-Fi QR コードを表示"}
+                            onClicked={() => {
+                                Windows.getDefault().close("control-center");
+                                openHotspotQr();
+                            }}
+                        />
+                    }
+                    actionClicked={() => {
+                        void toggleHotspot().catch((e: unknown) => {
+                            notifyNetwork(
+                                "ホットスポットの切替に失敗しました",
+                                e instanceof Error ? e.message : String(e),
+                            );
+                        });
+                    }}
+                />
+            </Gtk.Box>
+
             <Gtk.Box
                 class={"devices"}
                 hexpand

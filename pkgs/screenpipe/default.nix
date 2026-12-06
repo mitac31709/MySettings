@@ -22,6 +22,7 @@ appimageTools.wrapType2 {
   extraPkgs =
     pkgs: with pkgs; [
       webkitgtk_4_1
+      libsoup_3
       libayatana-appindicator
       pipewire
       ffmpeg

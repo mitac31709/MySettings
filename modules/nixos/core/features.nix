@@ -17,7 +17,7 @@ in
 {
   options.mitac.features = {
     activitywatch = feature "ActivityWatch server and watchers (Home Manager user services).";
-    whatpulse = feature "WhatPulse app (Home Manager) and the whatpulse-pcap-service system service.";
+    whatpulse = feature "WhatPulse app (Home Manager).";
     jquake = feature "JQuake earthquake early-warning app and its user service.";
     localLlm = feature "On-demand llama.cpp server manager (local-llm) and its user services.";
   };
