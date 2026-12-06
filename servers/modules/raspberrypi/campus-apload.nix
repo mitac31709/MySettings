@@ -5,7 +5,12 @@
 #
 # Both report units read `WEBHOOK=...` directly from `/etc/freeap-notify.env`
 # (shared with freeap-count-notify; populated from servers/secrets/raspberrypi-freeap-notify-env.age).
-{ pkgs, ... }:
+{
+  pkgs,
+  config,
+  lib,
+  ...
+}:
 
 let
   aploadPython = pkgs.python3.withPackages (ps: [
@@ -49,7 +54,7 @@ let
       (builtins.readFile ./scripts/campus-apload-report.py)
   );
 in
-{
+lib.mkIf config.mitac.server.features.campusApload {
   systemd.tmpfiles.rules = [
     "d /usr/local/sbin 0755 root root -"
     "d /var/lib/campus-apload 0755 root root -"

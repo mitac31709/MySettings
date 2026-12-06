@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Update .deb inputs in flake.nix, custom pkgs/* derivations (except jquake
-# pinned at 1.8.4), all flake.lock inputs (including nixpkgs-cursor), and
+# pinned at 1.8.4), all flake.lock inputs, and
 # locally installed dsh-tui npm globals, then offer an interactive rebuild.
 #
 # Usage: flake-update [checkout]
@@ -291,7 +291,7 @@ else
   echo "wol-pc already ${wol_tip:0:7}"
 fi
 
-echo "==> Running nix flake update (all inputs including nixpkgs-cursor and bootvine)"
+echo "==> Running nix flake update (all inputs including bootvine)"
 nix flake update
 
 # --- Global npm CLI packages if locally installed (dsh / dsh-tui) ---

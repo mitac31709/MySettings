@@ -2,7 +2,7 @@
 # Used by nixos-anywhere + disko: GPT, 1G vfat ESP at /boot, btrfs root with
 # zstd:1 compression (matching other hosts), and an 8G swapfile subvolume
 # (16GB RAM + Minecraft -Xmx12G; matches live /swapfile 8G added after ATM9 OOM).
-{ ... }:
+_:
 
 {
   disko.devices = {

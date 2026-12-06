@@ -14,7 +14,7 @@ alwaysApply: true
    - 秘密鍵・API トークン・認証状態（Wi-Fi プロファイル、Tailscale 鍵、`rclone.conf`、`restic` 鍵、SSH/gh/ADB/OpenCode/WOL）は **`secrets/*.age`（agenix）に一元化し、`backup.nix` には足さない**
 2. 宣言・agenix 化できない **端末固有の非シークレット状態**だけ、restic の allowlist に足す  
    - 例: Bluetooth ペアリング、Cloudflare WARP 登録
-3. 足す場所: `modules/nixos/backup.nix` の `systemStagingSources`  
+3. 足す場所: `modules/nixos/core/backup.nix` の `systemStagingSources`  
 4. 同じ変更で `scripts/restore-on-nixos.sh` と `README.md` の復元手順も更新する
 
 ## やらないこと
@@ -27,5 +27,5 @@ alwaysApply: true
 ## 参照
 
 - 現状のステージング: Bluetooth / Cloudflare WARP のみ（`backup.nix`）
-- agenix 管理: `modules/nixos/secrets.nix`、`home/secrets.nix`、`secrets/agenix-rules.nix`
+- agenix 管理: `modules/nixos/core/secrets.nix`、`modules/home/core/secrets.nix`、`secrets/agenix-rules.nix`
 - 復元手順: `README.md` → Encrypted /home backup → Restore

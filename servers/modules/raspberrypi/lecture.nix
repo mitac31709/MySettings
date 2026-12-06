@@ -29,7 +29,7 @@ let
 
   recorderScript = "/opt/lecture-recorder/lecrec.py";
 in
-{
+lib.mkIf config.mitac.server.features.lecture {
   # Live /etc/lecture-recorder/upload.conf uses:
   #   KEY=/var/lib/lecrec/.ssh/id_ed25519
   #   KNOWN_HOSTS=/var/lib/lecrec/.ssh/known_hosts

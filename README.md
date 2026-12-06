@@ -2,6 +2,10 @@
 
 ホスト／ユーザー `mitac` 向けの Flakes + Home Manager 構成。ログインは **greetd + tuigreet（最小 Hyprland 上の fullscreen `foot` ＋ `lan-mouse` 受信）**、デスクトップは **Hyprland（UWSM）**。**VAIO（Intel 第8世代以降）** と **Chromebook（ASUS CX5500FE / delbin）** の両対応です。
 
+## 構成
+
+ディレクトリの役割、ホストや機能の足し方、確認のしかたは [docs/architecture.md](docs/architecture.md) にまとめています。
+
 ## ブランチ
 
 | ブランチ | 用途 |
@@ -11,7 +15,7 @@
 
 ## セッション（greetd + tuigreet）
 
-起動後は最小構成 Hyprland 上の fullscreen `foot` で **tuigreet**（`modules/nixos/greetd.nix`）と受信専用の **Lan Mouse** が起動します（他端末からログイン入力可能。既定は **Hyprland (UWSM)**）。
+起動後は最小構成 Hyprland 上の fullscreen `foot` で **tuigreet**（`modules/nixos/desktop/greetd.nix`）と受信専用の **Lan Mouse** が起動します（他端末からログイン入力可能。既定は **Hyprland (UWSM)**）。
 
 起動時から lan-mouse でログイン入力するには Wayland compositor（ここでは greeter 用 Hyprland）が必須のため、TTY 直起動ではなく greeter 専用 Hyprland 内で fullscreen `foot` 上に **tuigreet** を載せています。
 
@@ -57,9 +61,9 @@ NixOS の世代番号はマシン固有です。コミットとの対応はビ�
 | ブートメニュー / `nixos-rebuild list-generations` | `system.nixos.label`（`tags` + NixOS バージョン）。例: `rofi-cheatsheet-26.11....` |
 | `nixos-version --json` の `configurationRevision` | その世代をビルドした git コミット（フル SHA） |
 
-任意でブートメニュー用スラッグを変えるときは `modules/nixos/release.nix` の `system.nixos.tags` を更新してから rebuild してください。
+任意でブートメニュー用スラッグを変えるときは `modules/nixos/core/release.nix` の `system.nixos.tags` を更新してから rebuild してください。
 
-ブートメニュー（`Limine`）は `maxGenerations = 10` で世代を 10 件に絞っています（`modules/nixos/common.nix`）。Phoenix UEFI（VAIO）で `systemd-boot` の矢印キー操作が数秒固まる問題を避けるため、UEFI テキストコンソールに依存しない Limine を採用しています。反映には rebuild と再起動が必要です。
+ブートメニュー（`Limine`）は `maxGenerations = 10` で世代を 10 件に絞っています（`modules/nixos/core/default.nix`）。Phoenix UEFI（VAIO）で `systemd-boot` の矢印キー操作が数秒固まる問題を避けるため、UEFI テキストコンソールに依存しない Limine を採用しています。反映には rebuild と再起動が必要です。
 
 ## 前提条件
 
@@ -70,7 +74,7 @@ NixOS の世代番号はマシン固有です。コミットとの対応はビ�
 
 ## USB からの新規インストールと初回設定
 
-新しい PC や空の SSD へ NixOS Live USB から導入する手順です。この flake は `Limine`（UEFI 専用、`modules/nixos/common.nix`）と `zramSwap`（RAM 100% / `zstd`、`modules/nixos/laptop/power.nix`）を使うため、**UEFI ブート有効（セキュアブート無効）**・GPT（ESP + root、swap パーティション不要）を前提とします。
+新しい PC や空の SSD へ NixOS Live USB から導入する手順です。この flake は `Limine`（UEFI 専用、`modules/nixos/core/default.nix`）と `zramSwap`（RAM 100% / `zstd`、`modules/nixos/laptop/power.nix`）を使うため、**UEFI ブート有効（セキュアブート無効）**・GPT（ESP + root、swap パーティション不要）を前提とします。
 
 > **初回設定は Graphical ISO の日本語 LXQt 環境で行うのがおすすめ**: `ja_JP.UTF-8` と `Asia/Tokyo`・日本語キーボードを選べば日本語表示（フォント）・Firefox・GUI 端末（QTerminal）・クリップボードが初期状態から使えるため、GitHub 認証・Bitwarden（`rbw` + GUI `pinentry-qt`）・Google Drive OAuth の操作や長い文字列の扱いが格段に楽になります（日本語入力 IME の Meltype はこの flake 適用後に有効になります）。Minimal ISO 等の GUI 無しコンソール（TTY）を直接使う場合のみ、コンソールフォントに日本語グリフが無いため ISO 既定の英語（`en_US.UTF-8`）のままで進めてください。なお、この flake は Calamares が生成する `/etc/nixos/configuration.nix`（一時的な **LXQt / LightDM 設定**）を import しないため、設定取得・復元後に `nixos-rebuild switch --flake` と再起動を行えばクリーンに **greetd（tuigreet）+ Hyprland 環境**へ切り替わります。
 
@@ -110,7 +114,7 @@ NixOS の世代番号はマシン固有です。コミットとの対応はビ�
      nixos-rebuild switch --flake .#vaio
    ```
 7. 完了後、カーネル／bootvine／`greetd`／Hyprland セッションへクリーンに切り替えるため `sudo reboot` する。
-   （※ この flake は一時的な LXQt を含まないため、再起動後は `tuigreet` + Hyprland / Niri になります。後で旧世代の LXQt ストアパスを掃除したい場合は `sudo nix-collect-garbage -d` を実行できます）
+   （※ この flake は一時的な LXQt を含まないため、再起動後は `tuigreet` + Hyprland になります。後で旧世代の LXQt ストアパスを掃除したい場合は `sudo nix-collect-garbage -d` を実行できます）
 
 #### パターン B: Live USB（CLI）から `nixos-install --flake` で直接導入
 
@@ -159,7 +163,7 @@ GUI インストーラを経由せず、USB のターミナルから直接この
      nixos-install --flake /tmp/MySettings#vaio
    ```
    プロンプトに従って `root` パスワードを設定する。
-5. **【必須】再起動前に作業コピーの配置・`mitac` のパスワード設定・所有者変更を行う**（`modules/nixos/common.nix` に初期パスワードが無いため、未設定だと `tuigreet` でログインできません）：
+5. **【必須】再起動前に作業コピーの配置・`mitac` のパスワード設定・所有者変更を行う**（`modules/nixos/core/default.nix` に初期パスワードが無いため、未設定だと `tuigreet` でログインできません）：
    ```bash
    sudo cp -a /tmp/MySettings /mnt/home/mitac/MySettings
    sudo nixos-enter --root /mnt
@@ -175,7 +179,7 @@ GUI インストーラを経由せず、USB のターミナルから直接この
 
 ### 2. 初回ログイン後の設定チェックリスト
 
-再起動後の `tuigreet` でユーザー `mitac` を選んでログインすると **Hyprland (UWSM)** が起動します（`F3` で **Niri** も選択可。端末: **Ctrl+Alt+T** / **Super+Return**、IME トグル: **Ctrl+Super+Space**、英数⇔日本語: **半角/全角**、ランチャー: **Super+D** / **Super+Space** / **Alt+Space**）。秘密情報はこのリポジトリ内の **`secrets/*.age`（agenix）+ Bitwarden（`agenix-master-key`）** で宣言的に管理できます。未展開または未移行の項目のみ実機で設定します。
+再起動後の `tuigreet` でユーザー `mitac` を選んでログインすると **Hyprland (UWSM)** が起動します（端末: **Ctrl+Alt+T** / **Super+Return**、IME トグル: **Ctrl+Super+Space**、英数⇔日本語: **半角/全角**、ランチャー: **Super+D** / **Super+Space** / **Alt+Space**）。秘密情報はこのリポジトリ内の **`secrets/*.age`（agenix）+ Bitwarden（`agenix-master-key`）** で宣言的に管理できます。未展開または未移行の項目のみ実機で設定します。
 
 1. **宣言的シークレットの展開（`secrets/*.age` を利用している場合）**:
    - `/etc/agenix/master.key` をまだ配置していない場合は、まず `secrets bootstrap`（または `cd ~/MySettings && ./scripts/restore-on-nixos.sh --agenix-only`）を実行して Bitwarden の `agenix-master-key` を配置し、`rebuild` を実行します（`/run/agenix/*`・Wi-Fi プロファイル・`gh` 認証・SSH 鍵・backup 鍵・ユーザー環境変数が一括展開されます）。
@@ -190,13 +194,13 @@ GUI インストーラを経由せず、USB のターミナルから直接この
 5. **ヒラギノフォント（任意）**:
    `/home/mitac/.local/share/fonts/hiragino-otf/` に OTF ファイルを配置し、`rebuild` を実行する（ディレクトリが存在すると `rebuild` が自動で `--impure` を付けて同梱します）。
 6. **その他の任意設定と実機確認**:
-   - **リモートビルダー**（`modules/nixos/remote-builder.nix`）: `id-wsl-builder.age` を登録済みなら `/run/agenix/id-wsl-builder-root`（`nix-daemon` 用）と `/run/agenix/id-wsl-builder-user`（`ssh` / `~/.ssh/id_wsl_builder`）および `/etc/nix/machines` が自動展開されます（公開鍵は `galleria-mitac` 側へ登録）。通常はローカルのみでビルドするよう `nix.distributedBuilds = false`（オプトイン）にしており、リモートビルダーを使いたいときだけ `rebuild --remote`（または任意の `nix` コマンドに `--builders @/etc/nix/machines`）を指定します（`@wheel` を `trusted-users` に含めてあるため一般ユーザーから指定可能）。`nix.conf` の `connect-timeout` はバイナリキャッシュ（curl）にしか効かないため、SSH 側と `nix-daemon` の `NIX_SSHOPTS` にも `ConnectTimeout=5` を渡し、明示有効化時に GALLERIA が落ちていても数秒でローカルへフォールバックします。vaio はメモリ 15GiB のため、同時ジョブは 2、1 ジョブあたりの CPU は 4 に抑えています（リモート側の `maxJobs` は 8 のまま）。
-   - **dsh-TUI**: `npm i -g @deepseek-ai/dsh @deepseek-harness-tui/dsh-tui`（`home/dsh.nix` が公式 Node 22.19.0 ラッパーを前置）
+   - **リモートビルダー**（`modules/nixos/core/remote-builder.nix`）: `id-wsl-builder.age` を登録済みなら `/run/agenix/id-wsl-builder-root`（`nix-daemon` 用）と `/run/agenix/id-wsl-builder-user`（`ssh` / `~/.ssh/id_wsl_builder`）および `/etc/nix/machines` が自動展開されます（公開鍵は `galleria-mitac` 側へ登録）。通常はローカルのみでビルドするよう `nix.distributedBuilds = false`（オプトイン）にしており、リモートビルダーを使いたいときだけ `rebuild --remote`（または任意の `nix` コマンドに `--builders @/etc/nix/machines`）を指定します（`@wheel` を `trusted-users` に含めてあるため一般ユーザーから指定可能）。`nix.conf` の `connect-timeout` はバイナリキャッシュ（curl）にしか効かないため、SSH 側と `nix-daemon` の `NIX_SSHOPTS` にも `ConnectTimeout=5` を渡し、明示有効化時に GALLERIA が落ちていても数秒でローカルへフォールバックします。vaio はメモリ 15GiB のため、同時ジョブは 2、1 ジョブあたりの CPU は 4 に抑えています（リモート側の `maxJobs` は 8 のまま）。
+   - **dsh-TUI**: `npm i -g @deepseek-ai/dsh @deepseek-harness-tui/dsh-tui`（`modules/home/agents/dsh.nix` が公式 Node 22.19.0 ラッパーを前置）
    - **ハードウェア確認**: 下記「VAIO オーディオ確認」「Chromebook オーディオ確認」「VA-API / Parsec 確認」を実行する。
 
 ### Chromebook を btrfs 透過圧縮でクリーン再インストール
 
-Chromebook（delbin）を既存の `ext4` から `btrfs`（`compress=zstd:1`）へ安全に切り替える手順です。`modules/nixos/common.nix` は `fileSystems` 内の `btrfs` を自動検出し、有効化された環境でのみ `compsize` と月次の `services.btrfs.autoScrub` を組み込みます（現在の `hosts/chromebook/hardware-configuration.nix` は `ext4` のままなので、実機を入れ替える前の既存環境にも影響しません）。
+Chromebook（delbin）を既存の `ext4` から `btrfs`（`compress=zstd:1`）へ安全に切り替える手順です。`modules/nixos/core/default.nix` は `fileSystems` 内の `btrfs` を自動検出し、有効化された環境でのみ `compsize` と月次の `services.btrfs.autoScrub` を組み込みます（現在の `hosts/chromebook/hardware-configuration.nix` は `ext4` のままなので、実機を入れ替える前の既存環境にも影響しません）。
 
 #### 事前準備（移行前の現在の Chromebook 上）
 
@@ -312,7 +316,7 @@ sudo nixos-rebuild switch --flake .#chromebook
 passwd mitac
 ```
 
-`flake.lock` はリポジトリに含まれます。シェル関数 `rebuild`（既定ターゲットは各ホストの `flakeTarget`／未指定時のフォールバックは `lib/machine.nix` の `flakeHost`、引数で `rebuild vaio` / `rebuild chromebook` の切り替え可。先に `sudo` 認証し、`nh os switch` でビルドツリーと ETA を表示。`/home/mitac/.local/share/fonts/hiragino-otf/` があるときだけ `-- --impure` を付ける）とエイリアス `generations` は `home/shell.nix` で定義されます。`programs.nh.flake`（`modules/nixos/common.nix`）は同じ `repoPath`（既定 `/home/mitac/MySettings`）を `NH_FLAKE` に出します。Home Manager の `mitac.repoPath` / `mitac.flakeHost` で上書きできます。`rebuild` / `flake-update` はそのパスの `flake.nix` を使います。スクリプト本体は Nix ストアのコマンドで、チェックアウトの `scripts/` を直接実行しません。初回インストールなど `nh` がまだ無いときは、従来どおり `sudo nixos-rebuild switch --flake .#vaio`（または `.#chromebook`）を使います。
+`flake.lock` はリポジトリに含まれます。シェル関数 `rebuild`（既定ターゲットは各ホストの `flakeTarget`／未指定時のフォールバックは `lib/machine.nix` の `flakeHost`、引数で `rebuild vaio` / `rebuild chromebook` の切り替え可。先に `sudo` 認証し、`nh os switch` でビルドツリーと ETA を表示。`/home/mitac/.local/share/fonts/hiragino-otf/` があるときだけ `-- --impure` を付ける）とエイリアス `generations` は `modules/home/core/shell.nix` で定義されます。`programs.nh.flake`（`modules/nixos/core/default.nix`）は同じ `repoPath`（既定 `/home/mitac/MySettings`）を `NH_FLAKE` に出します。Home Manager の `mitac.repoPath` / `mitac.flakeHost` で上書きできます。`rebuild` / `flake-update` はそのパスの `flake.nix` を使います。スクリプト本体は Nix ストアのコマンドで、チェックアウトの `scripts/` を直接実行しません。初回インストールなど `nh` がまだ無いときは、従来どおり `sudo nixos-rebuild switch --flake .#vaio`（または `.#chromebook`）を使います。
 
 ## flake の更新
 
@@ -320,48 +324,47 @@ passwd mitac
 
 1. `flake.nix` の pinned `.deb` URL 更新（UniClipboard / ChatGPT / Grok Bot）
 2. `pkgs/` の独自パッケージ更新（**Meltype** / **OpenCode** / **Antigravity** / **wol-pc**。`nix store prefetch-file` でハッシュ再計算）
-3. `nix flake update` により `flake.lock` の全入力更新（`nixpkgs` / `nixpkgs-cursor` / `colorshell` / `bootvine` / `home-manager` 等）
+3. `nix flake update` により `flake.lock` の全入力更新（`nixpkgs` / `colorshell` / `bootvine` / `home-manager` 等）
 4. `~/.local/share/npm-global` に導入済みの場合、`@deepseek-ai/dsh` / `@deepseek-harness-tui/dsh-tui` の `npm` 更新＋日本語化再適用（`dsh-tui-ja`）
 5. `rebuild`（`nh os switch`）をそのまま実行するかの対話確認
 
-Cursor（`code-cursor` / `cursor-cli`）だけ先行更新したいときは `flake-update-cursor`（または `nix flake update nixpkgs-cursor`）も引き続き使えます。
+Cursor（`code-cursor` / `cursor-cli`）は、ほかのパッケージと同じ `nixpkgs` から入ります。Cursor だけ先に上げる専用の入力とコマンドはありません。
 
 ```bash
 flake-update          # 一括チェック & 更新 → rebuild 確認
-flake-update-cursor   # Cursor (nixpkgs-cursor) だけ更新
 ```
 
 ## 同梱ソフトウェア
 
-- **Neovim** — **LazyVim**（`home/nvim`）。コアプラグインと treesitter のパーサは nixpkgs から同梱し、起動時に git clone しない
+- **Neovim** — **LazyVim**（`modules/home/core/nvim`）。コアプラグインと treesitter のパーサは nixpkgs から同梱し、起動時に git clone しない
 - **Cursor** — `code-cursor`（GUI）／`cursor-cli`（ターミナル Agent: `cursor-agent` / `agent`）
 - **Zed** — `zed-editor`（起動: `zeditor`、アプリメニュー: Zed）
 - **OpenCode** — ターミナル AI コーディングエージェント（`opencode`、nixpkgs `opencode`）
 - **Claude Code** — Anthropic のターミナルエージェント（`claude`、nixpkgs `claude-code`）
-- **T3 Code** — 複数コーディングエージェントを束ねるデスクトップ／CLI（`pkgs/t3code` で **0.1.11** へオーバーライド + Antigravity 1.5 クォータ自動再開パッチ適用、`t3` / `t3code-desktop`）。Claude・Cursor・OpenCode・Antigravity を PATH に載せて起動し、`home/t3code.nix` で `~/.local/share/t3/userdata/settings.json` の `antigravity.config.binaryPath` を `"antigravity"` に同期（同梱ランタイム 1.4.5 ではなく CLI 1.5+ を使い Orchestrator モデル表示・Antigravity 1.5 サブエージェント表示・制限到達時の自動再開に対応）。Colorshell の右上に実行中のカードが出る（`pkgs/agent-run-status` が `~/.local/share/t3/userdata/server-runtime.json` のサーバへ RPC でつなぎ、`$XDG_RUNTIME_DIR/agent-run-status.json` を書く）。対象は `pkgs/t3code` の **0.1.11** だけ。版が変わると評価が止まるので、橋を合わせてから上げる。T3 を起動せず見た目だけ確認するときは `systemctl --user stop agent-run-status` のあと `agent-run-status mock running`（`approval` / `done` / `multi`）。消すときは `agent-run-status mock clear` して `systemctl --user start agent-run-status`
-- **Hermes** — Nous Research のエージェント（`hermes` / `hermes-acp`）。flake 入力 `hermes-agent` + `home/hermes.nix`（CLI + ACP。gateway / Desktop は無し）。状態は `~/.local/share/hermes`。初回は `hermes setup` でプロバイダ認証し、T3 の Providers で Hermes / Local ACP を有効化。ACP 確認は `hermes acp --check`
+- **T3 Code** — 複数コーディングエージェントを束ねるデスクトップ／CLI（`pkgs/t3code` で **0.1.11** へオーバーライド + Antigravity 1.5 クォータ自動再開パッチ適用、`t3` / `t3code-desktop`）。Claude・Cursor・OpenCode・Antigravity を PATH に載せて起動し、`modules/home/agents/t3code.nix` で `~/.local/share/t3/userdata/settings.json` の `antigravity.config.binaryPath` を `"antigravity"` に同期（同梱ランタイム 1.4.5 ではなく CLI 1.5+ を使い Orchestrator モデル表示・Antigravity 1.5 サブエージェント表示・制限到達時の自動再開に対応）。Colorshell の右上に実行中のカードが出る（`pkgs/agent-run-status` が `~/.local/share/t3/userdata/server-runtime.json` のサーバへ RPC でつなぎ、`$XDG_RUNTIME_DIR/agent-run-status.json` を書く）。対象は `pkgs/t3code` の **0.1.11** だけ。版が変わると評価が止まるので、橋を合わせてから上げる。T3 を起動せず見た目だけ確認するときは `systemctl --user stop agent-run-status` のあと `agent-run-status mock running`（`approval` / `done` / `multi`）。消すときは `agent-run-status mock clear` して `systemctl --user start agent-run-status`
+- **Hermes** — Nous Research のエージェント（`hermes` / `hermes-acp`）。flake 入力 `hermes-agent` + `modules/home/agents/hermes.nix`（CLI + ACP。gateway / Desktop は無し）。状態は `~/.local/share/hermes`。初回は `hermes setup` でプロバイダ認証し、T3 の Providers で Hermes / Local ACP を有効化。ACP 確認は `hermes acp --check`
 - **Antigravity** — Google のターミナルエージェント（`agy` / `antigravity`、`pkgs/antigravity` で CLI バイナリをピン留め）
-- **Local LLM (`llama.cpp` + `Qwen3.5-4B`)** — `home/local-llm.nix` により `pkgs.llama-cpp`（`llama-cli` / `llama-server` / `llama-bench`）とオンデマンドランチャー `local-llm`（`pkgs/local-llm/`）を導入。初回に `unsloth/Qwen3.5-4B-GGUF`（`Q4_K_M`、約 2.55 GiB、SHA-256 検証付き）を `~/.cache/local-llm/` へ自動取得し、CPU 物理コア数・`ctx=8192`・KV 量子化 `q8_0`・思考モード既定 OFF（`--thinking` で切替可）で `127.0.0.1:18922` に OpenAI 互換 API（`/v1`）と内蔵 WebUI を起動し、無通信 600 秒で自動停止して RAM を解放する。`local-llm web`（アプリメニュー `Local LLM (Qwen3.5-4B)`）/ `chat` / `ask` / `status` / `stop` に加え、`local-llm acp` で **T3 Code** 向け ACP v1（プローブ時は RAM 0、`qwen3.5:4b` / `qwen3.5:4b-thinking`、`code` / `ask` モード、`/clear` / `/stop` / `/status`）を提供
-- **dsh-TUI** — DeepSeek Harness の TUI（`dsh-tui` / `dst` / `dsh tui`）。Node のグローバル npm（`~/.local/share/npm-global`、`~/.config/npm/npmrc` の `prefix`）へ `npm i -g @deepseek-ai/dsh @deepseek-harness-tui/dsh-tui` で導入し、`pkgs/nodejs-official`（公式 Node 22.19.0）＋ `home/dsh.nix` のラッパーを `home.sessionPath` 先頭に配置して `node-addon-require-builtin` 互換を確保。プロファイルは `~/.local/share/dsh/profiles/{dsh-tui,tui}`（`pnpm` 必須）、日本語化パッチの再適用は `dsh-ja-patch`。モデル利用は `dsh-opencode-bridge` / `GOOGLE_API_KEY`（Gemini） / `NVIDIA_API_KEY`（NVIDIA NIM） / `DEEPSEEK_API_KEY` / `/provider` / `/auth`
+- **Local LLM (`llama.cpp` + `Qwen3.5-4B`)** — `modules/home/agents/local-llm.nix` により `pkgs.llama-cpp`（`llama-cli` / `llama-server` / `llama-bench`）とオンデマンドランチャー `local-llm`（`pkgs/local-llm/`）を導入。初回に `unsloth/Qwen3.5-4B-GGUF`（`Q4_K_M`、約 2.55 GiB、SHA-256 検証付き）を `~/.cache/local-llm/` へ自動取得し、CPU 物理コア数・`ctx=8192`・KV 量子化 `q8_0`・思考モード既定 OFF（`--thinking` で切替可）で `127.0.0.1:18922` に OpenAI 互換 API（`/v1`）と内蔵 WebUI を起動し、無通信 600 秒で自動停止して RAM を解放する。`local-llm web`（アプリメニュー `Local LLM (Qwen3.5-4B)`）/ `chat` / `ask` / `status` / `stop` に加え、`local-llm acp` で **T3 Code** 向け ACP v1（プローブ時は RAM 0、`qwen3.5:4b` / `qwen3.5:4b-thinking`、`code` / `ask` モード、`/clear` / `/stop` / `/status`）を提供
+- **dsh-TUI** — DeepSeek Harness の TUI（`dsh-tui` / `dst` / `dsh tui`）。Node のグローバル npm（`~/.local/share/npm-global`、`~/.config/npm/npmrc` の `prefix`）へ `npm i -g @deepseek-ai/dsh @deepseek-harness-tui/dsh-tui` で導入し、`pkgs/nodejs-official`（公式 Node 22.19.0）＋ `modules/home/agents/dsh.nix` のラッパーを `home.sessionPath` 先頭に配置して `node-addon-require-builtin` 互換を確保。プロファイルは `~/.local/share/dsh/profiles/{dsh-tui,tui}`（`pnpm` 必須）、日本語化パッチの再適用は `dsh-ja-patch`。モデル利用は `dsh-opencode-bridge` / `GOOGLE_API_KEY`（Gemini） / `NVIDIA_API_KEY`（NVIDIA NIM） / `DEEPSEEK_API_KEY` / `/provider` / `/auth`
 - **ChatGPT** — 公式 Linux デスクトップ（Codex 含む、nixpkgs `chatgpt`）。アプリメニュー / `chatgpt`
 - **Node.js / pnpm** — `node` / `npm` / `pnpm`（グローバル npm は `~/.local/share/npm-global`）
 - **Parsec** — `parsec-bin`（Intel VA-API / `intel-media-driver` でハードウェアエンコード）。ホテル等で `-6023/-11010` になるときは Tailscale 経由（下記）
 - **Steam** — `programs.steam.enable`
 - **VirtualBox** — `virtualisation.virtualbox.host.enable`（Extension Pack 有効、`mitac` を `vboxusers` グループへ追加）
-- **ActivityWatch** — `home/activitywatch.nix` で `aw-server`（Web UI: `http://127.0.0.1:5600`）と Hyprland 向け Wayland watcher（`awatcher`、`graphical-session.target` 起動）を常駐。vaio では `home/dosei-aw.nix` が 15 分ごとに YouTube / X の利用区間だけを `~/dosei-aw/out/YYYY-MM-DD.json` へ書き出し、Syncthing（sendonly、folder id `dosei-aw-vaio`）で ubuntu へ送る
-- **WhatPulse** — `pkgs/whatpulse`（7.0.1 AppImage ラッパー）。`home/whatpulse.nix` の `whatpulse.service` でログイン時にトレイ常駐（`--minimized`）し、打鍵・マウス計測のため `mitac` を `input` グループへ追加済み
+- **ActivityWatch** — `modules/home/apps/activitywatch.nix` で `aw-server`（Web UI: `http://127.0.0.1:5600`）と Hyprland 向け Wayland watcher（`awatcher`、`graphical-session.target` 起動）を常駐。vaio では `modules/home/apps/dosei-aw.nix` が 15 分ごとに YouTube / X の利用区間だけを `~/dosei-aw/out/YYYY-MM-DD.json` へ書き出し、Syncthing（sendonly、folder id `dosei-aw-vaio`）で ubuntu へ送る
+- **WhatPulse** — `pkgs/whatpulse`（7.0.1 AppImage ラッパー）。`modules/home/apps/whatpulse.nix` の `whatpulse.service` でログイン時にトレイ常駐（`--minimized`）し、打鍵・マウス計測のため `mitac` を `input` グループへ追加済み
 - **Screenpipe** — `pkgs/screenpipe`（2.7.145 AppImage ラッパー）。画面キャプチャ + OCR + 音声文字起こしのローカル検索タイムライン
 - **Bottles** — Wine プレフィックス管理（一般の Windows アプリ用）。`home.packages`
 - **Vivaldi** — `vivaldi`
 - **Tor Browser** — `tor-browser`
 - **Tilion Fortress** — ローカル版ステルス Chromium エンジン + CLI / MCP（`pkgs/tilion-fortress`：`tilion` / `tilion-mcp` / `tilion-fortress` / `fortress-browser`）。v3 機能を有効化する場合は `tilion activate` でライセンスを取得
 - **Qalculate!** — 高機能関数電卓（Qt GUI `qalculate-qt` + CLI `qalc` / `libqalculate`）
-- **JQuake** — `JQuake` / `jquake`（1.8.4 + `pkgs/jquake` ラッパー。Hyprland/XWayland AWT 修正・更新ダイアログ無効化）。ログイン時に `jquake.service` で常駐し、Hyprland では offscreen `stalonetray` にトレイを保持しつつ `jquake-open` / `jquake-toggle` / `jquake-menu`（チートシート `Super+/` やランナーから起動可）で表示・管理。Colorshell の JQuake ボタンはトグルで、表示中に押すとトレイへ戻す（サービスは常駐）。表示時・警報時はトップバーを残したままワークスペース領域いっぱいに最大化（フルスクリーンにしないため画面暗転なし）＋警報時は `hyprlock` 解除。Ctrl/Alt が押しっぱなしになるのを防ぐため、JQuake への強制フォーカス（Java/AWT の X キーボードグラブと競合して修飾キーの keyup を取りこぼす原因）をやめ、`alter_zorder` で前面化するだけにしている（`home/jquake.nix` / `home/hyprland.nix`）
+- **JQuake** — `JQuake` / `jquake`（1.8.4 + `pkgs/jquake` ラッパー。Hyprland/XWayland AWT 修正・更新ダイアログ無効化）。ログイン時に `jquake.service` で常駐し、Hyprland では offscreen `stalonetray` にトレイを保持しつつ `jquake-open` / `jquake-toggle` / `jquake-menu`（チートシート `Super+/` やランナーから起動可）で表示・管理。Colorshell の JQuake ボタンはトグルで、表示中に押すとトレイへ戻す（サービスは常駐）。表示時・警報時はトップバーを残したままワークスペース領域いっぱいに最大化（フルスクリーンにしないため画面暗転なし）＋警報時は `hyprlock` 解除。Ctrl/Alt が押しっぱなしになるのを防ぐため、JQuake への強制フォーカス（Java/AWT の X キーボードグラブと競合して修飾キーの keyup を取りこぼす原因）をやめ、`alter_zorder` で前面化するだけにしている（`modules/home/apps/jquake.nix` / `modules/home/desktop/hyprland.nix`）
 - **ONLYOFFICE** — `onlyoffice-desktopeditors`（文書・表計算・プレゼン）
 - **Affinity** — 未導入（`affinity-v3` なし。flake 入力も overlay も外してある）。戻すときは次の 3 箇所です。
   1. `flake.nix` の `inputs` に `affinity-nix.url = "github:mrshmllow/affinity-nix";` を足し、`nixpkgs.overlays` の先頭に `inputs.affinity-nix.overlays.default` を戻す
-  2. `home/programs.nix` の `home.packages` に `affinity-v3` を足す
-  3. `modules/nixos/common.nix` の `nix.settings` に `cache.forall.systems` の substituter と公開鍵を戻す（コメントに残してある）
+  2. `modules/home/core/programs.nix` の `home.packages` に `affinity-v3` を足す
+  3. `modules/nixos/core/default.nix` の `nix.settings` に `cache.forall.systems` の substituter と公開鍵を戻す（コメントに残してある）
   Wine ビルドはキャッシュが外れると数時間かかることがあります。RTC が NTP より遅れていると、このキャッシュの証明書エラーで他の取得まで止まります
 - **LocalSend** — LAN ファイル転送（`programs.localsend`、ファイアウォール 53317）
 - **wol-pc** — Wake-on-LAN クライアント（`pkgs/wol-pc` により `github:mitac-31709/wol-pc` をパッケージ化し、`wake-pc` / `wake-pc-relay` / `.desktop` を同梱。依存 `sshpass` / `rofi-prompt` 等をラップ済み）。設定は `WOL_PC_CONFIG` → `/run/agenix/wol-pc-env`（`secrets import-wol`）→ `~/.config/wol-pc/config.env` → `~/Projects/wol-pc/config.env` の順に読み込み、秘密値はストアへ含めない
@@ -370,17 +373,17 @@ flake-update-cursor   # Cursor (nixpkgs-cursor) だけ更新
 - **tmux** — `runbtop <cmd>` で上部に実行出力（約 10 行）、下部に `btop`
 - **Meltype** — Fcitx5 エンジン（日本語／英語の自動打ち分け。縦型候補・意味/翻訳ペイン付き。IME は Meltype のみ）
 - **フォント** — JetBrainsMono Nerd Font（ターミナル／等幅の既定）、Adwaita Sans / Mono（Colorshell・Hyprlock 用）
-- **シークレット管理（agenix × Bitwarden）** — `secrets/*.age` を NixOS（`modules/nixos/secrets.nix`）で `/run/agenix/*` へ復号し、共通マスター鍵 `agenix-master-key` のみを Bitwarden（`rbw`）で保持。`secrets` コマンド（`scripts/secrets-tool.sh`）で管理
+- **シークレット管理（agenix × Bitwarden）** — `secrets/*.age` を NixOS（`modules/nixos/core/secrets.nix`）で `/run/agenix/*` へ復号し、共通マスター鍵 `agenix-master-key` のみを Bitwarden（`rbw`）で保持。`secrets` コマンド（`scripts/secrets-tool.sh`）で管理
 - **暗号化バックアップ** — `restic` + `rclone` で `/home` を Google Drive へ。`agenix` 移行時は `/run/agenix/` 経由で自動無監視実行（未移行時・他端末リカバリ時は Bitwarden `rbw`）。詳細は下記。
 - **デスクトップ** — greetd + tuigreet（Hyprland (UWSM) + **Colorshell**。ログイン画面も受信専用 Lan Mouse 待機）
 - **bootvine** — 起動コンソールに systemd ジョブの依存ツリーを表示（[bootvine](https://codeberg.org/wvhulle/bootvine)、`services.bootvine.enable`）。反映には `rebuild` のあと再起動が必要
-- **起動音（`startup-sound`）** — ログイン時に `startup-sound.service` が歴代 Windows（3.1 / 95 / 98 / 2000 / XP / 7 / 11）・Mac・GameCube・Nintendo Wii・Wii Sports・ブルーアーカイブ・マリオカート8・お風呂が沸きましたチャイム（[お風呂のメロディー集【新新版】](https://youtu.be/alRIEBuUcKk)から抽出した新バージョン中心のノーリツ／リンナイ／パロマ／パーパス／パナソニック／コロナ／日立／トートー／タカラスタンダード／ダイキン／長府の計14種）・原神メインテーマ曲と `~/.local/share/startup-sounds/`（または `home/startup-sounds/`）の音声からランダム再生（`home/startup-sound.nix`）。チートシート `Super+/` や CLI から `startup-sound --list` / `--menu` / `--toggle` が利用可能
+- **起動音（`startup-sound`）** — ログイン時に `startup-sound.service` が歴代 Windows（3.1 / 95 / 98 / 2000 / XP / 7 / 11）・Mac・GameCube・Nintendo Wii・Wii Sports・ブルーアーカイブ・マリオカート8・お風呂が沸きましたチャイム（[お風呂のメロディー集【新新版】](https://youtu.be/alRIEBuUcKk)から抽出した新バージョン中心のノーリツ／リンナイ／パロマ／パーパス／パナソニック／コロナ／日立／トートー／タカラスタンダード／ダイキン／長府の計14種）・原神メインテーマ曲と `~/.local/share/startup-sounds/`（または `modules/home/desktop/startup-sounds/`）の音声からランダム再生（`modules/home/desktop/startup-sound.nix`）。チートシート `Super+/` や CLI から `startup-sound --list` / `--menu` / `--toggle` が利用可能
 - **gui** — ディスプレイ無し時は `cage` で単一 GUI アプリを起動（`gui firefox` など）。引数なしは `apps` を起動
 - **apps** — `fzf` アプリ一覧（`gui` 経由起動）。TTY やシェルから利用可。Hyprland の Super+D は Colorshell Runner
 
 ## X いいね壁紙（vaio のみ）
 
-X（Twitter）でいいねしたイラストを、Hyprland の壁紙に自動で出します（`home/x-likes-wallpaper.nix` / `home/x-likes-wallpaper.sh`）。
+X（Twitter）でいいねしたイラストを、Hyprland の壁紙に自動で出します（`modules/home/desktop/x-likes-wallpaper.nix` / `modules/home/desktop/x-likes-wallpaper.sh`）。
 
 ### しくみ
 
@@ -428,12 +431,12 @@ journalctl --user -u x-likes-wallpaper-sync            # 取得のログ
 - **Ctrl+Super+Space**: Fcitx Trigger（IME 有効 ⇔ 無効。**Super+Space** は Hyprland の Colorshell Runner 用）。グループが Meltype だけなので、どちらもエンジンは Meltype のまま
 - Meltype 内の英数 ⇔ 日本語: **半角/全角**（Fcitx の Trigger には割り当てない。ChatGPT 等 Electron で直接入力に落ちて戻せなくなるのを防ぐ）
 - **z + 記号 / hjkl**: `zl`→`→`、`zh`→`←`、`zj`→`↓`、`zk`→`↑`、`z/`→`・`、`z.`→`…` など（Meltype 1.4+、既定 ON）
-- 学習・設定: `~/.local/share/Meltype`（`home/meltype.nix` が **AppRules** を upsert。エンジンパッチではなくアプリ別設定で制御）
+- 学習・設定: `~/.local/share/Meltype`（`modules/home/apps/meltype.nix` が **AppRules** を upsert。エンジンパッチではなくアプリ別設定で制御）
   - Cursor → **General**（矢印でも日本語維持。Code だと英数に戻る）
   - Ghostty（`com.mitchellh.ghostty`）→ **General** を指定（本家が `Terminal` トレイトを AppRules より優先するため、agy はまだ Code 相当のままになることがある）
   - rofi → Wayland では `program` が空のため、Meltype アドオンが `app="_empty"` とラベルし、AppRules で `Enabled: false`（英語のみ）
 - 詳細設定: `meltype-settings`（または **Fcitx5 設定** `fcitx5-configtool`）
-- プロファイル／config／ClassicUI: NixOS モジュールが生成する INI を、Home Manager が `~/.config/fcitx5/{profile,config,conf/classicui.conf}` へシンボリックリンクする（ClassicUI は本家準拠のダークテーマ `meltype-dark` と縦型候補、パッチ済み `pkgs/meltype` の注記・折り返し意味/翻訳ペインと empty-program ラベルを有効化）。Fcitx は `~/.config` を `/etc/xdg` より先に読むので、古いユーザコピー（`keyboard-jp` や半角/全角 Trigger）が勝たない。リンク先はストアで読み取り専用。変更は `modules/nixos/common.nix` の `i18n.inputMethod.fcitx5.settings`
+- プロファイル／config／ClassicUI: NixOS モジュールが生成する INI を、Home Manager が `~/.config/fcitx5/{profile,config,conf/classicui.conf}` へシンボリックリンクする（ClassicUI は本家準拠のダークテーマ `meltype-dark` と縦型候補、パッチ済み `pkgs/meltype` の注記・折り返し意味/翻訳ペインと empty-program ラベルを有効化）。Fcitx は `~/.config` を `/etc/xdg` より先に読むので、古いユーザコピー（`keyboard-jp` や半角/全角 Trigger）が勝たない。リンク先はストアで読み取り専用。変更は `modules/nixos/core/default.nix` の `i18n.inputMethod.fcitx5.settings`
 - **rofi**: 英語のみ（AppRules `_empty`）+ `wayland-layer = top`
 - **Cursor / ChatGPT** など Electron: `NIXOS_OZONE_WL=1` と Wayland IME フラグ。`ShareInputState=All` でフォーカス間の active/inactive ずれを抑える。適用後はアプリを**完全終了**してから開き直す
 - 適用後: `rebuild` してから **fcitx5 再起動**（例: `fcitx5 -d --replace`）かセッション再ログイン
@@ -456,7 +459,7 @@ journalctl --user -u x-likes-wallpaper-sync            # 取得のログ
 
 仕組み: `builtins.pathExists` は pure 評価では flake の外の絶対パスを読めず、結果は false です。`--impure` のときだけ実在を見て、ある場合だけ `builtins.path` でストアへコピーし `fonts.packages` に足します。第一候補は sans `Hiragino Kaku Gothic ProN` / serif `Hiragino Mincho ProN` のままです。
 
-Niri の Waybar CSS 等が名指しするのは `JetBrainsMono Nerd Font`（Colorshell は Adwaita Sans / Mono と既定の fontconfig フォールバック）だけです。日本語の字形は CSS では指定せず、fontconfig の既定（ヒラギノ、無ければ `Noto Sans CJK JP`）が埋めます。バー表示のためだけに CJK フォントは足していません。
+Colorshell は Adwaita Sans / Mono と既定の fontconfig フォールバックを使います。日本語の字形は CSS では指定せず、fontconfig の既定（ヒラギノ、無ければ `Noto Sans CJK JP`）が埋めます。バー表示のためだけに CJK フォントは足していません。
 
 Nerd Font のアイコンが空白に見える場合: `fc-cache -rf` を実行し、ログアウトして再ログインします。
 
@@ -467,7 +470,7 @@ Nerd Font のアイコンが空白に見える場合: `fc-cache -rf` を実行�
 
 ## タッチパッド
 
-ナチュラルスクロールはオフ（従来型: 指を上 → 内容が上）。キーボード入力中もタッチパッドは有効（`disable_while_typing = false`）。右クリックは **2本指タップ／2本指押し**（`tap_to_click = true` + `clickfinger_behavior = true`）。端を押すソフトボタン領域は使わない。3本指左右スワイプでワークスペースを切り替えられる。VAIO（`.#vaio`）のみ `scroll_factor = 0.6` でスクロール速度をやや抑えている。Hyprland の `input.touchpad`（`home/hyprland.nix`）。
+ナチュラルスクロールはオフ（従来型: 指を上 → 内容が上）。キーボード入力中もタッチパッドは有効（`disable_while_typing = false`）。右クリックは **2本指タップ／2本指押し**（`tap_to_click = true` + `clickfinger_behavior = true`）。端を押すソフトボタン領域は使わない。3本指左右スワイプでワークスペースを切り替えられる。VAIO（`.#vaio`）のみ `scroll_factor = 0.6` でスクロール速度をやや抑えている。Hyprland の `input.touchpad`（`modules/home/desktop/hyprland.nix`）。
 
 ## クリップボード履歴
 
@@ -480,7 +483,7 @@ Nerd Font のアイコンが空白に見える場合: `fc-cache -rf` を実行�
 ### 設計（単一マスター鍵 + NixOS / Home Manager 連携）
 
 - **全端末共通のマスター鍵**: Bitwarden の **`agenix-master-key`** 項目に保存した 1 本の `age` 秘密鍵を、各機体の `/etc/agenix/master.key`（`root:root` / `0400`）へ配置します（`age.identityPaths = [ "/etc/agenix/master.key" ]`）。新端末や SSD 再構築時も `secrets/agenix-rules.nix` の追記・`rekey` なしでそのまま複号できます。
-- **インメモリ複号と権限分離**: `modules/nixos/secrets.nix` が NixOS 起動時に `/run/agenix/*`（`tmpfs`）へ複号します。平文は Nix ストアにも永続ディスクにも書き出されません。ユーザー領域向けの鍵・認証・環境変数は `home/secrets.nix`（Home Manager `osConfig` 参照）が `/run/agenix/*` へ安全にシンボリックリンク／ロードするため、`/etc/agenix/master.key` は **`root` 専用** のまま維持されます。
+- **インメモリ複号と権限分離**: `modules/nixos/core/secrets.nix` が NixOS 起動時に `/run/agenix/*`（`tmpfs`）へ複号します。平文は Nix ストアにも永続ディスクにも書き出されません。ユーザー領域向けの鍵・認証・環境変数は `modules/home/core/secrets.nix`（Home Manager `osConfig` 参照）が `/run/agenix/*` へ安全にシンボリックリンク／ロードするため、`/etc/agenix/master.key` は **`root` 専用** のまま維持されます。
 - **新規フォーク時のブートストラップ安全性**: `builtins.pathExists`（`hasSecretFile`）で宣言しているため、`secrets/*.age` をまだ生成していない初期フォークでもシステム評価が失敗しません。
 
 | 暗号化ファイル (`secrets/`) | 展開先（ランタイム） | 用途 |
@@ -535,14 +538,14 @@ rebuild
 
 ## /home の暗号化バックアップ
 
-`modules/nixos/backup.nix` は、ユーザーのホームと**非シークレットのシステム状態**を暗号化して **Google Drive** へバックアップします。
+`modules/nixos/core/backup.nix` は、ユーザーのホームと**非シークレットのシステム状態**を暗号化して **Google Drive** へバックアップします。
 
-- **restic** — `/home/mitac`（PlatformIO/Arduino/npm/pnpm store や Electron/browser キャッシュ、`.cache`、Steam ランタイム、agenix で管理している秘密情報・`.backup` 残骸等は `modules/nixos/backup.nix` で除外）に加え、agenix で表現できない端末固有状態（Bluetooth ペアリング・Cloudflare WARP 状態）の一時コピー（staged）を暗号化・重複排除してスナップショット保存します（Wi-Fi と Tailscale 鍵は `agenix` に一元化したためバックアップ対象外）。
+- **restic** — `/home/mitac`（PlatformIO/Arduino/npm/pnpm store や Electron/browser キャッシュ、`.cache`、Steam ランタイム、agenix で管理している秘密情報・`.backup` 残骸等は `modules/nixos/core/backup.nix` で除外）に加え、agenix で表現できない端末固有状態（Bluetooth ペアリング・Cloudflare WARP 状態）の一時コピー（staged）を暗号化・重複排除してスナップショット保存します（Wi-Fi と Tailscale 鍵は `agenix` に一元化したためバックアップ対象外）。
   なお、起動・編集で都度書き換わる Writable アプリ設定の一部（Cursor `settings.json` / `argv.json`、Lan Mouse 承認済み指紋、JQuake 設定既定値など）は Flake でも宣言的に再現されるため、`restic` バックアップは「日々の未反映変更や動的状態の保険」として機能します。
 - **rclone** — Google Drive バックエンド（ホスト別 restic リポジトリ: `rclone:gdrive:restic/<host>-home` — `.#chromebook` は `chromebook-home`、`.#vaio` は `vaio-home`。旧単一構成の移行前バックアップは `mitac-home` に残ります）。各端末は共通の `gdrive:` リモートと暗号化鍵を agenix 経由で共有しつつリポジトリ自体が分かれているため、複数端末を同時起動してもロック競合や世代削除（`forget`）の干渉は起きません。
 - **agenix 一元管理** — `services.restic.backups.home` と `backup` CLI は `/run/agenix/restic-home-password` と `/run/agenix/rclone-conf` のみを参照して動作するため、**タイマー実行・CLI ともに `rbw` 解錠や `~/.config/rclone/rclone.conf` の平文保存を要しません**（平文は `/run` のみで、`rclone.conf` は OAuth リフレッシュ対応のため実行時一時ファイルへコピーして使用）。`backup reconnect` で OAuth 再認証した場合も自動で `secrets import-rclone` 経由で `secrets/rclone-conf.age` を更新します。
 
-日次の `systemd` タイマー（`restic-backups-home.timer`）がバックアップを実行し、古いスナップショットを整理します（`--keep-daily 7 --keep-weekly 5 --keep-monthly 12`）。グラフィカルセッションへのログイン中は **Colorshell のトップバー** に進捗（`バックアップ N%`、`$XDG_RUNTIME_DIR/restic-home-status` 経由）が表示され、開始・完了（または失敗）がデスクトップ通知（Colorshell / Niri の Mako）で知らされます。
+日次の `systemd` タイマー（`restic-backups-home.timer`）がバックアップを実行し、古いスナップショットを整理します（`--keep-daily 7 --keep-weekly 5 --keep-monthly 12`）。グラフィカルセッションへのログイン中は **Colorshell のトップバー** に進捗（`バックアップ N%`、`$XDG_RUNTIME_DIR/restic-home-status` 経由）が表示され、開始・完了（または失敗）がデスクトップ通知（Colorshell）で知らされます。
 
 `backup status` はサービス／タイマーの状態と次回実行、Google Drive の使用量とリポジトリ容量（重複排除・圧縮後の実データ）、直近スナップショットの日時・処理時間・ファイル増減・追加データをまとめて表示します。`backup status --full` で systemd 詳細と直近ログも確認できます。
 
@@ -576,8 +579,8 @@ rm -f "$tmp_conf"
 ### 初回セットアップ（秘密情報は平文で git / Nix ストアに含めない）
 
 1. 必要に応じて識別子・設定を確認します。
-   - `home/programs.nix`: `programs.rbw.settings.email` → 自分の Bitwarden メールアドレス。
-   - `modules/nixos/backup.nix`（任意）: `repository`、`paths`。
+   - `modules/home/core/programs.nix`: `programs.rbw.settings.email` → 自分の Bitwarden メールアドレス。
+   - `modules/nixos/core/backup.nix`（任意）: `repository`、`paths`。
 2. **rebuild**: `sudo nixos-rebuild switch --flake .#vaio`（または `.#chromebook`）。
 3. **自分専用の Google Drive OAuth クライアントを作成**（必須: rclone 共有の `client_id` は 2026 年に廃止予定であり、共有クォータでは復元が極端に遅くなるため）。[Making your own client_id](https://rclone.org/drive/#making-your-own-client-id) も参照してください。
    1. [Google Cloud Console](https://console.cloud.google.com/) → 新規プロジェクトを作成（例: `rclone-mitac`）。
@@ -651,7 +654,7 @@ rm -f "$tmp_conf"
 `gdrive:` リモートまたは暗号化パスワードが未設定の場合は、対話確認（`[Y/n]`）のうえで **Bitwarden（`rbw`）からの自動取得**を行います（`RESTORE_NO_RBW=1` で `rbw` を使わず最初から手動入力にすることもできます）。
 
 1. **Bitwarden（`rbw`）の自動構成・ログイン／ロック解除・同期**
-   - `rbw` が未設定ならメールアドレス（`RBW_EMAIL`、既定 `mitac31709@gmail.com`）、公式 EU クラウドのエンドポイント（`home/programs.nix` と同一、`RBW_BASE_URL` 等で変更可）、および `pinentry`（GUI は `pinentry-qt`、非 GUI は `pinentry-curses`）を自動設定してから `rbw login && rbw unlock` と `rbw sync` を実行します（端末初回登録が必要な場合は回復メニューの `[r]` で `rbw register` → Personal API Key を入力可能）。
+   - `rbw` が未設定ならメールアドレス（`RBW_EMAIL`、既定 `mitac31709@gmail.com`）、公式 EU クラウドのエンドポイント（`modules/home/core/programs.nix` と同一、`RBW_BASE_URL` 等で変更可）、および `pinentry`（GUI は `pinentry-qt`、非 GUI は `pinentry-curses`）を自動設定してから `rbw login && rbw unlock` と `rbw sync` を実行します（端末初回登録が必要な場合は回復メニューの `[r]` で `rbw register` → Personal API Key を入力可能）。
 2. **`restic-home`（環境変数 `RBW_ITEM` で変更可）からの自動読込**
    - **暗号化パスワード**: パスワード欄を自動取得し、そのまま restic リポジトリの検証に使用します。
    - **Google Drive OAuth**: カスタムフィールド（優先）またはメモ欄（`key: value` / `key = value` 形式）から `client_id`・`client_secret`・`refresh_token`（または `token` JSON）を読み取ります。3 項目すべてが揃っていれば復元用 `rclone.conf`（権限 `0600`）を無操作で自動生成します。
@@ -749,13 +752,13 @@ restic restore latest \
 
 | パス | 役割 |
 |------|------|
-| `home/nvim/init.lua` | `config.lazy` の読み込み |
-| `home/nvim/lua/config/` | options / keymaps / autocmds / lazy セットアップ |
-| `home/nvim/lua/plugins/` | 追加・上書き用のプラグイン仕様（`nix.lua` で Mason 無効化） |
+| `modules/home/core/nvim/init.lua` | `config.lazy` の読み込み |
+| `modules/home/core/nvim/lua/config/` | options / keymaps / autocmds / lazy セットアップ |
+| `modules/home/core/nvim/lua/plugins/` | 追加・上書き用のプラグイン仕様（`nix.lua` で Mason 無効化） |
 
-- **lazy.nvim** と LazyVim のコアプラグインは `pkgs.vimPlugins` を `linkFarm` したディレクトリ（`home/lazy-plugins.nix`）。lazy の `dev.path` がそこを見る。`dev.fallback` はオフ、`install.missing` もオフなので、起動時に git clone しない
+- **lazy.nvim** と LazyVim のコアプラグインは `pkgs.vimPlugins` を `linkFarm` したディレクトリ（`modules/home/core/lazy-plugins.nix`）。lazy の `dev.path` がそこを見る。`dev.fallback` はオフ、`install.missing` もオフなので、起動時に git clone しない
 - バージョンは nixpkgs のピン（`flake.lock`）で決まる。`lazy-lock.json` はローカルプラグインを記録しない。パスは読み取り専用の `~/.config/nvim` を避けて `~/.local/state/nvim/lazy-lock.json` のまま
-- treesitter のパーサは `nvim-treesitter.withPlugins` の `parser/*.so` を `install_dir`（`~/.local/share/nvim/nix/treesitter`）に置く。LazyVim はそこにある言語を `TS.install` しない。言語を足すときは `home/lazy-plugins.nix` のリストを変える
+- treesitter のパーサは `nvim-treesitter.withPlugins` の `parser/*.so` を `install_dir`（`~/.local/share/nvim/nix/treesitter`）に置く。LazyVim はそこにある言語を `TS.install` しない。言語を足すときは `modules/home/core/lazy-plugins.nix` のリストを変える
 - LSP / formatter は Mason ではなく `programs.neovim.extraPackages`（`lua-language-server`、`stylua`、`ripgrep`、`fd`）。Mason は無効のまま
 
 ## VAIO（Intel 第8世代以降）
@@ -764,7 +767,7 @@ restic restore latest \
 |------|------|
 | Flake ターゲット | `.#vaio`（`hosts/vaio/default.nix`。ホスト名 `vaio` / バックアップ先 `vaio-home`） |
 | CPU / GPU | Intel 第8世代以降（Core i / Core Ultra iGPU）。`intel-media-driver` + `LIBVA_DRIVER_NAME=iHD` + `sof-firmware`（`modules/nixos/laptop/graphics.nix`） |
-| オーディオ | **PipeWire + WirePlumber**（ALSA / 32bit ALSA / `pipewire-pulse` / JACK 互換）+ Bluetooth（`modules/nixos/vaio/audio.nix`）。Chromebook 用の PulseAudio / `hw:0,0` 固定・`max98373` ミキサは不使用 |
+| オーディオ | **PipeWire + WirePlumber**（ALSA / 32bit ALSA / `pipewire-pulse` / JACK 互換）+ Bluetooth（`modules/nixos/hardware/vaio/audio.nix`）。Chromebook 用の PulseAudio / `hw:0,0` 固定・`max98373` ミキサは不使用 |
 | キーボード・OOM | `keyd` により **Ctrl+Alt+Del**（**Ctrl+Alt+Backspace** も可）で手動 OOM killer（SysRq-f）＋ libinput 内部キーボード扱い。Chromebook 用 `cros` 最上段変換は適用しないため、`F1`–`F12` は通常のファンクションキーとして動作（`modules/nixos/laptop/input.nix`） |
 | 電源・コード | `zram`（100% / zstd）・`thermald`・`auto-cpufreq`・`power-chords`（全 `"Power Button"` ACPI ノードを監視: 短押し=suspend / 長押し≈2.5s=poweroff / **電源+F1=強制ログアウト** / **電源+F2=再起動**）。Ice Lake eDP は `i915.enable_psr=0` `i915.enable_dc=0`（flip 張り付き＝偽 iowait 回避）。Chromebook 専用 `/dev/cros_ec` Type-C 制御はロードしない |
 | バックライト | Colorshell / `brightnessctl` はデバイス名固定なし（`intel_backlight` 等を自動検出） |
@@ -811,7 +814,7 @@ SOF（Tiger Lake）では PipeWire の ALSA バックエンドが `Broken pipe` 
 
 対策:
 
-- **音声は PulseAudio**（PipeWire はデスクトップ用のみ）。設定は `modules/nixos/chromebook/audio.nix`
+- **音声は PulseAudio**（PipeWire はデスクトップ用のみ）。設定は `modules/nixos/hardware/chromebook/audio.nix`
 - sof-rt5682 は UCM Mic/DMIC 探索で `module-alsa-card` が落ちるため、**`hw:0,0`（Speaker）/ `hw:0,1`（Headset mic）を直接**バインド（`module-udev-detect` は無効）
 - `chromebook-alsactl-init` / レジュームに `ALSA_CONFIG_UCM2`（cros マージ + `sofrt5682` エイリアス）を明示。これがないと `alsactl init` が毎回 -2 になる
 - 起動／レジューム時に `alsactl init` + `chromebook-speaker-levels apply`（max98373 Digital/Spk）
@@ -866,7 +869,7 @@ ts-home-routes off        # 帰宅後は必ず off（オンのまま自宅 Wi-Fi
 
 ## RedMagic / Android オフロード（`phone` CLI・scrcpy・仮想ゲームパッド）
 
-高性能な Android スマホ（RedMagic 想定・非 root + F-Droid 版 Termux）を USB（ADB 優先）＋ Tailscale（無線フォールバック）で接続し、ローカル LLM 推論・`ffmpeg`/Python 計算・仮想ディスプレイ・120fps 低遅延ゲーミングをオフロードする構成です（`home/android-offload.nix`、`scripts/phone-offload.sh`、`scripts/termux/setup-redmagic.sh`、`modules/nixos/common.nix`）。
+高性能な Android スマホ（RedMagic 想定・非 root + F-Droid 版 Termux）を USB（ADB 優先）＋ Tailscale（無線フォールバック）で接続し、ローカル LLM 推論・`ffmpeg`/Python 計算・仮想ディスプレイ・120fps 低遅延ゲーミングをオフロードする構成です（`modules/home/apps/android-offload.nix`、`scripts/phone-offload.sh`、`scripts/termux/setup-redmagic.sh`、`modules/nixos/core/default.nix`）。
 
 ### 初回セットアップ（RedMagic 側・非 root）
 
@@ -899,42 +902,46 @@ ts-home-routes off        # 帰宅後は必ず off（オンのまま自宅 Wi-Fi
 ## 構成
 
 ```
-flake.nix
+flake.nix                         # hosts/ の下を自動でホストにする（docs/architecture.md）
+overlays/default.nix              # 自作パッケージ・.deb・nixpkgs 上書きの overlay
+modules/nixos/profiles/workstation.nix # core + desktop + laptop + backup 等をまとめたプロファイル
+modules/nixos/core/features.nix   # mitac.features.*（activitywatch / whatpulse / jquake / localLlm の切り替え）
+scripts/eval-hosts.sh             # 全ホストの toplevel .drv を出す（リファクタ前後の比較用）
 lib/machine.nix                   # 作業コピー・フォールバックホスト・ヒラギノパス設定
 lib/lan-mouse.nix                 # Lan Mouse 公開指紋・端末間クライアント配置（vaio → chromebook）
 lib/theme.nix                     # Nocturne Slate 統一デザインシステム（配色・フォント・角丸・決定論的壁紙生成）
 secrets/                          # agenix 暗号化ファイル（*.age）、公開鍵（*.pub / master-pubkey.txt）、agenix-rules.nix
 hosts/chromebook/                 # delbin Chromebook エントリ + hardware-configuration.nix
 hosts/vaio/                       # VAIO エントリ + hardware-configuration.nix（要実機生成）
-modules/nixos/common.nix          # locale、ユーザー、Meltype/Fcitx5、フォント
-modules/nixos/secrets.nix         # agenix 複号設定、nm-agenix-profiles、Tailscale authKeyFile
-modules/nixos/remote-builder.nix  # wsl-builder リモートビルダー設定（agenix 経由）
-modules/nixos/desktop.nix         # hyprland + greetd + console-gui + portals + XKB/印刷
-modules/nixos/hyprland.nix        # Hyprland (UWSM) システム側（セッション変数・hyprlock・greetd 既定セッション等）
-modules/nixos/greetd.nix          # tuigreet（fullscreen foot + 最小 Hyprland 上）+ 受信専用 Lan Mouse
-modules/nixos/console-gui.nix     # gui / apps（cage 単一アプリ起動・CLI ランチャー等）
-modules/nixos/laptop.nix          # ノート PC 共通ハードウェア集約（./laptop/*）
+modules/nixos/core/default.nix          # locale、ユーザー、Meltype/Fcitx5、フォント
+modules/nixos/core/secrets.nix         # agenix 複号設定、nm-agenix-profiles、Tailscale authKeyFile
+modules/nixos/core/remote-builder.nix  # wsl-builder リモートビルダー設定（agenix 経由）
+modules/nixos/desktop/default.nix         # hyprland + greetd + console-gui + portals + XKB/印刷
+modules/nixos/desktop/hyprland.nix        # Hyprland (UWSM) システム側（セッション変数・hyprlock・greetd 既定セッション等）
+modules/nixos/desktop/greetd.nix          # tuigreet（fullscreen foot + 最小 Hyprland 上）+ 受信専用 Lan Mouse
+modules/nixos/desktop/console-gui.nix     # gui / apps（cage 単一アプリ起動・CLI ランチャー等）
+modules/nixos/laptop/default.nix          # ノート PC 共通ハードウェア集約（同じディレクトリの *.nix を読む）
 modules/nixos/laptop/             # graphics（Intel iHD + SOF + i915.enable_psr=0/dc=0）/ input（keyd OOM）/ power（zram + thermald + power-profiles-daemon + power-chords）
-modules/nixos/vaio.nix            # VAIO 固有集約（./vaio/*）
-modules/nixos/vaio/               # audio（PipeWire + WirePlumber + Bluetooth）/ power
-modules/nixos/chromebook.nix      # delbin Chromebook 固有集約（./chromebook/*）
-modules/nixos/chromebook/         # audio（PulseAudio + UCM）/ power（Type-C EC）/ input（cros keyd + Flip）
-modules/nixos/backup.nix          # 暗号化 /home → Google Drive バックアップ（agenix / restic / rclone）
-modules/nixos/release.nix         # system.nixos.tags（世代ラベルのスラッグ）
-home/mitac.nix                    # HM エントリ（identity + imports）
-home/local-llm.nix                # llama.cpp + Qwen3.5-4B オンデマンド管理（local-llm / WebUI）
-home/hermes.nix                   # Hermes Agent CLI + ACP（flake 入力 hermes-agent）
-home/secrets.nix                  # agenix ユーザーシークレット連携（~/.ssh / ~/.config/gh / user-env）
-home/flake-tools.nix              # repoPath / flakeHost / scripts（secrets・flake-update 等）
-home/shell.nix                    # bash エイリアス / atuin / rebuild / audio-panic / runbtop
-home/programs.nix                 # git / rbw / neovim / rofi / ghostty / mime / 共通パッケージ（T3 Code 含む）
-home/startup-sound.nix            # ランダム起動音（startup-sound.service / Colorshell・Rofi 管理 / プリセット・同梱音源）
-home/startup-sounds/              # 起動音の宣言的ローカル追加置き場（ブルアカ・マリオカート8 等、README 参照）
-home/capsomnia.nix                # Capsomnia ユーザー常駐デーモン（capsomniad.service）
-home/lazy-plugins.nix             # nixpkgs 由来 LazyVim プラグイン + treesitter パーサ
-home/clipboard.nix                # cliphist + clipboard-history
-home/hyprland.nix                 # Hyprland Lua 設定（Colorshell/hyprpaper/hyprlock/hypridle・Hyprshell・polkit・チートシート）
-home/nvim/
+modules/nixos/hardware/vaio/default.nix            # VAIO 固有集約（同じディレクトリの *.nix を読む）
+modules/nixos/hardware/vaio/               # audio（PipeWire + WirePlumber + Bluetooth）/ power
+modules/nixos/hardware/chromebook/default.nix      # delbin Chromebook 固有集約（同じディレクトリの *.nix を読む）
+modules/nixos/hardware/chromebook/         # audio（PulseAudio + UCM）/ power（Type-C EC）/ input（cros keyd + Flip）
+modules/nixos/core/backup.nix          # 暗号化 /home → Google Drive バックアップ（agenix / restic / rclone）
+modules/nixos/core/release.nix         # system.nixos.tags（世代ラベルのスラッグ）
+modules/home/default.nix                    # HM エントリ（identity + imports）
+modules/home/agents/local-llm.nix                # llama.cpp + Qwen3.5-4B オンデマンド管理（local-llm / WebUI）
+modules/home/agents/hermes.nix                   # Hermes Agent CLI + ACP（flake 入力 hermes-agent）
+modules/home/core/secrets.nix                  # agenix ユーザーシークレット連携（~/.ssh / ~/.config/gh / user-env）
+modules/home/core/flake-tools.nix              # repoPath / flakeHost / scripts（secrets・flake-update 等）
+modules/home/core/shell.nix                    # bash エイリアス / atuin / rebuild / audio-panic / runbtop
+modules/home/core/programs.nix                 # git / rbw / neovim / rofi / ghostty / mime / 共通パッケージ（T3 Code 含む）
+modules/home/desktop/startup-sound.nix            # ランダム起動音（startup-sound.service / Colorshell・Rofi 管理 / プリセット・同梱音源）
+modules/home/desktop/startup-sounds/              # 起動音の宣言的ローカル追加置き場（ブルアカ・マリオカート8 等、README 参照）
+modules/home/desktop/capsomnia.nix                # Capsomnia ユーザー常駐デーモン（capsomniad.service）
+modules/home/core/lazy-plugins.nix             # nixpkgs 由来 LazyVim プラグイン + treesitter パーサ
+modules/home/desktop/clipboard.nix                # cliphist + clipboard-history
+modules/home/desktop/hyprland.nix                 # Hyprland Lua 設定（Colorshell/hyprpaper/hyprlock/hypridle・Hyprshell・polkit・チートシート）
+modules/home/core/nvim/
 pkgs/local-llm/                     # local-llm CLI / オンデマンド llama-server マネージャ・T3 Code ACP (Go)
 scripts/secrets-tool.sh           # secrets CLI（init / bootstrap / import / edit / rekey / check）
 scripts/restore-on-nixos.sh       # 実機復元（--from / --new-device / --agenix-only）

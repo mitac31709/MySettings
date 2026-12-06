@@ -1,7 +1,7 @@
 # Headless Raspberry Pi 5 server profile (no desktop, no lightdm, no rpi-connect, no CUPS).
 {
-  config,
   lib,
+  options,
   pkgs,
   flakeTarget ? "raspberrypi",
   ...
@@ -17,11 +17,22 @@
     ./campus-apload.nix
     ./monitoring.nix
     ./shimesaba.nix
+    ./backup.nix
   ];
 
   networking.hostName = lib.mkDefault flakeTarget;
 
-  time.timeZone = "Asia/Tokyo";
+  # /tmp in RAM: fewer small writes to the SD card, and it is cleared on every boot.
+  # 1 GiB cap of 7.9 GiB RAM (tmpfs only uses what is stored; /tmp holds about 72 KiB today).
+  # nix builds work under /tmp by default, so point build-dir at the disk (/var/tmp)
+  # so a large local build cannot hit the 1 GiB cap. nix.settings.build-dir exists in Nix 2.34.
+  boot.tmp = {
+    useTmpfs = true;
+    tmpfsSize = "1G";
+  };
+  nix.settings.build-dir = "/var/tmp/nix-build";
+  systemd.tmpfiles.rules = [ "d /var/tmp/nix-build 0700 root root 7d" ];
+
   # Matches live /etc/systemd/timesyncd.conf.d/10-campus-ntp.conf.
   services.timesyncd = {
     enable = true;
@@ -53,10 +64,24 @@
   hardware.bluetooth.enable = false;
 
   # Cap journald disk usage (the 28.8GB SD card previously accumulated ~2.1GB of journals).
-  services.journald.extraConfig = ''
-    SystemMaxUse=200M
-    RuntimeMaxUse=50M
-  '';
+  # Newer nixpkgs removed services.journald.extraConfig in favor of
+  # services.journald.settings; pick whichever this nixpkgs has, so a future
+  # nixos-raspberrypi bump does not fail to evaluate here.
+  services.journald =
+    if options.services.journald ? settings then
+      {
+        settings.Journal = {
+          SystemMaxUse = "200M";
+          RuntimeMaxUse = "50M";
+        };
+      }
+    else
+      {
+        extraConfig = ''
+          SystemMaxUse=200M
+          RuntimeMaxUse=50M
+        '';
+      };
 
   # Japanese font for matplotlib charts (campus-apload-final).
   fonts.packages = [ pkgs.noto-fonts-cjk-sans ];
@@ -66,26 +91,10 @@
   # security.pki.certificateFiles = [ ./burp-ca.crt ];
 
   nix.settings = {
-    experimental-features = [
-      "nix-command"
-      "flakes"
-    ];
     trusted-users = [
       "root"
       "@wheel"
     ];
-    auto-optimise-store = true;
-  };
-
-  nix.gc = {
-    automatic = true;
-    dates = "weekly";
-    options = "--delete-older-than 14d";
-  };
-
-  environment.shellAliases = {
-    generations = "nixos-rebuild list-generations";
-    rebuild = "sudo nixos-rebuild switch --flake /home/mitac/MySettings/servers#${config.networking.hostName}";
   };
 
   environment.systemPackages = with pkgs; [

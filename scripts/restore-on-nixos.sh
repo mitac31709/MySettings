@@ -53,7 +53,7 @@ EXTRACT_DIR 指定時（未作成の絶対パス）:
 Bitwarden (rbw) 自動入力とフォールバック:
   - gdrive: リモートまたは暗号化パスワードが未設定の場合、Bitwarden の項目
     'restic-home'（RBW_ITEM で変更可）から自動取得を試みます。
-  - rbw が未設定なら公式 EU クラウド（home/programs.nix と同じ設定。
+  - rbw が未設定なら公式 EU クラウド（modules/home/core/programs.nix と同じ設定。
     メール既定: mitac31709@gmail.com、pinentry は GUI で pinentry-qt /
     非 GUI で pinentry-curses）を自動設定してからログイン／ロック解除します。
   - 項目 'restic-home' のパスワード欄を restic 暗号化パスワードとして使用し、

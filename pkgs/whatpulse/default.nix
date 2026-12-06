@@ -1,7 +1,7 @@
 # WhatPulse Linux desktop client (official AppImage, wrapped with appimageTools).
 #
 # Keystroke & mouse counting on Wayland requires membership in the `input` group
-# (configured in modules/nixos/common.nix). Network traffic stats require the
+# (configured in modules/nixos/core/default.nix). Network traffic stats require the
 # companion `whatpulse-pcap-service` systemd unit.
 {
   lib,
