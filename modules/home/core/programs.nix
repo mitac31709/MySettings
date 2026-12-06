@@ -601,6 +601,43 @@ in
     };
   };
 
+  # Seed FSearch config once if missing so GUI edits persist while NixOS paths
+  # like /nix/store stay excluded by default.
+  home.activation.initFsearchConf =
+    let
+      fsearchDefaultConf = pkgs.writeText "fsearch.conf" ''
+        [Database]
+        update_database_on_launch=true
+        update_database_every=true
+        update_database_every_hours=0
+        update_database_every_minutes=15
+        exclude_hidden_files_and_folders=false
+        follow_symbolic_links=false
+        location_1=${config.home.homeDirectory}
+        location_enabled_1=true
+        location_update_1=true
+        location_one_filesystem_1=false
+        exclude_location_1=/proc
+        exclude_location_enabled_1=true
+        exclude_location_2=/sys
+        exclude_location_enabled_2=true
+        exclude_location_3=/nix/store
+        exclude_location_enabled_3=true
+        exclude_location_4=/run
+        exclude_location_enabled_4=true
+        exclude_location_5=/tmp
+        exclude_location_enabled_5=true
+        exclude_location_6=/dev
+        exclude_location_enabled_6=true
+      '';
+    in
+    lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+      fsearch_conf="${config.xdg.configHome}/fsearch/fsearch.conf"
+      if [ ! -e "$fsearch_conf" ]; then
+        install -Dm644 ${fsearchDefaultConf} "$fsearch_conf"
+      fi
+    '';
+
   home.packages =
     with pkgs;
     [
@@ -659,6 +696,8 @@ in
       tmux
       ripgrep
       fd
+      # Everything-like GTK3 file search GUI (config seeded via initFsearchConf).
+      fsearch
       trayscale
       vivaldi
       # Tor Browser Bundle (not the tor daemon alone).
