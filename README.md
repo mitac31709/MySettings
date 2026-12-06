@@ -37,7 +37,7 @@
 | 電源・ログアウトメニュー | **Super+X** | **Colorshell Logout Menu** |
 | コマンド実行（一時） | **Super+P** | **rofi**（`-show run`：Enter で即実行／Shift+Enter で端末実行） |
 | 端末 | **Ctrl+Alt+T** / **Super+Return** | **Ghostty** |
-| 新規仮想デスクトップ | **Super+N** | 未使用最小番号の空きワークスペースへ移動 |
+| 新規仮想デスクトップ | **Super+N** / **Super+Shift+N** | 未使用最小番号の空きワークスペースへ移動／アクティブウィンドウを移動 |
 | ファイルマネージャ | **Super+E** / **Super+Shift+E** | **Yazi**（Ghostty 内） / **Nemo**（GUI ファイラー） |
 | ロック | **Super+L** | **hyprlock**（Colorshell 標準テーマ・pywal16 連動） |
 | クリップボード履歴 | **Super+V** | **cliphist** + rofi（Colorshell Runner の `>` からも検索可） |

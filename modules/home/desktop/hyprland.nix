@@ -431,23 +431,35 @@ let
   '';
   # Super+N: switch to the lowest unused numbered workspace (no-op if current
   # workspace is already empty, ignoring pinned floating windows).
+  # Super+Shift+N (`--move`): move the active window to that workspace and follow it.
   newWorkspace = pkgs.writeShellApplication {
     name = "hypr-new-workspace";
     runtimeInputs = [
       pkgs.jq
     ];
     text = ''
-      cur_id="$(${hyprctlBin} -j activeworkspace | jq -r '.id // empty')"
-      if [ -n "$cur_id" ] && [ "$cur_id" -gt 0 ]; then
-        non_pinned="$(
-          ${hyprctlBin} -j clients | jq --argjson id "$cur_id" '
-            [ .[] | select(.workspace.id == $id and (.pinned | not)) ] | length
-          '
-        )"
-        if [ "$non_pinned" = "0" ]; then
-          exit 0
+      mode="focus"
+      if [ "''${1:-}" = "--move" ]; then
+        mode="move"
+      fi
+
+      if [ "$mode" = "move" ]; then
+        active_addr="$(${hyprctlBin} -j activewindow | jq -r '.address // empty')"
+        [ -n "$active_addr" ] || exit 0
+      else
+        cur_id="$(${hyprctlBin} -j activeworkspace | jq -r '.id // empty')"
+        if [ -n "$cur_id" ] && [ "$cur_id" -gt 0 ]; then
+          non_pinned="$(
+            ${hyprctlBin} -j clients | jq --argjson id "$cur_id" '
+              [ .[] | select(.workspace.id == $id and (.pinned | not)) ] | length
+            '
+          )"
+          if [ "$non_pinned" = "0" ]; then
+            exit 0
+          fi
         fi
       fi
+
       next_num="$(
         ${hyprctlBin} -j workspaces | jq -r '
           ([ .[] | .id | select(. != null and . > 0) ]) as $used |
@@ -455,7 +467,11 @@ let
         '
       )"
       [ -n "$next_num" ] || exit 0
-      exec ${hyprctlBin} dispatch "hl.dsp.focus({ workspace = $next_num })"
+      if [ "$mode" = "move" ]; then
+        exec ${hyprctlBin} dispatch "hl.dsp.window.move({ workspace = $next_num })"
+      else
+        exec ${hyprctlBin} dispatch "hl.dsp.focus({ workspace = $next_num })"
+      fi
     '';
   };
   openYazi = "${ghosttyBin} -e ${yaziBin}";
@@ -969,8 +985,8 @@ let
     }
     {
       section = "ウィンドウ・WS";
-      label = "新しい空き WS へ移動";
-      keys = "Super+N";
+      label = "新しい空き WS へ移動 / ウィンドウ移動";
+      keys = "Super+N / Super+Shift+N";
     }
     {
       section = "ウィンドウ・WS";
@@ -2923,6 +2939,7 @@ in
       hl.bind(mod .. " + X",         hl.dsp.exec_cmd(${builtins.toJSON "${colorshellBin} toggle -w logout-menu"}), { dont_inhibit = true })
       hl.bind(mod .. " + P",         hl.dsp.exec_cmd(${builtins.toJSON "${rofiRunner}"}), { dont_inhibit = true })
       hl.bind(mod .. " + N",         hl.dsp.exec_cmd(${builtins.toJSON (lib.getExe newWorkspace)}), { dont_inhibit = true })
+      hl.bind(mod .. " + SHIFT + N", hl.dsp.exec_cmd(${builtins.toJSON "${lib.getExe newWorkspace} --move"}), { dont_inhibit = true })
       hl.bind(mod .. " + E",         hl.dsp.exec_cmd(${builtins.toJSON openYazi}))
       hl.bind(mod .. " + SHIFT + E", hl.dsp.exec_cmd(${builtins.toJSON nemoBin}))
       hl.bind(mod .. " + V",         hl.dsp.exec_cmd("clipboard-history"))

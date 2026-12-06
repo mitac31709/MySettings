@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "rearch" ];
+  system.nixos.tags = [ "move-to-new-ws" ];
 }
