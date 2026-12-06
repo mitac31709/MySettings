@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "hyprlock-fast" ];
+  system.nixos.tags = [ "dosei-aw" ];
 }
