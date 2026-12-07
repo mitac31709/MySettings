@@ -282,6 +282,7 @@ restore_system_state() {
     fi
     run_sudo mkdir -p -- "$dest"
     run_sudo chmod 700 -- "$dest"
+    run_sudo find "$dest" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +
     run_sudo cp -a --remove-destination -- "${src_dir}/." "${dest}/"
     run_sudo chown -R root:root -- "$dest"
     if [[ -n $fmode ]]; then
@@ -1718,6 +1719,69 @@ cancel_staged_restore() {
   fi
 }
 
+_clean_dir_walk() {
+  local root_dir=$1 rel_prefix=$2
+  shift 2
+  local -a preserve_rels=("$@")
+  local cur_dir="$root_dir"
+  if [[ -n $rel_prefix ]]; then
+    cur_dir="${root_dir}/${rel_prefix}"
+  fi
+  [[ -d $cur_dir && ! -L $cur_dir ]] || return 0
+
+  local orig_mode=""
+  if [[ ! -w $cur_dir ]]; then
+    orig_mode=$(stat -c '%a' -- "$cur_dir")
+    chmod u+rwx -- "$cur_dir"
+  fi
+
+  local entry name rel p exact is_ancestor
+  while IFS= read -r -d '' entry; do
+    name=$(basename -- "$entry")
+    if [[ -n $rel_prefix ]]; then
+      rel="${rel_prefix}/${name}"
+    else
+      rel="$name"
+    fi
+
+    exact=0
+    is_ancestor=0
+    for p in ${preserve_rels[@]+"${preserve_rels[@]}"}; do
+      [[ -n $p ]] || continue
+      if [[ $rel == "$p" ]]; then
+        exact=1
+        break
+      elif [[ $p == "${rel}/"* ]]; then
+        is_ancestor=1
+      fi
+    done
+
+    if (( exact == 1 )); then
+      continue
+    elif (( is_ancestor == 1 )) && [[ -d $entry && ! -L $entry ]]; then
+      _clean_dir_walk "$root_dir" "$rel" ${preserve_rels[@]+"${preserve_rels[@]}"}
+    else
+      if [[ -d $entry && ! -L $entry ]]; then
+        chmod -R u+rwx -- "$entry" 2>/dev/null || true
+      fi
+      rm -rf -- "$entry"
+    fi
+  done < <(find "$cur_dir" -mindepth 1 -maxdepth 1 -print0)
+
+  if [[ -n $orig_mode ]]; then
+    chmod "$orig_mode" -- "$cur_dir"
+  fi
+}
+
+clean_dir_preserving_paths() {
+  local root_dir=${1%/}
+  shift
+  local -a preserve_rels=("$@")
+  [[ -n $root_dir && $root_dir == /* && $root_dir != / && -d $root_dir ]] ||
+    fail "clean_dir_preserving_paths: 不正な対象ディレクトリです: ${root_dir:-<empty>}"
+  _clean_dir_walk "$root_dir" "" ${preserve_rels[@]+"${preserve_rels[@]}"}
+}
+
 apply_staged_restore() {
   local root_prefix=${1%/}
   local state_dir=${RESTORE_STATE_DIR%/}
@@ -1760,6 +1824,20 @@ apply_staged_restore() {
 
   printf 'mitac-restore-apply: 予約済み復元を適用します (snapshot: %s, stage: %s)\n' "$snapshot_id" "$stage_dir"
   if [[ -d "${stage_dir}/home/mitac" ]]; then
+    local -a preserve_rels=()
+    if [[ $stage_dir == "${target_home}/"* ]]; then
+      preserve_rels+=("${stage_dir#"${target_home}/"}")
+    fi
+    if [[ $new_device_str == "1" ]]; then
+      if [[ ! -e "${stage_dir}/home/mitac/MySettings" && ! -L "${stage_dir}/home/mitac/MySettings" ]]; then
+        preserve_rels+=("MySettings")
+      fi
+      preserve_rels+=(".config/rbw" ".local/share/rbw" ".cache/rbw")
+    fi
+    if [[ -d $target_home ]]; then
+      printf 'mitac-restore-apply: %s 内の不要な既存ファイルを削除しています...\n' "$target_home"
+      clean_dir_preserving_paths "$target_home" ${preserve_rels[@]+"${preserve_rels[@]}"}
+    fi
     move_tree "${stage_dir}/home/mitac" "$target_home" "$stage_dir" "$run_as_user"
   fi
 

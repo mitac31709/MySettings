@@ -697,7 +697,7 @@ backup full-restore --status
 backup full-restore --cancel
 ```
 
-`backup full-restore` は現行の `/home/mitac` に触れず一時領域へ展開・`--verify`・`--new-device` 初期化と agenix 鍵／ヒラギノフォントの先行配置を行ったあと、既定で `nh os boot`（または `nixos-rebuild boot`）を実行して次回起動世代を登録し、成功後に `/var/lib/mitac-restore/pending.json` を確定します（ビルドを省略したい場合は `--no-rebuild`）。次回起動時に新しい NixOS 世代で起動し、`mitac-restore-apply.service`（`Type=oneshot`）が `home-manager-mitac.service`・`greetd`・`bluetooth`・`cloudflare-warp` より先に数秒でステージを反映し、直後の `home-manager-mitac.service` がシンボリックリンクの整合も自動修復します（既存の agenix `/run/agenix/restic-home-password`・`/run/agenix/rclone-conf` がある環境では `rbw` 解錠も不要です）。
+`backup full-restore` は現行の `/home/mitac` に触れず一時領域へ展開・`--verify`・`--new-device` 初期化と agenix 鍵／ヒラギノフォントの先行配置を行ったあと、既定で `nh os boot`（または `nixos-rebuild boot`）を実行して次回起動世代を登録し、成功後に `/var/lib/mitac-restore/pending.json` を確定します（ビルドを省略したい場合は `--no-rebuild`）。次回起動時に新しい NixOS 世代で起動し、`mitac-restore-apply.service`（`Type=oneshot`）が `home-manager-mitac.service`・`greetd`・`bluetooth`・`cloudflare-warp` より先に、初期設定時などに作られた既存の不要ファイルを削除（`--new-device` 時は既存の `~/MySettings` と `rbw` 設定のみ保持）してからステージを反映し、直後の `home-manager-mitac.service` がシンボリックリンクの整合も自動修復します（既存の agenix `/run/agenix/restic-home-password`・`/run/agenix/rclone-conf` がある環境では `rbw` 解錠も不要です）。
 
 初回 OS ビルド前や即時上書きを行いたい場合は引き続き `cd ~/MySettings && ./scripts/restore-on-nixos.sh`（別端末からは `--from <host> --new-device`）を使えます。一部ファイルだけ別ディレクトリへ取り出して確認・手動反映する場合は `backup restore latest --target /tmp/restore` を使います。他ホストのリポジトリを `backup` CLI から確認したい場合は `RESTIC_REPOSITORY=rclone:gdrive:restic/chromebook-home backup snapshots` のように環境変数で指定できます。
 

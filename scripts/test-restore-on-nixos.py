@@ -3670,6 +3670,69 @@ class BootStagedRestoreTests(unittest.TestCase):
         self.assertFalse(pending_manifest.exists())
         self.assertTrue((self.state_dir / "failed.json").is_file())
 
+    def test_apply_staged_cleans_preexisting_files_before_restore(self):
+        target_home = self.restore_root / "home" / "mitac"
+        (target_home / "initial-junk.txt").write_text("junk\n", encoding="utf-8")
+        (target_home / ".config" / "initial-app").mkdir(parents=True, exist_ok=True)
+        (target_home / ".config" / "initial-app" / "settings.json").write_text("{}\n", encoding="utf-8")
+        stale_bt = self.restore_root / "var" / "lib" / "bluetooth" / "stale-device"
+        stale_bt.parent.mkdir(parents=True, exist_ok=True)
+        stale_bt.write_text("stale\n", encoding="utf-8")
+
+        # Place stage dir inside target_home to verify stage_dir itself is preserved during cleanup.
+        env = self.base_env()
+        env["RESTORE_STAGE_PARENT"] = str(target_home)
+        res = self.run_restore(["--stage-for-boot", "--from", "vaio"], env=env)
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+
+        apply_res = self.run_restore(["--apply-staged"], env=env)
+        self.assertEqual(apply_res.returncode, 0, apply_res.stdout + apply_res.stderr)
+
+        self.assertFalse((target_home / "initial-junk.txt").exists())
+        self.assertFalse((target_home / ".config" / "initial-app").exists())
+        self.assertFalse(stale_bt.exists())
+        self.assertEqual((target_home / ".bashrc").read_text(encoding="utf-8"), "# restored-on-boot\n")
+        self.assertEqual(
+            (self.restore_root / "var" / "lib" / "bluetooth" / "info").read_text(encoding="utf-8"),
+            "bt-paired=1\n",
+        )
+
+    def test_apply_staged_new_device_cleans_junk_while_preserving_mysettings_and_rbw(self):
+        target_home = self.restore_root / "home" / "mitac"
+        (target_home / "MySettings" / ".git").mkdir(parents=True, exist_ok=True)
+        (target_home / "MySettings" / "flake.nix").write_text("{}\n", encoding="utf-8")
+        (target_home / ".config" / "rbw").mkdir(parents=True, exist_ok=True)
+        (target_home / ".config" / "rbw" / "config.json").write_text('{"email":"a"}\n', encoding="utf-8")
+        (target_home / ".local" / "share" / "rbw").mkdir(parents=True, exist_ok=True)
+        (target_home / ".local" / "share" / "rbw" / "device").write_text("dev-1\n", encoding="utf-8")
+        (target_home / ".config" / "initial-junk").mkdir(parents=True, exist_ok=True)
+        (target_home / ".config" / "initial-junk" / "x").write_text("x\n", encoding="utf-8")
+        (target_home / ".local" / "share" / "junk-app").mkdir(parents=True, exist_ok=True)
+        (target_home / ".local" / "share" / "junk-app" / "y").write_text("y\n", encoding="utf-8")
+        (target_home / "initial-root-junk.txt").write_text("z\n", encoding="utf-8")
+
+        res = self.run_restore(["--stage-for-boot", "--from", "vaio", "--new-device"])
+        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+
+        apply_res = self.run_restore(["--apply-staged"])
+        self.assertEqual(apply_res.returncode, 0, apply_res.stdout + apply_res.stderr)
+
+        # Unwanted initial files are removed.
+        self.assertFalse((target_home / "initial-root-junk.txt").exists())
+        self.assertFalse((target_home / ".config" / "initial-junk").exists())
+        self.assertFalse((target_home / ".local" / "share" / "junk-app").exists())
+        # Preserved paths for --new-device survive alongside restored files.
+        self.assertEqual((target_home / "MySettings" / "flake.nix").read_text(encoding="utf-8"), "{}\n")
+        self.assertEqual(
+            (target_home / ".config" / "rbw" / "config.json").read_text(encoding="utf-8"),
+            '{"email":"a"}\n',
+        )
+        self.assertEqual(
+            (target_home / ".local" / "share" / "rbw" / "device").read_text(encoding="utf-8"),
+            "dev-1\n",
+        )
+        self.assertEqual((target_home / ".bashrc").read_text(encoding="utf-8"), "# restored-on-boot\n")
+
 
 if __name__ == "__main__":
     unittest.main()
