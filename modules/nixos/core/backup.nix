@@ -563,8 +563,8 @@ let
       backup unlock                  古い restic リポジトリロックを解除
 
     次回起動時フル復元（アプリ非稼働のログイン前に自動適用）:
-      backup full-restore [--from HOST | --repo REPO] [--new-device] [--rebuild] [--reboot]
-                                     バックアップを事前検証・ステージングし次回起動時復元を予約
+      backup full-restore [--from HOST | --repo REPO] [--new-device] [--target HOST] [--no-rebuild] [--reboot]
+                                     バックアップを事前検証・ステージングし、nixos-rebuild boot と次回起動時復元を予約
       backup full-restore --status   予約状態・直近の起動時復元結果を表示
       backup full-restore --cancel   予約中の復元とステージ領域を削除してキャンセル
 
@@ -763,7 +763,7 @@ let
             repo_path=${lib.escapeShellArg machine.repoPath}
             default_target=${lib.escapeShellArg flakeTarget}
             hiragino_dir=${lib.escapeShellArg machine.hiraginoDir}
-            do_rebuild=0
+            do_rebuild=1
             do_reboot=0
             rebuild_target=""
             restore_args=()
@@ -773,7 +773,7 @@ let
                 -h|--help)
                   cat <<'FR_EOF'
     使い方:
-      backup full-restore [--from HOST | --repo REPO] [--new-device] [--rebuild] [--target HOST] [--reboot]
+      backup full-restore [--from HOST | --repo REPO] [--new-device] [--target HOST] [--no-rebuild] [--reboot]
       backup full-restore --status
       backup full-restore --cancel
 
@@ -781,9 +781,9 @@ let
       --from HOST     復元元ホスト指定（例: --from vaio / --from chromebook）
       --repo REPO     restic リポジトリ URI を明示指定
       --new-device    新端末・再構築向けに端末 ID / トークン / Bluetooth / WARP を初期化して復元
-      --rebuild       ステージング後に nh os switch を実行してから予約を確定
-                      （agenix マスター鍵やヒラギノフォントを同時に反映したいとき）
-      --target HOST   --rebuild 時の flake ターゲット上書き（既定: 現在のホスト）
+      --target HOST   nixos-rebuild boot 時の flake ターゲット上書き（既定: 現在のホスト）
+      --no-rebuild    nh os boot / nixos-rebuild boot をスキップしてデータ復元予約のみ行う
+      --rebuild       互換用（既定で有効: ステージング後に nh os boot / nixos-rebuild boot を実行）
       --reboot        予約完了後に自動で sudo reboot
       --status        次回起動時の復元予約状態と直近適用結果を表示
       --cancel        予約中の復元とステージ領域を削除してキャンセル
@@ -798,6 +798,10 @@ let
                   ;;
                 --rebuild)
                   do_rebuild=1
+                  shift
+                  ;;
+                --no-rebuild)
+                  do_rebuild=0
                   shift
                   ;;
                 --reboot)
@@ -840,7 +844,7 @@ let
             done
 
             if [ -n "$rebuild_target" ] && [ "$do_rebuild" -eq 0 ]; then
-              printf 'backup full-restore: --target は --rebuild と併用してください。\n' >&2
+              printf 'backup full-restore: --target は --no-rebuild と併用できません。\n' >&2
               exit 2
             fi
 
@@ -849,33 +853,31 @@ let
               "$restore_bin" --stage-for-boot --defer-commit "''${restore_args[@]}" || exit $?
               sudo -v || exit $?
               target="''${rebuild_target:-$default_target}"
-              nh_args=(os switch "''${repo_path}" -H "$target")
+              nh_args=(os boot "''${repo_path}" -H "$target")
               if [ -d "$hiragino_dir" ]; then
                 nh_args+=(-- --impure)
               fi
+              rc=0
               if command -v nh >/dev/null 2>&1; then
-                nh "''${nh_args[@]}"
-                rc=$?
+                nh "''${nh_args[@]}" || rc=$?
               else
                 rebuild_args=(--flake "''${repo_path}#''${target}")
                 if [ -d "$hiragino_dir" ]; then
                   rebuild_args+=(--impure)
                 fi
                 if command -v nom >/dev/null 2>&1; then
-                  sudo nixos-rebuild switch "''${rebuild_args[@]}" |& nom
-                  rc="''${PIPESTATUS[0]}"
+                  sudo nixos-rebuild boot "''${rebuild_args[@]}" |& nom || rc="''${PIPESTATUS[0]}"
                 else
-                  sudo nixos-rebuild switch "''${rebuild_args[@]}"
-                  rc=$?
+                  sudo nixos-rebuild boot "''${rebuild_args[@]}" || rc=$?
                 fi
               fi
               if [ "$rc" -ne 0 ]; then
-                printf '\n警告: nh os switch / nixos-rebuild が失敗したため、次回起動時の復元予約は確定していません。\n' >&2
+                printf '\n警告: nh os boot / nixos-rebuild boot が失敗したため、次回起動時の復元予約は確定していません。\n' >&2
                 printf '残骸を削除する場合は `backup full-restore --cancel` を実行してください。\n' >&2
                 exit "$rc"
               fi
               sudo mv -f /var/lib/mitac-restore/pending.staging.json /var/lib/mitac-restore/pending.json || exit $?
-              printf '\n次回 OS 再起動時のデータ復元を予約しました（mitac-restore-apply.service）。\n'
+              printf '\n次回起動世代の登録（nixos-rebuild boot）とデータ復元予約が完了しました（mitac-restore-apply.service）。\n'
               printf '  状態確認: backup full-restore --status\n'
               printf '  キャンセル: backup full-restore --cancel\n'
             else

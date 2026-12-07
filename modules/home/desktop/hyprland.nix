@@ -2120,7 +2120,7 @@ let
     }
     {
       section = "バックアップ";
-      label = "次回起動時フル復元を予約（--from/--new-device/--rebuild/--reboot 可）";
+      label = "次回起動時フル復元を予約（nixos-rebuild boot 込み・--no-rebuild/--reboot 可）";
       run = "backup full-restore";
       mode = "show";
     }
@@ -2144,8 +2144,8 @@ let
     }
     {
       section = "バックアップ";
-      label = "別端末から新端末復元（--from --new-device）";
-      run = "backup full-restore --from vaio --new-device --rebuild";
+      label = "別端末から新端末復元（--from --new-device、nixos-rebuild boot 込み）";
+      run = "backup full-restore --from vaio --new-device";
       mode = "show";
     }
     {

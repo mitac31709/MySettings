@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "move-to-new-ws" ];
+  system.nixos.tags = [ "full-restore-boot" ];
 }

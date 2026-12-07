@@ -686,18 +686,18 @@ rm -f "$tmp_conf"
 すべてのファイルを元の位置へ一括復元する場合は、**起動中のデスクトップアプリや常駐サービス（ActivityWatch / WhatPulse / Vivaldi / Cursor 等）との競合を避けるため**、次の **2 段階方式（`backup full-restore`）** が推奨です：
 
 ```bash
-# 同一ホストのバックアップを事前ステージング・検証し、次回再起動時に自動反映を予約
+# 同一ホストのバックアップを事前ステージング・検証し、nixos-rebuild boot と次回再起動時の自動反映を予約
 backup full-restore
 
-# 別端末のバックアップから新端末向けに予約（agenix 鍵／ヒラギノ反映も同時に行うなら --rebuild、自動再起動は --reboot）
-backup full-restore --from vaio --new-device --rebuild
+# 別端末のバックアップから新端末向けに一括復元予約（nixos-rebuild boot 込み、自動再起動は --reboot、ビルド省略は --no-rebuild）
+backup full-restore --from vaio --new-device
 
 # 予約状態の確認 / キャンセル
 backup full-restore --status
 backup full-restore --cancel
 ```
 
-`backup full-restore` は現行の `/home/mitac` に触れず一時領域へ展開・`--verify`・`--new-device` 初期化と agenix 鍵／ヒラギノフォントの先行配置を行い、`/var/lib/mitac-restore/pending.json` を作成します（`--rebuild` 併用時は `nixos-rebuild switch` 成功後に予約を確定）。次回起動時に `mitac-restore-apply.service`（`Type=oneshot`）が `home-manager-mitac.service`・`greetd`・`bluetooth`・`cloudflare-warp` より先に数秒でステージを反映し、直後の `home-manager-mitac.service` がシンボリックリンクの整合も自動修復します（既存の agenix `/run/agenix/restic-home-password`・`/run/agenix/rclone-conf` がある環境では `rbw` 解錠も不要です）。
+`backup full-restore` は現行の `/home/mitac` に触れず一時領域へ展開・`--verify`・`--new-device` 初期化と agenix 鍵／ヒラギノフォントの先行配置を行ったあと、既定で `nh os boot`（または `nixos-rebuild boot`）を実行して次回起動世代を登録し、成功後に `/var/lib/mitac-restore/pending.json` を確定します（ビルドを省略したい場合は `--no-rebuild`）。次回起動時に新しい NixOS 世代で起動し、`mitac-restore-apply.service`（`Type=oneshot`）が `home-manager-mitac.service`・`greetd`・`bluetooth`・`cloudflare-warp` より先に数秒でステージを反映し、直後の `home-manager-mitac.service` がシンボリックリンクの整合も自動修復します（既存の agenix `/run/agenix/restic-home-password`・`/run/agenix/rclone-conf` がある環境では `rbw` 解錠も不要です）。
 
 初回 OS ビルド前や即時上書きを行いたい場合は引き続き `cd ~/MySettings && ./scripts/restore-on-nixos.sh`（別端末からは `--from <host> --new-device`）を使えます。一部ファイルだけ別ディレクトリへ取り出して確認・手動反映する場合は `backup restore latest --target /tmp/restore` を使います。他ホストのリポジトリを `backup` CLI から確認したい場合は `RESTIC_REPOSITORY=rclone:gdrive:restic/chromebook-home backup snapshots` のように環境変数で指定できます。
 

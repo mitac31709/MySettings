@@ -1666,7 +1666,7 @@ show_restore_status() {
     shown=1
     printf '=== 未確定のステージ予約 (pending.staging.json) ===\n'
     printf '  ステージ先   : %s\n' "$(jq -r '.stage_dir // "不明"' "$staging_file")"
-    printf '  ※ --rebuild のビルドが中断された残骸です。backup full-restore --cancel で掃除できます。\n'
+    printf '  ※ nixos-rebuild boot のビルドが中断された残骸です。backup full-restore --cancel で掃除できます。\n'
   fi
   if [[ -f $applying_file ]]; then
     shown=1
