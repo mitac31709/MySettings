@@ -525,6 +525,9 @@ in
       "application/x-xz" = [ "peazip.desktop" ];
       "application/x-rar" = [ "peazip.desktop" ];
       "application/vnd.rar" = [ "peazip.desktop" ];
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" = [
+        "onlyoffice-desktopeditors.desktop"
+      ];
       "text/html" = [ "vivaldi-stable.desktop" ];
       "x-scheme-handler/http" = [ "vivaldi-stable.desktop" ];
       "x-scheme-handler/https" = [ "vivaldi-stable.desktop" ];

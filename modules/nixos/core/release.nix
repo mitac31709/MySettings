@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "limine-efi-removable" ];
+  system.nixos.tags = [ "xlsx-onlyoffice-mime" ];
 }
