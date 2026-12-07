@@ -2801,11 +2801,11 @@ in
       ];
 
       window_rule = [
-        # Standard Hyprland rules: ignore unsolicited maximize events and XWayland ghost drags.
+        # Standard Hyprland rules: ignore unsolicited maximize events (except ONLYOFFICE so its titlebar maximize button works) and XWayland ghost drags.
         {
           name = "suppress-maximize-events";
           match = {
-            class = ".*";
+            class = "negative:^(ONLYOFFICE)$";
           };
           suppress_event = "maximize";
         }
@@ -2851,13 +2851,6 @@ in
             class = "^(xdg-desktop-portal-gtk)$";
           };
           float = true;
-        }
-        {
-          name = "onlyoffice-maximize";
-          match = {
-            class = "^(ONLYOFFICE)$";
-          };
-          maximize = true;
         }
       ];
 

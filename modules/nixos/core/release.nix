@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "onlyoffice-scale-maximize" ];
+  system.nixos.tags = [ "onlyoffice-maximize-button" ];
 }
