@@ -63,7 +63,7 @@ NixOS の世代番号はマシン固有です。コミットとの対応はビ�
 
 任意でブートメニュー用スラッグを変えるときは `modules/nixos/core/release.nix` の `system.nixos.tags` を更新してから rebuild してください。
 
-ブートメニュー（`Limine`）は `maxGenerations = 10` で世代を 10 件に絞っています（`modules/nixos/core/default.nix`）。Phoenix UEFI（VAIO）で `systemd-boot` の矢印キー操作が数秒固まる問題を避けるため、UEFI テキストコンソールに依存しない Limine を採用しています。反映には rebuild と再起動が必要です。
+ブートメニュー（`Limine`）は `maxGenerations = 20` で世代を 20 件に絞っています（`modules/nixos/core/default.nix`）。Phoenix UEFI（VAIO）で `systemd-boot` の矢印キー操作が数秒固まる問題を避けるため、UEFI テキストコンソールに依存しない Limine を採用しています。反映には rebuild と再起動が必要です。
 
 ## 前提条件
 
