@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "full-restore-boot" ];
+  system.nixos.tags = [ "limine-efi-removable" ];
 }

@@ -153,13 +153,16 @@ in
   boot.loader.limine = {
     enable = true;
     efiSupport = true;
+    # Install to /EFI/BOOT/BOOTX64.EFI and avoid touching UEFI NVRAM so
+    # firmware boot order (e.g. USB Drive -> NixOS) is preserved on rebuilds.
+    efiInstallAsRemovable = true;
     # Keep the latest 10 generations in the boot menu (and cap ESP usage).
     # Limine renders its own framebuffer menu instead of relying on UEFI
     # SimpleTextOutput/SimpleTextInputEx, avoiding the multi-second arrow-key
     # stalls seen with systemd-boot on Phoenix UEFI (VAIO).
     maxGenerations = 10;
   };
-  boot.loader.efi.canTouchEfiVariables = true;
+  boot.loader.efi.canTouchEfiVariables = false;
 
   # Enable monthly scrub automatically once a host's hardware-configuration uses btrfs.
   services.btrfs.autoScrub = lib.mkIf hasBtrfs {
