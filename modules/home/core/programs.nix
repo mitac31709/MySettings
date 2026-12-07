@@ -22,6 +22,26 @@ let
   lazyPlugins = import ./lazy-plugins.nix { inherit pkgs lib; };
   agentDesktop = pkgs.callPackage ../../../pkgs/agent-desktop { };
 
+  # ONLYOFFICE renders too small at 100% on 1080p laptop panels; force 125% UI scale.
+  onlyofficeScaled = pkgs.symlinkJoin {
+    name = "onlyoffice-desktopeditors-scaled-${pkgs.onlyoffice-desktopeditors.version}";
+    paths = [ pkgs.onlyoffice-desktopeditors ];
+    nativeBuildInputs = [ pkgs.makeBinaryWrapper ];
+    postBuild = ''
+      wrapProgram "$out/bin/onlyoffice-desktopeditors" \
+        --add-flags "--force-scale=1.25"
+      if [ -L "$out/share/applications/onlyoffice-desktopeditors.desktop" ]; then
+        cp --remove-destination "$(readlink -f "$out/share/applications/onlyoffice-desktopeditors.desktop")" \
+          "$out/share/applications/onlyoffice-desktopeditors.desktop"
+        chmod u+w "$out/share/applications/onlyoffice-desktopeditors.desktop"
+        substituteInPlace "$out/share/applications/onlyoffice-desktopeditors.desktop" \
+          --replace-fail "${pkgs.onlyoffice-desktopeditors}/bin/onlyoffice-desktopeditors" \
+          "$out/bin/onlyoffice-desktopeditors"
+      fi
+    '';
+    inherit (pkgs.onlyoffice-desktopeditors) meta;
+  };
+
   defaultCursorIndexTheme = ''
     [Icon Theme]
     Name=Default
@@ -683,7 +703,7 @@ in
       orca-ide
       # Earthquake map (pkgs/jquake: Hyprland/XWayland AWT fix + sounds cwd + http.agent).
       jquake
-      onlyoffice-desktopeditors
+      onlyofficeScaled
       # 3D printer slicer (Bambu/Prusa fork). App menu: OrcaSlicer (`orca-slicer`).
       orca-slicer
       # Affinity v3 is not installed. The affinity-nix input and overlay were

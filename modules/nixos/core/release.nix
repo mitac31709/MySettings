@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "xlsx-onlyoffice-mime" ];
+  system.nixos.tags = [ "onlyoffice-scale-125" ];
 }
