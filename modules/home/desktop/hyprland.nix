@@ -2852,6 +2852,13 @@ in
           };
           float = true;
         }
+        {
+          name = "onlyoffice-maximize";
+          match = {
+            class = "^(ONLYOFFICE)$";
+          };
+          maximize = true;
+        }
       ];
 
       layer_rule = [
