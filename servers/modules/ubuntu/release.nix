@@ -2,5 +2,5 @@
 _:
 
 {
-  system.nixos.tags = [ "rearch-zram" ];
+  system.nixos.tags = [ "ubuntu-browser-bw" ];
 }

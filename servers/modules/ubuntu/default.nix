@@ -299,6 +299,8 @@ in
     docker-compose
     rsync
     e2fsprogs # chattr/lsattr (nodatacow check for ~/immich-app/postgres on btrfs)
+    chromium # Hermes browser_exec (Muse Web / Gemini Web)
+    bitwarden-cli # Hermes browser_vault (Bitwarden EU)
     lectureAsr
   ];
 }
