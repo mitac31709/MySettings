@@ -45,6 +45,11 @@ let
     ] (name: "${inputs.jakubkrehel-skills}/skills/${name}"))
     // {
       "ops-advisor" = ./skills/ops-advisor;
+      "interrupt-resume" = ../../../servers/modules/ubuntu/hermes-skills/interrupt-resume;
+      "math-explainer-video" = ../../../servers/modules/ubuntu/hermes-skills/math-explainer-video;
+      "nix-config-refactor" = ../../../servers/modules/ubuntu/hermes-skills/nix-config-refactor;
+      "pick-tools-from-stars" = ../../../servers/modules/ubuntu/hermes-skills/pick-tools-from-stars;
+      "teiki-test-materials" = ../../../servers/modules/ubuntu/hermes-skills/teiki-test-materials;
     };
 
   opsAdvisorCollect = pkgs.writeShellApplication {
