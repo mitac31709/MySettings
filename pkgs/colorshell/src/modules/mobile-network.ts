@@ -519,7 +519,50 @@ function ensurePollInterval(seconds: number): void {
     });
 }
 
+function watchNetworkManagerRestart(): void {
+    let lastOwner: string | null = null;
+    let restarting = false;
+
+    try {
+        Gio.bus_watch_name(
+            Gio.BusType.SYSTEM,
+            "org.freedesktop.NetworkManager",
+            Gio.BusNameWatcherFlags.NONE,
+            (_conn: Gio.DBusConnection, _name: string, nameOwner: string) => {
+                if (!nameOwner) return;
+                if (lastOwner === null) {
+                    lastOwner = nameOwner;
+                    return;
+                }
+                if (nameOwner === lastOwner || restarting) return;
+
+                // NetworkManager restarted (e.g. during `rebuild`): AstalNetwork's
+                // libnm NMClient retains disposed device/AP objects and breaks
+                // Wi-Fi status/toggles with `G_IS_OBJECT` / `nm-client.c`
+                // assertions until colorshell restarts with a fresh client.
+                restarting = true;
+                lastOwner = nameOwner;
+                GLib.timeout_add(GLib.PRIORITY_DEFAULT, 500, () => {
+                    void execAsync([
+                        "systemctl",
+                        "--user",
+                        "try-restart",
+                        "colorshell.service",
+                    ]).catch(() => {
+                        restarting = false;
+                    });
+                    return GLib.SOURCE_REMOVE;
+                });
+            },
+            null,
+        );
+    } catch {
+        // Ignore if system D-Bus is unavailable
+    }
+}
+
 function setupWatchers(): void {
+    watchNetworkManagerRestart();
     const net = AstalNetwork.get_default();
     const client = net.client;
     if (!client) return;

@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "t3code-dsh-acp" ];
+  system.nixos.tags = [ "colorshell-nm-restart" ];
 }
