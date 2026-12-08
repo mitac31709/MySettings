@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "add-cosmic" ];
+  system.nixos.tags = [ "t3code-dsh-acp" ];
 }

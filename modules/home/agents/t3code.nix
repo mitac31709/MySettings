@@ -148,7 +148,9 @@ in
       Environment = [
         "T3CODE_HOME=${config.xdg.dataHome}/t3"
         "T3CODE_LAN=true"
-        "PATH=${config.home.homeDirectory}/.local/bin:${config.home.homeDirectory}/.local/share/npm-global/bin:/etc/profiles/per-user/${config.home.username}/bin:/run/current-system/sw/bin:/nix/var/nix/profiles/default/bin:/run/wrappers/bin"
+        # Put per-user Nix profile before npm-global/bin so Home Manager wrappers
+        # (e.g. dsh pinned to official Node 22) are not shadowed by raw npm shims.
+        "PATH=${config.home.homeDirectory}/.local/bin:/etc/profiles/per-user/${config.home.username}/bin:${config.home.homeDirectory}/.local/share/npm-global/bin:/run/current-system/sw/bin:/nix/var/nix/profiles/default/bin:/run/wrappers/bin"
       ];
       ExecStart = "${t3codePkg}/bin/t3 serve --lan --port 3773";
       KillMode = "mixed";
