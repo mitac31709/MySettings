@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "agent-global-rules" ];
+  system.nixos.tags = [ "wifi-wpa-lte-failover-fix" ];
 }

@@ -178,10 +178,10 @@ in
   # Distinct per-host hostname (chromebook / vaio) avoids Avahi/mDNS, Tailscale,
   # and Chromium SingletonLock collisions across machines.
   networking.hostName = lib.mkDefault flakeTarget;
-  networking.networkmanager = {
-    enable = true;
-    wifi.backend = "iwd";
-  };
+  # Use NetworkManager's default wpa_supplicant backend: wifi.backend = "iwd"
+  # caused NM/iwd activation races, duplicate runtime profiles, and stuck
+  # autoconnect_quick states during 802.1X (eduroam) roaming.
+  networking.networkmanager.enable = true;
   # Avoid blocking graphical.target for ~6s waiting for network-online at boot.
   systemd.services.NetworkManager-wait-online.enable = false;
   # Use systemd-resolved so NetworkManager and Tailscale coordinate per-interface
