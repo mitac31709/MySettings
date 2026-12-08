@@ -14,7 +14,7 @@ hosts/<name>/                ホスト 1 台 = default.nix + hardware-configurat
 modules/
   nixos/
     core/                    どのデスクトップにも入る土台（nix 設定、secrets、backup、remote-builder、nix-ld、release、features）
-    desktop/                 Hyprland・greetd・console-gui・portal
+    desktop/                 Hyprland・COSMIC・greetd・console-gui・portal
     laptop/                  電源、入力、グラフィック、capsomnia
     hardware/<機種>/         vaio、chromebook それぞれの固有設定
     profiles/workstation.nix core + desktop + laptop + backup などをまとめたプロファイル

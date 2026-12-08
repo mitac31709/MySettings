@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "wifi-wpa-lte-failover-fix" ];
+  system.nixos.tags = [ "add-cosmic" ];
 }

@@ -2617,6 +2617,7 @@ in
       Description = "Hyprshell Window Switcher Daemon";
       PartOf = [ "graphical-session.target" ];
       After = [ "graphical-session.target" ];
+      ConditionEnvironment = "XDG_CURRENT_DESKTOP=Hyprland";
       StartLimitIntervalSec = 30;
       StartLimitBurst = 5;
     };
@@ -2637,6 +2638,7 @@ in
       Description = "Rofi Polkit Authentication Agent (cmd-polkit)";
       PartOf = [ "graphical-session.target" ];
       After = [ "graphical-session.target" ];
+      ConditionEnvironment = "XDG_CURRENT_DESKTOP=Hyprland";
       StartLimitIntervalSec = 30;
       StartLimitBurst = 3;
     };
@@ -3866,6 +3868,7 @@ in
       Description = "T3 Code agent run status for Colorshell";
       After = [ "graphical-session.target" ];
       BindsTo = [ "graphical-session.target" ];
+      ConditionEnvironment = "XDG_CURRENT_DESKTOP=Hyprland";
       StartLimitIntervalSec = 30;
       StartLimitBurst = 5;
     };
@@ -3888,6 +3891,7 @@ in
   systemd.user.services.colorshell = {
     Unit = {
       After = [ "hyprpaper.service" ];
+      ConditionEnvironment = "XDG_CURRENT_DESKTOP=Hyprland";
       StartLimitIntervalSec = 30;
       StartLimitBurst = 5;
     };
@@ -4136,6 +4140,10 @@ in
       ];
     };
   };
+
+  # Keep Hyprpaper and Hypridle scoped to Hyprland so COSMIC uses cosmic-bg / cosmic-idle.
+  systemd.user.services.hyprpaper.Unit.ConditionEnvironment = "XDG_CURRENT_DESKTOP=Hyprland";
+  systemd.user.services.hypridle.Unit.ConditionEnvironment = "XDG_CURRENT_DESKTOP=Hyprland";
 
   # Hypridle: 45s DPMS off while locked, 5m dim -> 10m lock (5s grace) -> 15m DPMS off.
   services.hypridle = {

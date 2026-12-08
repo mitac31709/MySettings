@@ -16,6 +16,7 @@ let
 in
 {
   options.mitac.features = {
+    cosmic = feature "COSMIC desktop environment session (optional session alongside Hyprland).";
     activitywatch = feature "ActivityWatch server and watchers (Home Manager user services).";
     whatpulse = feature "WhatPulse app (Home Manager).";
     jquake = feature "JQuake earthquake early-warning app and its user service.";

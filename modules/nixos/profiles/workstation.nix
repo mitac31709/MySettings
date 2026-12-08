@@ -3,7 +3,7 @@
 # that imports this profile plus its hardware module (modules/nixos/hardware/<name>).
 #
 #   core     - base system, nix settings, secrets, backup, remote builder, nix-ld, release tag
-#   desktop  - Hyprland, greetd, console GUI, portals
+#   desktop  - Hyprland/COSMIC, greetd, console GUI, portals
 #   laptop   - power, input, graphics, capsomnia
 _:
 

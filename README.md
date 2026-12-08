@@ -1,6 +1,6 @@
 # MySettings — NixOS flake（mitac）
 
-ホスト／ユーザー `mitac` 向けの Flakes + Home Manager 構成。ログインは **greetd + tuigreet（最小 Hyprland 上の fullscreen `foot` ＋ `lan-mouse` 受信）**、デスクトップは **Hyprland（UWSM）**。**VAIO（Intel 第8世代以降）** と **Chromebook（ASUS CX5500FE / delbin）** の両対応です。
+ホスト／ユーザー `mitac` 向けの Flakes + Home Manager 構成。ログインは **greetd + tuigreet（最小 Hyprland 上の fullscreen `foot` ＋ `lan-mouse` 受信）**、デスクトップは **Hyprland（UWSM・既定）** と **COSMIC（F3 で選択可）**。**VAIO（Intel 第8世代以降）** と **Chromebook（ASUS CX5500FE / delbin）** の両対応です。
 
 ## 構成
 
@@ -15,13 +15,14 @@
 
 ## セッション（greetd + tuigreet）
 
-起動後は最小構成 Hyprland 上の fullscreen `foot` で **tuigreet**（`modules/nixos/desktop/greetd.nix`）と受信専用の **Lan Mouse** が起動します（他端末からログイン入力可能。既定は **Hyprland (UWSM)**）。
+起動後は最小構成 Hyprland 上の fullscreen `foot` で **tuigreet**（`modules/nixos/desktop/greetd.nix`）と受信専用の **Lan Mouse** が起動します（他端末からログイン入力可能。既定は **Hyprland (UWSM)**、`F3` で **COSMIC** も選択可）。
 
 起動時から lan-mouse でログイン入力するには Wayland compositor（ここでは greeter 用 Hyprland）が必須のため、TTY 直起動ではなく greeter 専用 Hyprland 内で fullscreen `foot` 上に **tuigreet** を載せています。
 
 | セッション | 内容 |
 |------------|------|
 | **Hyprland (UWSM)** | 既定のキーボード中心タイル WM（Lua 設定＋**Colorshell** GTK4/Astal デスクトップシェル）。`pywal16` による壁紙連動の動的配色（枠色同期あり）、hyprpaper / hyprsunset / hyprlock / hypridle、Hyprshell。ランチャーは **Colorshell Runner**（Super+D / Super+Space / Alt+Space）。キーボード配列は **jp** |
+| **COSMIC** | System76 製の Rust ベース Wayland デスクトップ環境（`modules/nixos/desktop/cosmic.nix`、tuigreet の `F3` から選択可、`mitac.features.cosmic` で切替可） |
 
 ### 操作感
 
@@ -905,7 +906,7 @@ ts-home-routes off        # 帰宅後は必ず off（オンのまま自宅 Wi-Fi
 flake.nix                         # hosts/ の下を自動でホストにする（docs/architecture.md）
 overlays/default.nix              # 自作パッケージ・.deb・nixpkgs 上書きの overlay
 modules/nixos/profiles/workstation.nix # core + desktop + laptop + backup 等をまとめたプロファイル
-modules/nixos/core/features.nix   # mitac.features.*（activitywatch / whatpulse / jquake / localLlm の切り替え）
+modules/nixos/core/features.nix   # mitac.features.*（cosmic / activitywatch / whatpulse / jquake / localLlm の切り替え）
 scripts/eval-hosts.sh             # 全ホストの toplevel .drv を出す（リファクタ前後の比較用）
 lib/machine.nix                   # 作業コピー・フォールバックホスト・ヒラギノパス設定
 lib/lan-mouse.nix                 # Lan Mouse 公開指紋・端末間クライアント配置（vaio → chromebook）
@@ -916,8 +917,9 @@ hosts/vaio/                       # VAIO エントリ + hardware-configuration.n
 modules/nixos/core/default.nix          # locale、ユーザー、Meltype/Fcitx5、フォント
 modules/nixos/core/secrets.nix         # agenix 複号設定、nm-agenix-profiles、Tailscale authKeyFile
 modules/nixos/core/remote-builder.nix  # wsl-builder リモートビルダー設定（agenix 経由）
-modules/nixos/desktop/default.nix         # hyprland + greetd + console-gui + portals + XKB/印刷
+modules/nixos/desktop/default.nix         # hyprland + cosmic + greetd + console-gui + portals + XKB/印刷
 modules/nixos/desktop/hyprland.nix        # Hyprland (UWSM) システム側（セッション変数・hyprlock・greetd 既定セッション等）
+modules/nixos/desktop/cosmic.nix          # COSMIC セッション有効化＋ポータル設定（tuigreet F3 から選択可）
 modules/nixos/desktop/greetd.nix          # tuigreet（fullscreen foot + 最小 Hyprland 上）+ 受信専用 Lan Mouse
 modules/nixos/desktop/console-gui.nix     # gui / apps（cage 単一アプリ起動・CLI ランチャー等）
 modules/nixos/laptop/default.nix          # ノート PC 共通ハードウェア集約（同じディレクトリの *.nix を読む）
