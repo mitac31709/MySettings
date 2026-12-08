@@ -39,6 +39,9 @@ let
   lectureAsr = pkgs.writeShellScriptBin "lecture-asr" ''
     exec ${lectureAsrPython}/bin/python /home/mitac/lectures/bin/lecture_asr.py "$@"
   '';
+
+  # Tilion Fortress: local stealth Chromium engine + `tilion` / `tilion-mcp` / `fortress-browser`.
+  tilionFortress = pkgs.callPackage ../../pkgs/tilion-fortress { };
 in
 {
   imports = [
@@ -299,7 +302,8 @@ in
     docker-compose
     rsync
     e2fsprogs # chattr/lsattr (nodatacow check for ~/immich-app/postgres on btrfs)
-    chromium # Hermes browser_exec (Muse Web / Gemini Web)
+    chromium # Hermes browser_exec fallback
+    tilionFortress # Hermes browser_exec stealth Chromium engine (`fortress-browser` / `tilion`)
     bitwarden-cli # Hermes browser_vault (Bitwarden EU)
     lectureAsr
   ];

@@ -2,5 +2,5 @@
 _:
 
 {
-  system.nixos.tags = [ "ubuntu-browser-bw" ];
+  system.nixos.tags = [ "ubuntu-tilion-fortress" ];
 }

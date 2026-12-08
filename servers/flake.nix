@@ -61,6 +61,17 @@
         };
       };
 
+      packages.x86_64-linux = {
+        tilion-fortress =
+          let
+            pkgs = import nixpkgs {
+              system = "x86_64-linux";
+              config.allowUnfree = true;
+            };
+          in
+          pkgs.callPackage ./pkgs/tilion-fortress { };
+      };
+
       packages.aarch64-linux = {
         # Pre-configured flashable SD card image for Raspberry Pi 5.
         raspberrypi-sd-image =
