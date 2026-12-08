@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "onlyoffice-maximize-button" ];
+  system.nixos.tags = [ "agent-global-rules" ];
 }

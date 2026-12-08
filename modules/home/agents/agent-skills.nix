@@ -85,6 +85,20 @@ let
     ) declaredSkills)
   ) { } skillTargetDirs;
 
+  # Shared global instructions fanned out to all CLI / T3 Code agents.
+  globalRuleFile = ./rules/global.md;
+  globalRuleTargets = [
+    ".gemini/GEMINI.md"
+    ".gemini/config/GEMINI.md"
+    ".config/claude/CLAUDE.md"
+    ".config/codex/AGENTS.md"
+    ".config/opencode/AGENTS.md"
+  ];
+  globalRuleFiles = lib.genAttrs globalRuleTargets (_: {
+    source = globalRuleFile;
+    force = true;
+  });
+
   managedDirs = (lib.concatMap (dir: map (name: "${dir}/${name}") skillNames) skillTargetDirs) ++ [
     ".local/share/hermes/plugins/ponytail"
     ".gemini/config/plugins/ponytail"
@@ -248,13 +262,13 @@ let
       }
       sync_hermes_config
 
-      # 6. T3 Code Antigravity provider skills ($T3CODE_HOME/userdata/providers/antigravity/*/config/skills)
+      # 6. T3 Code Antigravity provider skills & global rule ($T3CODE_HOME/userdata/providers/antigravity/*/config)
       sync_t3_antigravity_skills() {
         local -a roots=("$t3_home")
         if [[ "$HOME/.t3" != "$t3_home" ]]; then
           roots+=("$HOME/.t3")
         fi
-        local root cfg_dir skills_dir name target link
+        local root cfg_dir skills_dir name target link rule_target rule_link
         shopt -s nullglob
         for root in "''${roots[@]}"; do
           for cfg_dir in "$root"/userdata/providers/antigravity/*/config; do
@@ -274,6 +288,15 @@ let
               fi
               ln -s "$target" "$link"
             done
+            rule_target="$HOME/.gemini/GEMINI.md"
+            rule_link="$cfg_dir/GEMINI.md"
+            if [[ -e "$rule_target" ]]; then
+              if [[ -L "$rule_link" && "$(readlink "$rule_link")" == "$rule_target" ]]; then
+                :
+              elif [[ ! -e "$rule_link" || -L "$rule_link" ]]; then
+                ln -sfn "$rule_target" "$rule_link"
+              fi
+            fi
           done
         done
       }
@@ -285,17 +308,20 @@ in
   home = {
     packages = [ opsAdvisorCollect ];
 
-    file = skillFiles // {
-      # Hermes Agent & Antigravity CLI native plugin directories from the pinned flake input.
-      ".local/share/hermes/plugins/ponytail" = {
-        source = inputs.ponytail;
-        force = true;
+    file =
+      skillFiles
+      // globalRuleFiles
+      // {
+        # Hermes Agent & Antigravity CLI native plugin directories from the pinned flake input.
+        ".local/share/hermes/plugins/ponytail" = {
+          source = inputs.ponytail;
+          force = true;
+        };
+        ".gemini/config/plugins/ponytail" = {
+          source = inputs.ponytail;
+          force = true;
+        };
       };
-      ".gemini/config/plugins/ponytail" = {
-        source = inputs.ponytail;
-        force = true;
-      };
-    };
 
     activation = {
       # Replace pre-existing real directories (from earlier imperative `npx skills` /
