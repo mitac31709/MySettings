@@ -439,6 +439,7 @@ in
       font-family = theme.font.mono;
       font-size = 12;
       gtk-single-instance = true;
+      shell-integration-features = "ssh-terminfo,ssh-env";
       window-padding-x = 12;
       window-padding-y = 10;
       window-decoration = false;
