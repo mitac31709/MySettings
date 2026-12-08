@@ -2,5 +2,5 @@
 _:
 
 {
-  system.nixos.tags = [ "ubuntu-tilion-fortress" ];
+  system.nixos.tags = [ "hermes-declarative-merged" ];
 }

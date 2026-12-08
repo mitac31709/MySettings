@@ -48,6 +48,7 @@ in
     ./base.nix
     ./network.nix
     ./containers.nix
+    ./hermes.nix
     ./backup.nix
     ./release.nix
   ];
@@ -104,40 +105,6 @@ in
 
   # Restored home-directory services (ConditionPathExists keeps first boot clean before restore).
   systemd.services = {
-    # TODO: Hermes auth/API secrets live under ~/.hermes/ (.env, auth.json).
-    hermes-gateway = {
-      description = "Hermes Agent Gateway - Messaging Platform Integration";
-      after = [ "network-online.target" ];
-      wants = [ "network-online.target" ];
-      wantedBy = [ "multi-user.target" ];
-      unitConfig = {
-        StartLimitIntervalSec = 0;
-        ConditionPathExists = "/home/mitac/.hermes/hermes-agent/.hermes/bin/hermes";
-      };
-      serviceConfig = {
-        User = "mitac";
-        Group = "users";
-        WorkingDirectory = "/home/mitac/.hermes";
-        Environment = [
-          "HOME=/home/mitac"
-          "PATH=/home/mitac/.hermes/hermes-agent/node_modules/.bin:/home/mitac/.hermes/tools/node-26.12.1-linux-x64/bin:/home/mitac/.hermes/tools/npm-12.2.2-linux-x64/bin:/home/mitac/.local/bin:/run/current-system/sw/bin"
-          "HERMES_HOME=/home/mitac/.hermes"
-          "HERMES_SUPERVISED_CHILD=1"
-        ];
-        ExecStart = ''"/home/mitac/.hermes/hermes-agent/.hermes/bin/hermes" "gateway" "run"'';
-        Restart = "always";
-        RestartSec = 5;
-        RestartForceExitStatus = 75;
-        SuccessExitStatus = 75;
-        RestartPreventExitStatus = 78;
-        KillMode = "mixed";
-        ExecReload = "${pkgs.coreutils}/bin/kill -USR1 $MAINPID";
-        ExecStop = ''-"/home/mitac/.hermes/hermes-agent/.hermes/bin/hermes" "--run-module" "gateway.systemd_stop_mark"'';
-        ExecStopPost = ''-"/home/mitac/.hermes/hermes-agent/.hermes/bin/hermes" "--run-module" "gateway.cgroup_cleanup"'';
-        TimeoutStopSec = 70;
-      };
-    };
-
     # TODO: Discord bot token lives under ~/siesta-bot/.env (read by godotenv from WorkingDirectory).
     # The bot is a prebuilt Go binary (github.com/mitac31709/siesta-bot), not the old Python venv.
     # It is dynamically linked against /lib64/ld-linux-x86-64.so.2, so it runs via programs.nix-ld.
