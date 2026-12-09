@@ -23,13 +23,14 @@ let
   agentDesktop = pkgs.callPackage ../../../pkgs/agent-desktop { };
 
   # ONLYOFFICE renders too small at 100% on 1080p laptop panels; force 125% UI scale.
+  # --system-title-bar disables custom CSD shadow padding that leaves transparent gaps inside Hyprland tiles.
   onlyofficeScaled = pkgs.symlinkJoin {
     name = "onlyoffice-desktopeditors-scaled-${pkgs.onlyoffice-desktopeditors.version}";
     paths = [ pkgs.onlyoffice-desktopeditors ];
     nativeBuildInputs = [ pkgs.makeBinaryWrapper ];
     postBuild = ''
       wrapProgram "$out/bin/onlyoffice-desktopeditors" \
-        --add-flags "--force-scale=1.25"
+        --add-flags "--force-scale=1.25 --system-title-bar"
       if [ -L "$out/share/applications/onlyoffice-desktopeditors.desktop" ]; then
         cp --remove-destination "$(readlink -f "$out/share/applications/onlyoffice-desktopeditors.desktop")" \
           "$out/share/applications/onlyoffice-desktopeditors.desktop"

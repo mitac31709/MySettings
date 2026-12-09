@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "colorshell-nm-restart" ];
+  system.nixos.tags = [ "onlyoffice-system-titlebar" ];
 }
