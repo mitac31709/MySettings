@@ -189,7 +189,7 @@ else
   printf 'UniClipboard already %s\nGrok Bot already %s\nOrca IDE already %s\n' "$uc_ver" "$grok_bot_ver" "$orca_ver"
 fi
 
-echo "==> Checking custom pkgs/ (Meltype / Antigravity / wol-pc; JQuake pinned at 1.8.4)"
+echo "==> Checking custom pkgs/ (Meltype / Antigravity / wol-pc / ibis-office; JQuake pinned at 1.8.4)"
 
 # --- Meltype ---
 mel_cur="$(pkg_attr meltype version)"
@@ -289,6 +289,36 @@ if [[ "$wol_tip" != "$wol_cur" ]]; then
   printf 'wol-pc → %s (%s)\n' "${wol_tip:0:7}" "$wol_ver"
 else
   echo "wol-pc already ${wol_tip:0:7}"
+fi
+
+# --- ibis-office ---
+ibis_cur="$(pkg_attr ibis-office version)"
+ibis_tag="$(gh_curl https://api.github.com/repos/ibisjp/ibis-office/releases/latest | jq -r '.tag_name // empty')"
+ibis_ver="${ibis_tag#v}"
+if [[ -z "$ibis_ver" ]]; then
+  echo "flake-update: could not parse ibis-office latest release" >&2
+  exit 1
+fi
+if [[ "$ibis_ver" != "$ibis_cur" ]]; then
+  echo "ibis-office: prefetching ${ibis_cur} -> ${ibis_ver}..."
+  ibis_hash="$(prefetch_hash "https://github.com/ibisjp/ibis-office/releases/download/v${ibis_ver}/ibisOffice-${ibis_ver}-Linux.AppImage")"
+  if [[ -z "$ibis_hash" ]]; then
+    echo "flake-update: failed to prefetch ibis-office ${ibis_ver}" >&2
+    exit 1
+  fi
+  ibis_tmp="$(mktemp "$root/pkgs/ibis-office/.default.nix.tmp.XXXXXX")"
+  cp "$root/pkgs/ibis-office/default.nix" "$ibis_tmp"
+  if ! (
+    replace_nix_attr "$ibis_tmp" "" "version" "$ibis_ver" "ibis-office version"
+    replace_nix_attr "$ibis_tmp" 'src[[:space:]]*=[[:space:]]*fetchurl[[:space:]]*\{' "hash" "$ibis_hash" "ibis-office hash"
+  ); then
+    rm -f "$ibis_tmp"
+    exit 1
+  fi
+  mv "$ibis_tmp" "$root/pkgs/ibis-office/default.nix"
+  printf 'ibis-office → %s\n' "$ibis_ver"
+else
+  echo "ibis-office already ${ibis_ver}"
 fi
 
 echo "==> Running nix flake update (all inputs including bootvine)"

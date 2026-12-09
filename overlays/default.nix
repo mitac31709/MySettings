@@ -84,6 +84,8 @@ final: prev: {
   t3code = final.callPackage ../pkgs/t3code { };
   # Tilion Fortress: local stealth Chromium engine + tilion / tilion-mcp CLI.
   tilion-fortress = final.callPackage ../pkgs/tilion-fortress { };
+  # ibisOffice: GPU-accelerated office suite (DOCX/XLSX/PPTX) from official Linux AppImage.
+  ibis-office = final.callPackage ../pkgs/ibis-office { };
   # Hyprshell v4.11.0-alpha.2 for live window previews (nixpkgs ships 4.10.9).
   hyprshell = inputs.hyprshell.packages.${prev.stdenv.hostPlatform.system}.hyprshell;
   # Workaround for nixpkgs#593243: nixos/virtualbox-host.nix passes `virtualbox`

@@ -154,6 +154,16 @@ else
   fail_fetch "wol-pc git ls-remote failed"
 fi
 
+ibis_cur="$(pkg_attr ibis-office version)"
+if ibis_json="$(gh_curl https://api.github.com/repos/ibisjp/ibis-office/releases/latest 2>/dev/null)"; then
+  ibis_ver="$(printf '%s\n' "$ibis_json" | jq -r '.tag_name // empty' | sed 's/^v//')"
+  if [[ -n "$ibis_ver" && -n "$ibis_cur" && "$ibis_ver" != "$ibis_cur" ]]; then
+    note $'\uf15c' "ibis" "ibisOffice ${ibis_cur}→${ibis_ver}"
+  fi
+else
+  fail_fetch "ibis-office release fetch failed"
+fi
+
 # --- Global npm CLI packages if locally installed (dsh / dsh-tui) ---
 npm_global_dir="${XDG_DATA_HOME:-${HOME}/.local/share}/npm-global"
 if [[ ! -d "$npm_global_dir" && -d "${HOME}/.npm-global" ]]; then

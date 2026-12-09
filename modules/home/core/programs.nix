@@ -706,6 +706,8 @@ in
       # Earthquake map (pkgs/jquake: Hyprland/XWayland AWT fix + sounds cwd + http.agent).
       jquake
       onlyofficeScaled
+      # GPU-accelerated office suite for DOCX/XLSX/PPTX (`ibisOffice` / `ibis-office`; pkgs/ibis-office).
+      ibis-office
       # 3D printer slicer (Bambu/Prusa fork). App menu: OrcaSlicer (`orca-slicer`).
       orca-slicer
       # Affinity v3 is not installed. The affinity-nix input and overlay were

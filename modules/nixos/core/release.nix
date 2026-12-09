@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "onlyoffice-system-titlebar" ];
+  system.nixos.tags = [ "ibis-office" ];
 }
