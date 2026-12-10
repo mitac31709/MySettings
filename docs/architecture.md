@@ -27,7 +27,7 @@ modules/
 pkgs/                        自作パッケージ
 lib/                         テーマ、マシンごとのパス、lan-mouse の定義
 secrets/                     デスクトップ用の agenix の暗号文
-scripts/                     flake-update、restore、secrets-tool、eval-hosts
+scripts/                     flake-update、my-settings-status、restore、secrets-tool、eval-hosts
 servers/
   flake.nix                  サーバー用 flake
   hosts/{ubuntu,raspberrypi}/

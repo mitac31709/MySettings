@@ -2,6 +2,7 @@ import { Astal, Gtk } from "ags/gtk4";
 import Windows from "..";
 import { Tray } from "../bar/widgets/Tray";
 import { Updates } from "../bar/widgets/Updates";
+import { MySettings } from "../bar/widgets/MySettings";
 import { StartupSound } from "../bar/widgets/StartupSound";
 import { JQuake } from "../bar/widgets/JQuake";
 import { Services } from "../bar/widgets/Services";
@@ -40,6 +41,7 @@ export const SideBar = Windows.forMonitors(() => {
                         $type="start"
                     >
                         <Updates />
+                        <MySettings />
                     </Gtk.Box>
                     <Gtk.Box
                         class={"widgets-bottom"}

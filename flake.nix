@@ -115,6 +115,16 @@
               # Uncommitted trees get dirtyRev / dirtyShortRev; clean trees get rev.
               system.configurationRevision = self.rev or self.dirtyRev or "dirty";
 
+              # Identity of the checkout this generation was built from. Unlike
+              # configurationRevision (a commit), narHash also captures the
+              # contents of a dirty worktree, so `my-settings-status` can tell
+              # exactly whether the running system matches the live checkout.
+              environment.etc."mySettings/build.json".text = builtins.toJSON {
+                narHash = self.narHash or "unknown";
+                revision = self.rev or self.dirtyRev or "unknown";
+                shortRevision = self.shortRev or self.dirtyShortRev or "unknown";
+              };
+
               nixpkgs.config.allowUnfree = true;
               nixpkgs.overlays = [ overlay ];
               home-manager = {

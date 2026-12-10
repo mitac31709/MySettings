@@ -335,6 +335,10 @@ Cursor（`code-cursor` / `cursor-cli`）は、ほかのパッケージと同じ 
 flake-update          # 一括チェック & 更新 → rebuild 確認
 ```
 
+### 稼働システムとの一致確認
+
+`my-settings-status` は、いま動いている NixOS（`/run/current-system`）をビルドした MySettings のソースと、現在のチェックアウトが一致しているかを比較します。`flake.nix` がビルド時に埋め込む flake の `narHash` を使うため、コミットだけでなく未コミットの変更も含めて判定します（この機能より前にビルドしたシステムでは判定不能と表示され、次の `rebuild` から有効）。Colorshell の左サイドバー、更新アイコンの直下のピルが状態を示します（緑チェック = 一致、橙 = 未適用、灰 = 判定不能）。ピル左クリックで `rebuild`、右クリックで再確認。15 分ごとの systemd ユーザータイマーと、チートシート `Super+/` の「MySettings 適用状態」からも実行できます。
+
 ## 同梱ソフトウェア
 
 - **Neovim** — **LazyVim**（`modules/home/core/nvim`）。コアプラグインと treesitter のパーサは nixpkgs から同梱し、起動時に git clone しない

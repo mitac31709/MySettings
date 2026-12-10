@@ -16,6 +16,7 @@
 # - 2-12: Mobile network (WWAN/USB/BT) cellular icon & status in bar Status, TileNetwork, PageNetwork
 # - 2-13: Apple iCloud Calendar (CalDAV) event marks & daily agenda in CenterWindow
 # - 2-14: Mobile hotspot toggle, client count & QR launcher in bar Status and Control Center PageNetwork
+# - 2-15: MySettings applied-state pill under Updates (watches XDG_RUNTIME_DIR/my-settings-status.json; right-click re-check, left-click rebuild)
 {
   baseColorshell,
   glib,
@@ -26,6 +27,7 @@ baseColorshell.overrideAttrs (old: {
     cp ${./src/modules/worldclock.ts} src/modules/worldclock.ts
     cp ${./src/modules/sysfs-battery.ts} src/modules/sysfs-battery.ts
     cp ${./src/modules/updates.ts} src/modules/updates.ts
+    cp ${./src/modules/my-settings.ts} src/modules/my-settings.ts
     cp ${./src/modules/cc-nav.ts} src/modules/cc-nav.ts
     cp ${./src/modules/keep-awake.ts} src/modules/keep-awake.ts
     cp ${./src/modules/power-save.ts} src/modules/power-save.ts
@@ -53,6 +55,7 @@ baseColorshell.overrideAttrs (old: {
     cp ${./src/window/bar/widgets/Status.tsx} src/window/bar/widgets/Status.tsx
     cp ${./src/window/bar/widgets/SystemStats.tsx} src/window/bar/widgets/SystemStats.tsx
     cp ${./src/window/bar/widgets/Updates.tsx} src/window/bar/widgets/Updates.tsx
+    cp ${./src/window/bar/widgets/MySettings.tsx} src/window/bar/widgets/MySettings.tsx
     cp ${./src/window/bar/widgets/AgentRun.tsx} src/window/bar/widgets/AgentRun.tsx
     cp ${./src/window/bar/widgets/XLikes.tsx} src/window/bar/widgets/XLikes.tsx
     cp ${./src/window/bar/widgets/PovoOasis.tsx} src/window/bar/widgets/PovoOasis.tsx

@@ -62,6 +62,8 @@ let
         ]
       )
       ../../../scripts/flake-update.sh;
+  # Compare the live checkout with the running system's embedded build identity.
+  mySettingsStatus = wrap "my-settings-status" netTools ../../../scripts/my-settings-status.sh;
   secretsTool = wrap "secrets" [
     agenixPkg
     pkgs.age
@@ -105,6 +107,7 @@ in
       inherit
         flakeUpdate
         flakeUpdateCheck
+        mySettingsStatus
         secretsTool
         ;
     };
@@ -112,6 +115,7 @@ in
     home.packages = [
       flakeUpdate
       flakeUpdateCheck
+      mySettingsStatus
       secretsTool
     ];
   };

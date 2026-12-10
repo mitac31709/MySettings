@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "bootvine-font-fix" ];
+  system.nixos.tags = [ "settings-sync" ];
 }

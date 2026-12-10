@@ -47,6 +47,7 @@ let
   repoPath = config.mitac.repoPath;
   flakeUpdateCheck = lib.getExe config.mitac.scripts.flakeUpdateCheck;
   flakeUpdate = lib.getExe config.mitac.scripts.flakeUpdate;
+  mySettingsStatus = lib.getExe config.mitac.scripts.mySettingsStatus;
 
   colorshellPkg = pkgs.callPackage ../../../pkgs/colorshell {
     baseColorshell = inputs.colorshell.packages.${pkgs.stdenv.hostPlatform.system}.colorshell;
@@ -72,6 +73,11 @@ let
   '';
   openFlakeUpdate = pkgs.writeShellScriptBin "open-flake-update" ''
     exec ${ghosttyBin} -e ${flakeUpdateRunner}
+  '';
+  # rebuild is a bash function (modules/home/core/shell.nix), so run it in an
+  # interactive shell from the pill's left click.
+  openRebuild = pkgs.writeShellScriptBin "open-rebuild" ''
+    exec ${ghosttyBin} -e ${pkgs.bash}/bin/bash -ic "rebuild; printf '\n[Enter で閉じる] '; read -r _"
   '';
   rofiBin = lib.getExe config.programs.rofi.package;
   yaziBin = "${pkgs.yazi}/bin/yazi";
@@ -1409,6 +1415,12 @@ let
       section = "NixOS";
       label = "更新チェック（Colorshell バー更新アイコン右クリック／6h 自動）";
       run = "flake-update-check";
+      mode = "term";
+    }
+    {
+      section = "NixOS";
+      label = "MySettings 適用状態（稼働システムと現在のツリーを比較）";
+      run = "my-settings-status";
       mode = "term";
     }
     {
@@ -3902,6 +3914,8 @@ in
         "COLORSHELL_ADAPTER_DEV=${if isChromebook then "AC" else "ACAD"}"
         "COLORSHELL_FLAKE_UPDATE_CMD=${lib.getExe openFlakeUpdate}"
         "COLORSHELL_FLAKE_UPDATE_CHECK_CMD=${flakeUpdateCheck}"
+        "COLORSHELL_MY_SETTINGS_CHECK_CMD=${mySettingsStatus}"
+        "COLORSHELL_REBUILD_CMD=${lib.getExe openRebuild}"
         "COLORSHELL_NTP_SYNC_CMD=${lib.getExe ntpSync}"
         "COLORSHELL_CAPS_CMD=${capsomniaPkg}/bin/cpsm"
         "COLORSHELL_CAPS_SETTINGS_CMD=${capsomniaPkg}/bin/capsomnia-settings"
@@ -3960,6 +3974,37 @@ in
       # Boot+3min often races Wi-Fi/WARP; fetches then fail spuriously.
       OnBootSec = "5min";
       OnUnitActiveSec = "6h";
+      Persistent = true;
+    };
+    Install = {
+      WantedBy = [ "timers.target" ];
+    };
+  };
+
+  # Does the running system match the live MySettings checkout?
+  # my-settings-status compares the narHash embedded at build time with the
+  # current worktree (see flake.nix); the Colorshell side-bar pill reads its JSON.
+  systemd.user.services.my-settings-status = {
+    Unit = {
+      Description = "Compare MySettings checkout with the running system";
+      ConditionPathExists = "${repoPath}/flake.nix";
+    };
+    Service = {
+      Type = "oneshot";
+      ExecStart = mySettingsStatus;
+      TimeoutStartSec = "2min";
+      Nice = 15;
+      IOSchedulingClass = "idle";
+    };
+  };
+  systemd.user.timers.my-settings-status = {
+    Unit = {
+      Description = "Periodic MySettings applied-state check";
+      ConditionPathExists = "${repoPath}/flake.nix";
+    };
+    Timer = {
+      OnBootSec = "2min";
+      OnUnitActiveSec = "15min";
       Persistent = true;
     };
     Install = {

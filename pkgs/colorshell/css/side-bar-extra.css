@@ -33,6 +33,7 @@
 }
 
 .side-bar-container .updates,
+.side-bar-container .my-settings,
 .side-bar-container .startup-sound,
 .side-bar-container .jquake,
 .side-bar-container .service-item {
@@ -85,6 +86,26 @@
 
 .side-bar-container .updates .count {
   font-size: 10px;
+}
+
+.side-bar-container .my-settings image {
+  -gtk-icon-size: 14px;
+  color: var(--fg-disabled);
+}
+
+/* Running system == live checkout */
+.side-bar-container .my-settings.applied image {
+  color: #52d699;
+}
+
+/* System was built from an older/different tree; rebuild needed */
+.side-bar-container .my-settings.pending image {
+  color: #f0b866;
+}
+
+/* Probe running (right click / timer) */
+.side-bar-container .my-settings.checking image {
+  color: var(--fg-primary);
 }
 
 .side-bar-container .tray {
