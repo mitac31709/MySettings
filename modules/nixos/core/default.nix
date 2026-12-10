@@ -379,7 +379,7 @@ in
     useXkbConfig = true;
     config = {
       font-engine = "pango";
-      font-name = "${theme.font.mono}, Noto Sans Mono CJK JP";
+      font-name = theme.font.mono;
       font-size = 16;
       hwaccel = true;
     };

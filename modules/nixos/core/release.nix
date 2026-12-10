@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "meltype-1.8.0" ];
+  system.nixos.tags = [ "bootvine-font-fix" ];
 }
