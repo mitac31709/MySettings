@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "ibis-office" ];
+  system.nixos.tags = [ "screenpipe-2.7.210" ];
 }

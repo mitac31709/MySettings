@@ -7,11 +7,11 @@
 }:
 let
   pname = "screenpipe";
-  version = "2.7.145";
+  version = "2.7.210";
 
   src = fetchurl {
     url = "https://releases.screenpipe.com/releases/${version}/x86_64-unknown-linux-gnu/screenpipe_${version}_amd64.AppImage";
-    hash = "sha256-l1MspoWSn+wr8CqQ88vFrHJvFt+FLcHE7PB5AxApufA=";
+    hash = "sha256-kk04sEFOthUYMXXbiv+z7kVqkFdTL5OWO2KfXORURTo=";
   };
 
   appimageContents = appimageTools.extract { inherit pname version src; };
