@@ -9,19 +9,21 @@
   fcitx5,
   autoPatchelfHook,
   patchelf,
-  makeWrapper,
   icu,
-  python3,
-  gtk4,
-  gobject-introspection,
-  pango,
-  graphene,
-  gdk-pixbuf,
+  fontconfig,
+  libx11,
+  libice,
+  libsm,
+  libxcursor,
+  libxext,
+  libxfixes,
+  libxi,
+  libxrandr,
 }:
 
 stdenv.mkDerivation (finalAttrs: {
   pname = "meltype";
-  version = "1.7.1";
+  version = "1.8.0";
 
   # Rebuild the small fcitx5 addon so MELTYPE_DIR points into the Nix store.
   # NativeAOT core + Mozc helper come from the official Linux release zip.
@@ -29,12 +31,12 @@ stdenv.mkDerivation (finalAttrs: {
     owner = "yksr-melt";
     repo = "Meltype";
     rev = "v${finalAttrs.version}";
-    hash = "sha256-e0mZw46PVMLBzqYVny0MnTJySWoyzUZE7fADjR67lsM=";
+    hash = "sha256-aXFdnUmvIvKJV7g0OImfqPsbMdcRcXan5z+JhzAjvVw=";
   };
 
   binaryZip = fetchurl {
     url = "https://github.com/yksr-melt/Meltype/releases/download/v${finalAttrs.version}/Meltype-${finalAttrs.version}-linux.zip";
-    hash = "sha256-VzNEFMH1utm0GLkDURbXwglMDbq3oBhnsIMzouyU67g=";
+    hash = "sha256-us3zf30uef82hYFJcn+ks3yiBsYUwQfTYWAZ+IPrql4=";
   };
 
   patches = [
@@ -49,12 +51,12 @@ stdenv.mkDerivation (finalAttrs: {
     pkg-config
     autoPatchelfHook
     patchelf
-    makeWrapper
   ];
 
   buildInputs = [
     fcitx5
     icu
+    fontconfig
     stdenv.cc.cc.lib
   ];
 
@@ -89,25 +91,13 @@ stdenv.mkDerivation (finalAttrs: {
     install -Dm555 binary/Meltype-linux/libMeltypeNative.so $out/lib/meltype/libMeltypeNative.so
     install -Dm555 binary/Meltype-linux/mozc/meltype_mozc_helper $out/lib/meltype/mozc/meltype_mozc_helper
     install -Dm555 binary/Meltype-linux/meltype-settings $out/lib/meltype/meltype-settings
+    install -Dm555 binary/Meltype-linux/libSkiaSharp.so $out/lib/meltype/libSkiaSharp.so
+    install -Dm555 binary/Meltype-linux/libHarfBuzzSharp.so $out/lib/meltype/libHarfBuzzSharp.so
     install -Dm444 binary/Meltype-linux/icon.png $out/lib/meltype/icon.png
     install -Dm444 binary/Meltype-linux/LICENSE $out/share/licenses/meltype/LICENSE
     install -Dm444 binary/Meltype-linux/THIRD-PARTY-NOTICES.md $out/share/licenses/meltype/THIRD-PARTY-NOTICES.md
     install -Dm444 binary/Meltype-linux/mozc/MOZC-LICENSE.txt $out/share/licenses/meltype/MOZC-LICENSE.txt
 
-    substituteInPlace $out/lib/meltype/meltype-settings \
-      --replace-fail '#!/usr/bin/env python3' '#!${
-        (python3.withPackages (ps: [ ps.pygobject3 ])).interpreter
-      }'
-    wrapProgram $out/lib/meltype/meltype-settings \
-      --prefix GI_TYPELIB_PATH : "${
-        lib.makeSearchPath "lib/girepository-1.0" [
-          gtk4
-          pango
-          graphene
-          gdk-pixbuf
-          gobject-introspection
-        ]
-      }"
     mkdir -p $out/bin
     ln -s $out/lib/meltype/meltype-settings $out/bin/meltype-settings
 
@@ -117,10 +107,24 @@ stdenv.mkDerivation (finalAttrs: {
     runHook postInstall
   '';
 
-  # .NET NativeAOT looks up ICU via dlopen (not DT_NEEDED); keep RPATH on the .so.
   postFixup = ''
+    # NativeAOT dlopens ICU, Avalonia dlopens fontconfig + X11 (not DT_NEEDED).
     patchelf --add-rpath ${lib.makeLibraryPath [ icu ]} \
       $out/lib/meltype/libMeltypeNative.so
+    patchelf --add-rpath ${
+      lib.makeLibraryPath [
+        icu
+        fontconfig
+        libx11
+        libice
+        libsm
+        libxcursor
+        libxext
+        libxfixes
+        libxi
+        libxrandr
+      ]
+    } $out/lib/meltype/meltype-settings
   '';
 
   meta = {

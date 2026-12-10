@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "screenpipe-2.7.210" ];
+  system.nixos.tags = [ "meltype-1.8.0" ];
 }
