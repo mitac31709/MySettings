@@ -28,6 +28,10 @@
       url = "github:DietrichGebert/ponytail";
       flake = false;
     };
+    gemini-desktop-commander-mcp = {
+      url = "github:kuraneko1/gemini-desktop-commander-mcp";
+      flake = false;
+    };
     agent-desktop-skills = {
       url = "github:vercel-labs/agent-desktop";
       flake = false;

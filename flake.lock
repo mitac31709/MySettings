@@ -215,6 +215,22 @@
         "type": "github"
       }
     },
+    "gemini-desktop-commander-mcp": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796875954,
+        "narHash": "sha256-pyEiKKQBdZIeOSAd7Og3ZjMQKCKwL447c4hc0M0xu4M=",
+        "owner": "kuraneko1",
+        "repo": "gemini-desktop-commander-mcp",
+        "rev": "520945190bd50dd6af1225ea4a48b4e067d07ac0",
+        "type": "github"
+      },
+      "original": {
+        "owner": "kuraneko1",
+        "repo": "gemini-desktop-commander-mcp",
+        "type": "github"
+      }
+    },
     "grok-bot-deb": {
       "flake": false,
       "locked": {
@@ -499,6 +515,7 @@
         "alsa-ucm-conf-cros": "alsa-ucm-conf-cros",
         "bootvine": "bootvine",
         "colorshell": "colorshell",
+        "gemini-desktop-commander-mcp": "gemini-desktop-commander-mcp",
         "grok-bot-deb": "grok-bot-deb",
         "hermes-agent": "hermes-agent",
         "home-manager": "home-manager_2",

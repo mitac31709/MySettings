@@ -28,6 +28,7 @@ _:
     ./apps/meltype.nix
     ./desktop/clipboard.nix
     ./agents/cursor.nix
+    ./agents/gemini-desktop-commander.nix
     ./agents/grok-bot.nix
     ./agents/t3code.nix
     ./desktop/lan-mouse.nix

@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "settings-sync" ];
+  system.nixos.tags = [ "gemini-mcp" ];
 }
