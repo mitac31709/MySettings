@@ -114,6 +114,12 @@ in
       wants = [ "network-online.target" ];
       wantedBy = [ "multi-user.target" ];
       unitConfig.ConditionFileIsExecutable = "/home/mitac/siesta-bot/siesta-bot";
+      # lecturenotes reads Teiki-Test digests via git fetch (over ssh); the default
+      # systemd PATH has neither git nor ssh.
+      path = with pkgs; [
+        git
+        openssh
+      ];
       serviceConfig = {
         User = "mitac";
         Group = "users";
