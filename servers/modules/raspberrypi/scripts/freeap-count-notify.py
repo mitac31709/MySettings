@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-import json, os, subprocess, urllib.request, urllib.error, datetime, time, re, sys
+import json, os, subprocess, urllib.request, urllib.parse, urllib.error, datetime, time, re, sys
 ENV="/etc/freeap-notify.env"; STATE="/var/lib/freeap-notify/state.json"
 LEASES="/var/lib/misc/freeap.leases"
 DESTROY="/var/lib/freeap-notify/destroy.log"
@@ -19,6 +19,13 @@ SVC=[("chatgpt.com","ChatGPT"),("openai.com","OpenAI"),("oaiusercontent","ChatGP
 def webhook():
     for l in open(ENV):
         if l.startswith("WEBHOOK="): return l.strip().split("=",1)[1]
+
+def wh_url(wh, suffix="", **extra):
+    # Webhook URL may already carry ?thread_id=...; keep existing query params.
+    u=urllib.parse.urlsplit(wh)
+    q=urllib.parse.parse_qsl(u.query, keep_blank_values=True)
+    q+= [(k,str(v)) for k,v in extra.items()]
+    return urllib.parse.urlunsplit((u.scheme,u.netloc,u.path.rstrip("/")+suffix,urllib.parse.urlencode(q),u.fragment))
 
 def req(method,url,body):
     r=urllib.request.Request(url,data=json.dumps(body).encode(),method=method,
@@ -399,7 +406,7 @@ def flush_pending(s, wh):
     p=s.get("pending_final")
     if not p or not p.get("msg") or not wh: return
     try:
-        req("PATCH", f"{wh}/messages/{p['msg']}", {"content":p["content"]})
+        req("PATCH", wh_url(wh, "/messages/"+str(p["msg"])), {"content":p["content"]})
         s["pending_final"]=None
     except urllib.error.HTTPError as e:
         print("final patch HTTP", e.code, file=sys.stderr)
@@ -520,12 +527,12 @@ def main():
     if changed:
         c=render(s)
         if s["msg"]:
-            try: req("PATCH",f"{wh}/messages/{s['msg']}",{"content":c})
+            try: req("PATCH",wh_url(wh, "/messages/"+str(s["msg"])),{"content":c})
             except urllib.error.HTTPError as e:
                 if e.code==404: s["msg"]=None
                 else: raise
         if not s["msg"]:
-            s["msg"]=req("POST",wh+"?wait=true",{"content":c})["id"]
+            s["msg"]=req("POST",wh_url(wh, "", wait="true"),{"content":c})["id"]
         s["last_n"]=n; s["last_warp"]=s["tun_warp"]
     save_state(s)
 
