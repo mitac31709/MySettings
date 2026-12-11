@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "rearch" ];
+  system.nixos.tags = [ "add-cosmic" ];
 }

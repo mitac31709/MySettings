@@ -1,6 +1,6 @@
 # MySettings — NixOS flake（mitac）
 
-ホスト／ユーザー `mitac` 向けの Flakes + Home Manager 構成。ログインは **greetd + tuigreet（最小 Hyprland 上の fullscreen `foot` ＋ `lan-mouse` 受信）**、デスクトップは **Hyprland（UWSM）**。**VAIO（Intel 第8世代以降）** と **Chromebook（ASUS CX5500FE / delbin）** の両対応です。
+ホスト／ユーザー `mitac` 向けの Flakes + Home Manager 構成。ログインは **greetd + tuigreet（最小 Hyprland 上の fullscreen `foot` ＋ `lan-mouse` 受信）**、デスクトップは **Hyprland（UWSM・既定）** と **COSMIC（F3 で選択可）**。**VAIO（Intel 第8世代以降）** と **Chromebook（ASUS CX5500FE / delbin）** の両対応です。
 
 ## 構成
 
@@ -15,13 +15,14 @@
 
 ## セッション（greetd + tuigreet）
 
-起動後は最小構成 Hyprland 上の fullscreen `foot` で **tuigreet**（`modules/nixos/desktop/greetd.nix`）と受信専用の **Lan Mouse** が起動します（他端末からログイン入力可能。既定は **Hyprland (UWSM)**）。
+起動後は最小構成 Hyprland 上の fullscreen `foot` で **tuigreet**（`modules/nixos/desktop/greetd.nix`）と受信専用の **Lan Mouse** が起動します（他端末からログイン入力可能。既定は **Hyprland (UWSM)**、`F3` で **COSMIC** も選択可）。
 
 起動時から lan-mouse でログイン入力するには Wayland compositor（ここでは greeter 用 Hyprland）が必須のため、TTY 直起動ではなく greeter 専用 Hyprland 内で fullscreen `foot` 上に **tuigreet** を載せています。
 
 | セッション | 内容 |
 |------------|------|
 | **Hyprland (UWSM)** | 既定のキーボード中心タイル WM（Lua 設定＋**Colorshell** GTK4/Astal デスクトップシェル）。`pywal16` による壁紙連動の動的配色（枠色同期あり）、hyprpaper / hyprsunset / hyprlock / hypridle、Hyprshell。ランチャーは **Colorshell Runner**（Super+D / Super+Space / Alt+Space）。キーボード配列は **jp** |
+| **COSMIC** | System76 製の Rust ベース Wayland デスクトップ環境（`modules/nixos/desktop/cosmic.nix`、tuigreet の `F3` から選択可、`mitac.features.cosmic` で切替可） |
 
 ### 操作感
 
@@ -37,7 +38,7 @@
 | 電源・ログアウトメニュー | **Super+X** | **Colorshell Logout Menu** |
 | コマンド実行（一時） | **Super+P** | **rofi**（`-show run`：Enter で即実行／Shift+Enter で端末実行） |
 | 端末 | **Ctrl+Alt+T** / **Super+Return** | **Ghostty** |
-| 新規仮想デスクトップ | **Super+N** | 未使用最小番号の空きワークスペースへ移動 |
+| 新規仮想デスクトップ | **Super+N** / **Super+Shift+N** | 未使用最小番号の空きワークスペースへ移動／アクティブウィンドウを移動 |
 | ファイルマネージャ | **Super+E** / **Super+Shift+E** | **Yazi**（Ghostty 内） / **Nemo**（GUI ファイラー） |
 | ロック | **Super+L** | **hyprlock**（Colorshell 標準テーマ・pywal16 連動） |
 | クリップボード履歴 | **Super+V** | **cliphist** + rofi（Colorshell Runner の `>` からも検索可） |
@@ -63,7 +64,7 @@ NixOS の世代番号はマシン固有です。コミットとの対応はビ�
 
 任意でブートメニュー用スラッグを変えるときは `modules/nixos/core/release.nix` の `system.nixos.tags` を更新してから rebuild してください。
 
-ブートメニュー（`Limine`）は `maxGenerations = 10` で世代を 10 件に絞っています（`modules/nixos/core/default.nix`）。Phoenix UEFI（VAIO）で `systemd-boot` の矢印キー操作が数秒固まる問題を避けるため、UEFI テキストコンソールに依存しない Limine を採用しています。反映には rebuild と再起動が必要です。
+ブートメニュー（`Limine`）は `maxGenerations = 20` で世代を 20 件に絞っています（`modules/nixos/core/default.nix`）。Phoenix UEFI（VAIO）で `systemd-boot` の矢印キー操作が数秒固まる問題を避けるため、UEFI テキストコンソールに依存しない Limine を採用しています。反映には rebuild と再起動が必要です。
 
 ## 前提条件
 
@@ -686,18 +687,18 @@ rm -f "$tmp_conf"
 すべてのファイルを元の位置へ一括復元する場合は、**起動中のデスクトップアプリや常駐サービス（ActivityWatch / WhatPulse / Vivaldi / Cursor 等）との競合を避けるため**、次の **2 段階方式（`backup full-restore`）** が推奨です：
 
 ```bash
-# 同一ホストのバックアップを事前ステージング・検証し、次回再起動時に自動反映を予約
+# 同一ホストのバックアップを事前ステージング・検証し、nixos-rebuild boot と次回再起動時の自動反映を予約
 backup full-restore
 
-# 別端末のバックアップから新端末向けに予約（agenix 鍵／ヒラギノ反映も同時に行うなら --rebuild、自動再起動は --reboot）
-backup full-restore --from vaio --new-device --rebuild
+# 別端末のバックアップから新端末向けに一括復元予約（nixos-rebuild boot 込み、自動再起動は --reboot、ビルド省略は --no-rebuild）
+backup full-restore --from vaio --new-device
 
 # 予約状態の確認 / キャンセル
 backup full-restore --status
 backup full-restore --cancel
 ```
 
-`backup full-restore` は現行の `/home/mitac` に触れず一時領域へ展開・`--verify`・`--new-device` 初期化と agenix 鍵／ヒラギノフォントの先行配置を行い、`/var/lib/mitac-restore/pending.json` を作成します（`--rebuild` 併用時は `nixos-rebuild switch` 成功後に予約を確定）。次回起動時に `mitac-restore-apply.service`（`Type=oneshot`）が `home-manager-mitac.service`・`greetd`・`bluetooth`・`cloudflare-warp` より先に数秒でステージを反映し、直後の `home-manager-mitac.service` がシンボリックリンクの整合も自動修復します（既存の agenix `/run/agenix/restic-home-password`・`/run/agenix/rclone-conf` がある環境では `rbw` 解錠も不要です）。
+`backup full-restore` は現行の `/home/mitac` に触れず一時領域へ展開・`--verify`・`--new-device` 初期化と agenix 鍵／ヒラギノフォントの先行配置を行ったあと、既定で `nh os boot`（または `nixos-rebuild boot`）を実行して次回起動世代を登録し、成功後に `/var/lib/mitac-restore/pending.json` を確定します（ビルドを省略したい場合は `--no-rebuild`）。次回起動時に新しい NixOS 世代で起動し、`mitac-restore-apply.service`（`Type=oneshot`）が `home-manager-mitac.service`・`greetd`・`bluetooth`・`cloudflare-warp` より先に、初期設定時などに作られた既存の不要ファイルを削除（`--new-device` 時は既存の `~/MySettings` と `rbw` 設定のみ保持）してからステージを反映し、直後の `home-manager-mitac.service` がシンボリックリンクの整合も自動修復します（既存の agenix `/run/agenix/restic-home-password`・`/run/agenix/rclone-conf` がある環境では `rbw` 解錠も不要です）。
 
 初回 OS ビルド前や即時上書きを行いたい場合は引き続き `cd ~/MySettings && ./scripts/restore-on-nixos.sh`（別端末からは `--from <host> --new-device`）を使えます。一部ファイルだけ別ディレクトリへ取り出して確認・手動反映する場合は `backup restore latest --target /tmp/restore` を使います。他ホストのリポジトリを `backup` CLI から確認したい場合は `RESTIC_REPOSITORY=rclone:gdrive:restic/chromebook-home backup snapshots` のように環境変数で指定できます。
 
@@ -905,7 +906,7 @@ ts-home-routes off        # 帰宅後は必ず off（オンのまま自宅 Wi-Fi
 flake.nix                         # hosts/ の下を自動でホストにする（docs/architecture.md）
 overlays/default.nix              # 自作パッケージ・.deb・nixpkgs 上書きの overlay
 modules/nixos/profiles/workstation.nix # core + desktop + laptop + backup 等をまとめたプロファイル
-modules/nixos/core/features.nix   # mitac.features.*（activitywatch / whatpulse / jquake / localLlm の切り替え）
+modules/nixos/core/features.nix   # mitac.features.*（cosmic / activitywatch / whatpulse / jquake / localLlm の切り替え）
 scripts/eval-hosts.sh             # 全ホストの toplevel .drv を出す（リファクタ前後の比較用）
 lib/machine.nix                   # 作業コピー・フォールバックホスト・ヒラギノパス設定
 lib/lan-mouse.nix                 # Lan Mouse 公開指紋・端末間クライアント配置（vaio → chromebook）
@@ -916,8 +917,9 @@ hosts/vaio/                       # VAIO エントリ + hardware-configuration.n
 modules/nixos/core/default.nix          # locale、ユーザー、Meltype/Fcitx5、フォント
 modules/nixos/core/secrets.nix         # agenix 複号設定、nm-agenix-profiles、Tailscale authKeyFile
 modules/nixos/core/remote-builder.nix  # wsl-builder リモートビルダー設定（agenix 経由）
-modules/nixos/desktop/default.nix         # hyprland + greetd + console-gui + portals + XKB/印刷
+modules/nixos/desktop/default.nix         # hyprland + cosmic + greetd + console-gui + portals + XKB/印刷
 modules/nixos/desktop/hyprland.nix        # Hyprland (UWSM) システム側（セッション変数・hyprlock・greetd 既定セッション等）
+modules/nixos/desktop/cosmic.nix          # COSMIC セッション有効化＋ポータル設定（tuigreet F3 から選択可）
 modules/nixos/desktop/greetd.nix          # tuigreet（fullscreen foot + 最小 Hyprland 上）+ 受信専用 Lan Mouse
 modules/nixos/desktop/console-gui.nix     # gui / apps（cage 単一アプリ起動・CLI ランチャー等）
 modules/nixos/laptop/default.nix          # ノート PC 共通ハードウェア集約（同じディレクトリの *.nix を読む）

@@ -51,11 +51,13 @@ let
         logger -t lte-auto-switch "$*"
       }
 
-      # Ignore Wi-Fi AP / shared connections (e.g. mobile hotspot) so tethering
-      # LTE over Wi-Fi does not look like an active non-mobile uplink.
+      # Ignore Wi-Fi AP / shared connections (e.g. mobile hotspot) and
+      # non-activated (e.g. stuck `activating`) profiles so an incomplete Wi-Fi
+      # attempt does not block LTE failover.
       has_non_mobile_uplink() {
-        local uuid type mode ipv4_method
-        while IFS=: read -r uuid type; do
+        local uuid type state mode ipv4_method
+        while IFS=: read -r uuid type state; do
+          [ "$state" = "activated" ] || continue
           case "$type" in
             802-11-wireless | 802-3-ethernet) ;;
             *) continue ;;
@@ -66,7 +68,7 @@ let
             continue
           fi
           return 0
-        done < <(nmcli -t -f UUID,TYPE connection show --active 2>/dev/null || true)
+        done < <(nmcli -t -f UUID,TYPE,STATE connection show --active 2>/dev/null || true)
         return 1
       }
 
@@ -271,11 +273,13 @@ in
           logger -t lte-auto-switch "$*"
         }
 
-        # Ignore Wi-Fi AP / shared connections (e.g. mobile hotspot) so tethering
-        # LTE over Wi-Fi does not trigger disconnecting GSM.
+        # Ignore Wi-Fi AP / shared connections (e.g. mobile hotspot) and
+        # non-activated (e.g. stuck `activating`) profiles so a failing Wi-Fi
+        # attempt does not tear down an active GSM uplink.
         has_non_mobile_uplink() {
-          local uuid type mode ipv4_method
-          while IFS=: read -r uuid type; do
+          local uuid type state mode ipv4_method
+          while IFS=: read -r uuid type state; do
+            [ "$state" = "activated" ] || continue
             case "$type" in
               802-11-wireless | 802-3-ethernet) ;;
               *) continue ;;
@@ -286,7 +290,7 @@ in
               continue
             fi
             return 0
-          done < <(nmcli -t -f UUID,TYPE connection show --active 2>/dev/null || true)
+          done < <(nmcli -t -f UUID,TYPE,STATE connection show --active 2>/dev/null || true)
           return 1
         }
 
@@ -330,6 +334,12 @@ in
         fi
       '';
     }
+  ];
+
+  # Remove any legacy imperative /etc lte-povo profile (which can carry
+  # autoconnect=true and fight lte-failover / 85-lte-auto-switch).
+  systemd.tmpfiles.rules = [
+    "r /etc/NetworkManager/system-connections/lte-povo*.nmconnection"
   ];
 
   networking.networkmanager.ensureProfiles.profiles.lte-povo = {

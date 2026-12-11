@@ -153,13 +153,16 @@ in
   boot.loader.limine = {
     enable = true;
     efiSupport = true;
-    # Keep the latest 10 generations in the boot menu (and cap ESP usage).
+    # Install to /EFI/BOOT/BOOTX64.EFI and avoid touching UEFI NVRAM so
+    # firmware boot order (e.g. USB Drive -> NixOS) is preserved on rebuilds.
+    efiInstallAsRemovable = true;
+    # Keep the latest 20 generations in the boot menu (and cap ESP usage).
     # Limine renders its own framebuffer menu instead of relying on UEFI
     # SimpleTextOutput/SimpleTextInputEx, avoiding the multi-second arrow-key
     # stalls seen with systemd-boot on Phoenix UEFI (VAIO).
-    maxGenerations = 10;
+    maxGenerations = 20;
   };
-  boot.loader.efi.canTouchEfiVariables = true;
+  boot.loader.efi.canTouchEfiVariables = false;
 
   # Enable monthly scrub automatically once a host's hardware-configuration uses btrfs.
   services.btrfs.autoScrub = lib.mkIf hasBtrfs {
@@ -175,10 +178,10 @@ in
   # Distinct per-host hostname (chromebook / vaio) avoids Avahi/mDNS, Tailscale,
   # and Chromium SingletonLock collisions across machines.
   networking.hostName = lib.mkDefault flakeTarget;
-  networking.networkmanager = {
-    enable = true;
-    wifi.backend = "iwd";
-  };
+  # Use NetworkManager's default wpa_supplicant backend: wifi.backend = "iwd"
+  # caused NM/iwd activation races, duplicate runtime profiles, and stuck
+  # autoconnect_quick states during 802.1X (eduroam) roaming.
+  networking.networkmanager.enable = true;
   # Avoid blocking graphical.target for ~6s waiting for network-online at boot.
   systemd.services.NetworkManager-wait-online.enable = false;
   # Use systemd-resolved so NetworkManager and Tailscale coordinate per-interface
