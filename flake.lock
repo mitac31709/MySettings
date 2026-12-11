@@ -23,11 +23,11 @@
     "agent-desktop-skills": {
       "flake": false,
       "locked": {
-        "lastModified": 1796068806,
-        "narHash": "sha256-+b065EVMFINFK8BYqu0Wrk4KqYtS2Che5RCEhAccBrw=",
+        "lastModified": 1796970752,
+        "narHash": "sha256-uoghJDnSIWfiJTqkCphqJYFrHADfHC4zLDIEo3bJ/6Y=",
         "owner": "vercel-labs",
         "repo": "agent-desktop",
-        "rev": "43d839c169979447d3f2773193fc99e41ee7fcde",
+        "rev": "5a4f53709b85064b4a467bd9e338896990ce3d4d",
         "type": "github"
       },
       "original": {
@@ -64,11 +64,11 @@
         "rust-overlay": "rust-overlay"
       },
       "locked": {
-        "lastModified": 1795177966,
-        "narHash": "sha256-sRE3N7Wl1M3kQ2v9UX+skYbG3GK+fQ9JANn9MjJV5ZQ=",
+        "lastModified": 1796583441,
+        "narHash": "sha256-6cezNaNv+jHJj/Q0uNv/As1L85IhLQhxT/D2KPud8Hw=",
         "ref": "refs/heads/main",
-        "rev": "958cfa1b54451a7481f315de76bcf5a4400e2793",
-        "revCount": 150,
+        "rev": "c3011df9d1df0a1fb9c4bb75a8c009e9d09f533b",
+        "revCount": 203,
         "type": "git",
         "url": "https://codeberg.org/wvhulle/bootvine"
       },
@@ -87,11 +87,11 @@
         "nixpkgs": "nixpkgs"
       },
       "locked": {
-        "lastModified": 1795879235,
-        "narHash": "sha256-JOFMdPX4aoJ2MKMJZP7gsGveJVm91IA+Expt+YyNRiY=",
+        "lastModified": 1796241064,
+        "narHash": "sha256-DjsyUhRSx7dBTcwTjmuTPlAbCTMnzf5EA6Pq9xuTLdo=",
         "owner": "retrozinndev",
         "repo": "colorshell",
-        "rev": "fcea2e23479ba9eee28268a5169326d087a790b8",
+        "rev": "6d12d10ce0a4eb91b8a70167586d96d646cc356c",
         "type": "github"
       },
       "original": {
@@ -234,13 +234,13 @@
     "grok-bot-deb": {
       "flake": false,
       "locked": {
-        "narHash": "sha256-l/48Q4NdhXqPhXpwxYcQNeFc+aT/LHEQJaBYjEfdD+o=",
+        "narHash": "sha256-0oUCtkjsNNDH0t0v30lzVEGSxyQDtfrZWFg1xDTgoNg=",
         "type": "file",
-        "url": "https://downloads.cursor.com/grokbot/stable/8ef34a36b025f83373979ccacad03c8db4a01324/linux/x64/grok-bot_1.4.0_amd64.deb"
+        "url": "https://downloads.cursor.com/grokbot/stable/01cdb5240ce35b5568f47d850ee95710c93903cf/linux/x64/grok-bot_1.11.0_amd64.deb"
       },
       "original": {
         "type": "file",
-        "url": "https://downloads.cursor.com/grokbot/stable/8ef34a36b025f83373979ccacad03c8db4a01324/linux/x64/grok-bot_1.4.0_amd64.deb"
+        "url": "https://downloads.cursor.com/grokbot/stable/01cdb5240ce35b5568f47d850ee95710c93903cf/linux/x64/grok-bot_1.11.0_amd64.deb"
       }
     },
     "hermes-agent": {
@@ -253,11 +253,11 @@
         "uv2nix": "uv2nix"
       },
       "locked": {
-        "lastModified": 1796115846,
-        "narHash": "sha256-ECwxNljBZKCUTMBLto4Qcd4guz+9Ux/bOyMEbkWjffk=",
+        "lastModified": 1796969273,
+        "narHash": "sha256-K1ZbApxluA1n+ojUlQcpX2qSAIdeAVIVvtkffALHjG0=",
         "owner": "NousResearch",
         "repo": "hermes-agent",
-        "rev": "02e447952c7fe20b7ca9ddbf56d95f48ff98d8ed",
+        "rev": "4ec59a0c741a7ed6ad0369f5e898fd7a719c2c69",
         "type": "github"
       },
       "original": {
@@ -294,11 +294,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796066311,
-        "narHash": "sha256-eJpMNE/0ncEv/deNrr8wxhF4E/LZqHeDFDOkumUoR8c=",
+        "lastModified": 1796790674,
+        "narHash": "sha256-QaGnMLLsQ5OAAZmbvCPVN3gzJbgQKctlXnc/ObujPvY=",
         "owner": "nix-community",
         "repo": "home-manager",
-        "rev": "84b10ba48b25ae0e8a87867684e5f025f550db58",
+        "rev": "24e60be4c1e46ad242ef55631be1eabcb5f4065e",
         "type": "github"
       },
       "original": {
@@ -354,11 +354,11 @@
     "jakubkrehel-skills": {
       "flake": false,
       "locked": {
-        "lastModified": 1795061490,
-        "narHash": "sha256-gKruv6vNgrpAaGCe9Vg2EWv4GfsQQi05Wp7zJ4MyRB8=",
+        "lastModified": 1796863939,
+        "narHash": "sha256-YuJKqxukDEKD3j3HqSEu21i6Jc2/Vns5jWkdEgTUUmY=",
         "owner": "jakubkrehel",
         "repo": "skills",
-        "rev": "672ae44ace6aaed65b86cbb1e2fd6fbea0e79578",
+        "rev": "db4bc36c5ad3689c880b638a9d97aefee2ce25d4",
         "type": "github"
       },
       "original": {
@@ -416,11 +416,11 @@
     },
     "nixpkgs_3": {
       "locked": {
-        "lastModified": 1795911899,
-        "narHash": "sha256-OKvZpNQnLc24N/vuklyiHDYmFT4ZQRb5b3Rovh1/Hkg=",
+        "lastModified": 1796541329,
+        "narHash": "sha256-MUOpxIfAgUwK21CCfOOVW5fUuVQZp0NF0aIqd5iCPYA=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "e713fda5ec9fad59317d86214b1ee646a11896ea",
+        "rev": "f13cc2263db2091fb4650f8029eb334455cbde33",
         "type": "github"
       },
       "original": {
@@ -433,23 +433,23 @@
     "orca-ide-deb": {
       "flake": false,
       "locked": {
-        "narHash": "sha256-ve254WASCzQVa8YQjjgQvL4tB+JeMO0rxho549Rhe4k=",
+        "narHash": "sha256-z2LsBrGCiuk5SJZBfC/fegAPZvqdtvZ/cZksTxB1HRY=",
         "type": "file",
-        "url": "https://github.com/stablyai/orca/releases/download/v1.4.284/orca-ide_1.4.284_amd64.deb"
+        "url": "https://github.com/stablyai/orca/releases/download/v1.4.304/orca-ide_1.4.304_amd64.deb"
       },
       "original": {
         "type": "file",
-        "url": "https://github.com/stablyai/orca/releases/download/v1.4.284/orca-ide_1.4.284_amd64.deb"
+        "url": "https://github.com/stablyai/orca/releases/download/v1.4.304/orca-ide_1.4.304_amd64.deb"
       }
     },
     "ponytail": {
       "flake": false,
       "locked": {
-        "lastModified": 1795314718,
-        "narHash": "sha256-5m6JW3U6EMYUg4YVLh7nRRTWGY3shrFQ0wK0bediVFc=",
+        "lastModified": 1796951044,
+        "narHash": "sha256-d1sCTXWlJdKwUk5BwWA9oWDKb+MFMjPcEmYw3LActIA=",
         "owner": "DietrichGebert",
         "repo": "ponytail",
-        "rev": "ebd8654c2c627f721eb8f9c0d1bd4090a29f9e10",
+        "rev": "14f133a35df6c6e629faaec19135c0aa79d05665",
         "type": "github"
       },
       "original": {
@@ -551,13 +551,13 @@
     "uniclipboard-deb": {
       "flake": false,
       "locked": {
-        "narHash": "sha256-885ofBFfsQM1W0FInPFhSeY1Ak+7bFcdfFu1iAsOGZA=",
+        "narHash": "sha256-APzmwaVCzmbEJyGX7cYKRPln5uExFxTwofwGxLvOpSA=",
         "type": "file",
-        "url": "https://github.com/UniClipboard/UniClipboard/releases/download/desktop/v2.0.1-build.1/uniclipboard-2.0.1-build.1-linux-amd64.deb"
+        "url": "https://github.com/UniClipboard/UniClipboard/releases/download/desktop/v2.4.0-build.6/uniclipboard-2.4.0-build.6-linux-amd64.deb"
       },
       "original": {
         "type": "file",
-        "url": "https://github.com/UniClipboard/UniClipboard/releases/download/desktop/v2.0.1-build.1/uniclipboard-2.0.1-build.1-linux-amd64.deb"
+        "url": "https://github.com/UniClipboard/UniClipboard/releases/download/desktop/v2.4.0-build.6/uniclipboard-2.4.0-build.6-linux-amd64.deb"
       }
     },
     "uv2nix": {
