@@ -37,7 +37,16 @@ in
     layout = "jp";
     variant = "";
   };
-  services.printing.enable = true;
+  services.printing = {
+    enable = true;
+    browsing = true;
+  };
+  # mDNS / Bonjour for Wi-Fi / IPP Everywhere printer discovery (.local).
+  services.avahi = {
+    enable = true;
+    nssmdns4 = true;
+    openFirewall = true;
+  };
 
   # Nemo (GTK GUI file manager), video thumbnails, D-Bus FileManager1
   # (browser / Electron "Show in folder"), and GVfs (Trash, USB/SD mounts, SMB/SFTP).

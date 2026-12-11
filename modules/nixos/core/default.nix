@@ -193,12 +193,17 @@ in
   # version (e.g. `262.2`) and falls back to overwriting /etc/resolv.conf; with
   # nss-resolve active, glibc bypasses /etc/resolv.conf and WARP's internal
   # `connectivity-check.warp-svc.` lookup fails indefinitely.
-  system.nssDatabases.hosts = lib.mkForce [
-    "mymachines"
-    "files"
-    "myhostname"
-    "dns"
-  ];
+  system.nssDatabases.hosts = lib.mkForce (
+    [
+      "mymachines"
+      "files"
+    ]
+    ++ lib.optionals config.services.avahi.nssmdns4 [ "mdns4_minimal [NOTFOUND=return]" ]
+    ++ [
+      "myhostname"
+      "dns"
+    ]
+  );
 
   # Avoid leaving networking down if activation stops NM then fails mid-switch
   # (seen with switch-to-configuration exit 101).
