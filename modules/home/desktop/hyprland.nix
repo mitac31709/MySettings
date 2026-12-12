@@ -3802,7 +3802,7 @@ in
       -- Alt+Tab / Alt+Shift+Tab window switching is managed by hyprshell.service.
 
       -- Interactive resize submap
-      hl.define_submap("resize", "escape", function()
+      hl.define_submap("resize", function()
         hl.bind("right",  hl.dsp.window.resize({ x = 24,  y = 0,   relative = true }), { repeating = true })
         hl.bind("left",   hl.dsp.window.resize({ x = -24, y = 0,   relative = true }), { repeating = true })
         hl.bind("up",     hl.dsp.window.resize({ x = 0,   y = -24, relative = true }), { repeating = true })
@@ -3812,6 +3812,40 @@ in
         hl.bind("k",      hl.dsp.window.resize({ x = 0,   y = -24, relative = true }), { repeating = true })
         hl.bind("j",      hl.dsp.window.resize({ x = 0,   y = 24,  relative = true }), { repeating = true })
         hl.bind("Return", hl.dsp.submap("reset"))
+        hl.bind("Escape", hl.dsp.submap("reset"))
+        hl.bind(mod .. " + R", hl.dsp.submap("reset"))
+      end)
+
+      -- Safety net: the resize submap swallows h/j/k/l and Super shortcuts,
+      -- so notify on enter/exit and leave it automatically after 5s without input.
+      local resize_timer = nil
+      local function stop_resize_timer()
+        if resize_timer then
+          pcall(function() resize_timer:set_enabled(false) end)
+          resize_timer = nil
+        end
+      end
+      local function arm_resize_timer()
+        stop_resize_timer()
+        resize_timer = hl.timer(function()
+          resize_timer = nil
+          if hl.get_current_submap() == "resize" then
+            hl.dispatch(hl.dsp.submap("reset"))
+          end
+        end, { timeout = 5000, type = "oneshot" })
+      end
+      hl.on("keybinds.submap", function(name)
+        if name == "resize" then
+          hl.exec_cmd(${builtins.toJSON "${pkgs.libnotify}/bin/notify-send -t 2500 -u low 'リサイズモード' 'Esc / Enter / Super+R で終了（5秒操作なしで自動終了）'"})
+          arm_resize_timer()
+        else
+          stop_resize_timer()
+        end
+      end)
+      hl.on("input.keyboard.key", function()
+        if hl.get_current_submap() == "resize" then
+          arm_resize_timer()
+        end
       end)
     '';
   };

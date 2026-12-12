@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "colab-inkling-llama-server" ];
+  system.nixos.tags = [ "resize-submap-fix" ];
 }
