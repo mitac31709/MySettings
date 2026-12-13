@@ -51,6 +51,7 @@ let
       ''
         export MITAC_FLAKE_HOST=${lib.escapeShellArg config.mitac.flakeHost}
         export MITAC_HIRAGINO_DIR=${lib.escapeShellArg machine.hiraginoDir}
+        export MITAC_LOLIFOX_ARCHIVE=${lib.escapeShellArg machine.lolifoxArchive}
         export MITAC_FLAKE_UPDATE_CHECK=${lib.escapeShellArg (lib.getExe flakeUpdateCheck)}
       ''
       "flake-update"

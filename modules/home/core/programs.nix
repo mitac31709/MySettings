@@ -9,7 +9,13 @@
 
 let
   email = "mitac31709@gmail.com";
+  machine = import ../../../lib/machine.nix;
   theme = import ../../../lib/theme.nix;
+  inherit (machine) lolifoxArchive;
+  # Pure eval cannot read an absolute path outside the flake: pathExists is
+  # false, so `nix flake check` and machines without the archive still evaluate.
+  # rebuild adds --impure when the archive exists.
+  lolifoxEnabled = builtins.pathExists lolifoxArchive;
   p = theme.palette;
   # Rasi unquoted value (same shape as config.lib.formats.rasi.mkLiteral).
   mkLiteral = value: {
@@ -727,6 +733,8 @@ in
       fsearch
       trayscale
       vivaldi
+      # Privacy-first Chromium browser (`helium`; pkgs/helium).
+      helium
       # Tor Browser Bundle (not the tor daemon alone).
       tor-browser
       # Terminal web browser (`cha`) and man-page viewer (`mancha`).
@@ -759,6 +767,14 @@ in
       qdiskinfo
       # Tilion Fortress: local stealth Chromium engine + `tilion` / `tilion-mcp` CLI (pkgs/tilion-fortress).
       tilion-fortress
+    ]
+    ++ lib.optionals lolifoxEnabled [
+      (pkgs.callPackage ../../../pkgs/lolifox {
+        src = builtins.path {
+          path = lolifoxArchive;
+          name = "lolifox-linux-x86_64.tar.xz";
+        };
+      })
     ]
     ++ localCursorPackages;
 }

@@ -8,4 +8,7 @@
   # Proprietary Hiragino OTFs (not in git). Included only with --impure
   # when this directory exists; otherwise fontconfig uses Noto CJK.
   hiraginoDir = "/home/mitac/.local/share/fonts/hiragino-otf";
+  # Local Patreon archive for Lolifox (not in git). Included only with --impure
+  # when this archive exists.
+  lolifoxArchive = "/home/mitac/.local/share/lolifox/lolifox-linux-x86_64.tar.xz";
 }

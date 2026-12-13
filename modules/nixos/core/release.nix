@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "colab-inkling-subagent" ];
+  system.nixos.tags = [ "add-helium-lolifox" ];
 }

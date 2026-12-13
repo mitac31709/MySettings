@@ -164,6 +164,17 @@ else
   fail_fetch "ibis-office release fetch failed"
 fi
 
+helium_cur="$(pkg_attr helium version)"
+if helium_json="$(gh_curl https://api.github.com/repos/imputnet/helium-linux/releases/latest 2>/dev/null)"; then
+  helium_ver="$(printf '%s
+' "$helium_json" | jq -r '.tag_name // empty' | sed 's/^v//')"
+  if [[ -n "$helium_ver" && -n "$helium_cur" && "$helium_ver" != "$helium_cur" ]]; then
+    note $'' "hel" "Helium ${helium_cur}→${helium_ver}"
+  fi
+else
+  fail_fetch "helium release fetch failed"
+fi
+
 # --- Global npm CLI packages if locally installed (dsh / dsh-tui) ---
 npm_global_dir="${XDG_DATA_HOME:-${HOME}/.local/share}/npm-global"
 if [[ ! -d "$npm_global_dir" && -d "${HOME}/.npm-global" ]]; then

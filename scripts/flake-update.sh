@@ -189,7 +189,7 @@ else
   printf 'UniClipboard already %s\nGrok Bot already %s\nOrca IDE already %s\n' "$uc_ver" "$grok_bot_ver" "$orca_ver"
 fi
 
-echo "==> Checking custom pkgs/ (Meltype / Antigravity / wol-pc / ibis-office; JQuake pinned at 1.8.4)"
+echo "==> Checking custom pkgs/ (Meltype / Antigravity / wol-pc / ibis-office / helium; JQuake pinned at 1.8.4)"
 
 # --- Meltype ---
 mel_cur="$(pkg_attr meltype version)"
@@ -321,6 +321,37 @@ else
   echo "ibis-office already ${ibis_ver}"
 fi
 
+# --- helium ---
+helium_cur="$(pkg_attr helium version)"
+helium_ver="$(gh_curl https://api.github.com/repos/imputnet/helium-linux/releases/latest | jq -r '.tag_name // empty')"
+helium_ver="${helium_ver#v}"
+if [[ -z "$helium_ver" ]]; then
+  echo "flake-update: could not parse helium latest release" >&2
+  exit 1
+fi
+if [[ "$helium_ver" != "$helium_cur" ]]; then
+  echo "helium: prefetching ${helium_cur} -> ${helium_ver}..."
+  helium_hash="$(prefetch_hash "https://github.com/imputnet/helium-linux/releases/download/${helium_ver}/helium-bin_${helium_ver}-1_amd64.deb")"
+  if [[ -z "$helium_hash" ]]; then
+    echo "flake-update: failed to prefetch helium ${helium_ver}" >&2
+    exit 1
+  fi
+  helium_tmp="$(mktemp "$root/pkgs/helium/.default.nix.tmp.XXXXXX")"
+  cp "$root/pkgs/helium/default.nix" "$helium_tmp"
+  if ! (
+    replace_nix_attr "$helium_tmp" "" "version" "$helium_ver" "helium version"
+    replace_nix_attr "$helium_tmp" 'src[[:space:]]*=[[:space:]]*fetchurl[[:space:]]*\{' "hash" "$helium_hash" "helium hash"
+  ); then
+    rm -f "$helium_tmp"
+    exit 1
+  fi
+  mv "$helium_tmp" "$root/pkgs/helium/default.nix"
+  printf 'helium → %s
+' "$helium_ver"
+else
+  echo "helium already ${helium_ver}"
+fi
+
 echo "==> Running nix flake update (all inputs including bootvine)"
 nix flake update
 
@@ -375,8 +406,9 @@ if [[ -t 0 ]]; then
     *) host="chromebook" ;;
   esac
   hiragino_dir="${MITAC_HIRAGINO_DIR:-/home/mitac/.local/share/fonts/hiragino-otf}"
+  lolifox_archive="${MITAC_LOLIFOX_ARCHIVE:-/home/mitac/.local/share/lolifox/lolifox-linux-x86_64.tar.xz}"
   impure_args=()
-  if [[ -d "$hiragino_dir" ]]; then
+  if [[ -d "$hiragino_dir" || -f "$lolifox_archive" ]]; then
     impure_args=(--impure)
   fi
 

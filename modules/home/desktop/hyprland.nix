@@ -1443,7 +1443,7 @@ let
     }
     {
       section = "NixOS";
-      label = "注: hiragino-otf があるとき rebuild は --impure";
+      label = "注: hiragino-otf / lolifox があるとき rebuild は --impure";
     }
     {
       section = "NixOS";

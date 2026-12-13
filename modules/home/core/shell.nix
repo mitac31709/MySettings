@@ -11,7 +11,7 @@ let
   # not only inside the checkout. The flake-update* commands are store paths.
   repoPath = config.mitac.repoPath;
   defaultHost = config.mitac.flakeHost;
-  inherit (import ../../../lib/machine.nix) hiraginoDir;
+  inherit (import ../../../lib/machine.nix) hiraginoDir lolifoxArchive;
 in
 {
   programs.bash = {
@@ -32,6 +32,8 @@ in
       audio-panic = "if command -v chromebook-speaker-levels >/dev/null 2>&1; then chromebook-speaker-levels mute || true; else ${pkgs.pulseaudio}/bin/pactl set-sink-mute @DEFAULT_SINK@ 1 2>/dev/null || true; fi; for u in pulseaudio.service pipewire.service pipewire-pulse.service wireplumber.service; do systemctl --user restart $u 2>/dev/null || true; done";
       # When no display is up, gui wraps with cage; otherwise passthrough.
       vivaldi = "gui vivaldi";
+      helium = "gui helium";
+      lolifox = "gui lolifox";
       cursor = "gui cursor";
       code-cursor = "gui cursor";
       # Official Cursor Agent CLI name (`cursor-cli` ships cursor-agent only).
@@ -99,12 +101,12 @@ in
           printf 'rebuild: nh not on PATH\n' >&2
           return 127
         }
-        # pathExists of the Hiragino directory is false in pure eval. Pass
-        # --impure only when the OTFs are actually on disk (nh 4.5 forwards
-        # args after -- to nix).
+        # pathExists of local-only assets (Hiragino OTFs, Patreon Lolifox
+        # archive) is false in pure eval. Pass --impure only when present on
+        # disk (nh 4.5 forwards args after -- to nix).
         local -a nhArgs=(os switch "$flakePath" -H "$target")
         local -a nixArgs=()
-        if [ -d ${lib.escapeShellArg hiraginoDir} ]; then
+        if [ -d ${lib.escapeShellArg hiraginoDir} ] || [ -f ${lib.escapeShellArg lolifoxArchive} ]; then
           nixArgs+=(--impure)
         fi
         if [ "$useRemote" -eq 1 ]; then
