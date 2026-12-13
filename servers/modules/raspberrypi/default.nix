@@ -24,14 +24,16 @@
 
   # /tmp in RAM: fewer small writes to the SD card, and it is cleared on every boot.
   # 1 GiB cap of 7.9 GiB RAM (tmpfs only uses what is stored; /tmp holds about 72 KiB today).
-  # nix builds work under /tmp by default, so point build-dir at the disk (/var/tmp)
-  # so a large local build cannot hit the 1 GiB cap. nix.settings.build-dir exists in Nix 2.34.
+  # Nix builds in build-dir (default /nix/var/nix/builds). /tmp is a 1 GiB tmpfs, so keep
+  # build-dir on the disk so a large local build cannot hit the 1 GiB cap.
+  # Not under /var/tmp: Nix 2.30+ refuses a build-dir whose path or any parent directory
+  # is world-writable, and /var/tmp is 1777. /var/lib is 0755 root:root, so use /var/lib/nix-build.
   boot.tmp = {
     useTmpfs = true;
     tmpfsSize = "1G";
   };
-  nix.settings.build-dir = "/var/tmp/nix-build";
-  systemd.tmpfiles.rules = [ "d /var/tmp/nix-build 0700 root root 7d" ];
+  nix.settings.build-dir = "/var/lib/nix-build";
+  systemd.tmpfiles.rules = [ "d /var/lib/nix-build 0700 root root 7d" ];
 
   # Matches live /etc/systemd/timesyncd.conf.d/10-campus-ntp.conf.
   services.timesyncd = {
