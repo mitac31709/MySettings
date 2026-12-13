@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "gemini-mcp" ];
+  system.nixos.tags = [ "colab-inkling-subagent" ];
 }

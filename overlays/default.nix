@@ -71,6 +71,8 @@ final: prev: {
   vivaldi-extensions-repair = final.callPackage ../pkgs/vivaldi-extensions-repair { };
   # On-demand llama.cpp server manager, CLI, and T3 Code ACP stdio server.
   local-llm = final.callPackage ../pkgs/local-llm { };
+  # On-demand Google Colab Inkling 2 Mini OpenAI-compatible proxy and CLI.
+  colab-inkling = final.callPackage ../pkgs/colab-inkling { };
   # API-based povo Data Oasis and data management client (local Web UI + CLI).
   povo-oasis = final.callPackage ../pkgs/povo-oasis { };
   # Native Go helper for restore-on-nixos tree moves, CRX extract, and scrubbing.

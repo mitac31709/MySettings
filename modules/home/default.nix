@@ -17,6 +17,7 @@ _:
     ./agents/dsh.nix
     ./apps/android-offload.nix
     ./agents/local-llm.nix
+    ./agents/colab-inkling.nix
     ./apps/povo-oasis.nix
     ./desktop/hotspot.nix
     ./desktop/icloud-calendar.nix

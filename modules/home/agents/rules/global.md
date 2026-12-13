@@ -9,5 +9,6 @@
 ## サブエージェントのコスト最適化（Antigravity / T3 Code）
 
 - 広範囲なコードベース探索、複数ファイルにまたがる調査、ログ確認、独立した定型サブタスクは、メインモデルのコスト削減のため積極的にサブエージェントへ委譲すること。1ステップの単純な確認や小さな編集は直接行う。
-- T3 Code 上の Antigravity から委譲する場合は、ネイティブの `invoke_subagent` ではなく `delegate_task` を使い、`target: { providerInstanceId: "opencode", model: "<free-model>" }` を指定すること。
-- スレッド内の最初の `delegate_task` の前に一度 `orchestrator_capabilities`（例: `search: "free"`）を呼び、単一モデルに固定せず、利用可能な OpenCode 無料枠モデル（`opencode/*-free`）からタスク内容に適したモデルを選ぶこと。
+- T3 Code 上の Antigravity から委譲する場合は、ネイティブの `invoke_subagent` ではなく `delegate_task` を使い、`target: { providerInstanceId: "opencode", model: "<model>" }` を指定すること。
+- スレッド内の最初の `delegate_task` の前に一度 `orchestrator_capabilities`（例: `search: "free"` または `"inkling"`）を呼び、単一モデルに固定せず、利用可能な OpenCode 無料枠モデル（`opencode/*-free`）またはオンデマンド Colab サブエージェント（`colab-inkling/inkling-2-mini`）からタスク内容に適したモデルを選ぶこと。
+- `colab-inkling/inkling-2-mini` および `colab-inkling/huihui-qwen3.8-27b-abliterated` はローカルプロキシ（`http://127.0.0.1:18924/v1`）経由で初回リクエスト時に Google Colab GPU（既定 `L4`）+ Ollama + 指定モデルを自動起動し、アイドル状態が続くと自動停止する。コーディング・ツール実行・視覚推論を要する中〜重めのサブタスクで、無料枠モデルでは精度が不足する場合やユーザーが対象モデルを指定した際に活用すること（初回起動は数分かかるため、短時間の単純確認には `opencode/*-free` を優先する）。
