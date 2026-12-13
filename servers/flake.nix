@@ -34,11 +34,11 @@
     }@inputs:
     {
       nixosConfigurations = {
-        ubuntu = nixpkgs.lib.nixosSystem {
+        gmktek = nixpkgs.lib.nixosSystem {
           system = "x86_64-linux";
           specialArgs = { inherit inputs; };
           modules = [
-            ./hosts/ubuntu
+            ./hosts/gmktek
             agenix.nixosModules.default
             disko.nixosModules.disko
             {

@@ -1,4 +1,4 @@
-# Settings every server host shares (ubuntu and raspberrypi).
+# Settings every server host shares (gmktek and raspberrypi).
 # Host-specific modules live in modules/<host>/; put a setting here only when
 # both hosts want exactly the same value.
 { config, lib, ... }:

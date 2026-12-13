@@ -1,4 +1,4 @@
-# Host `ubuntu` Docker: daemon defaults and the containers managed by Nix
+# Host `gmktek` Docker: daemon defaults and the containers managed by Nix
 # (znc, ArchiveTeam Warrior, watchtower). docker compose stacks
 # under ~/ (immich, dawarich, ntopng, FindSenryu4Discord, dosei-syncthing) are not managed here.
 _:

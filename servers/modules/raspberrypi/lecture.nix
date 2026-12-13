@@ -1,5 +1,5 @@
 # Lecture audio recording (USB document camera `hw:CARD=Camera,DEV=0`)
-# and rsync upload to ubuntu (`DEST=mitac@100.124.196.22:`, restricted key on ubuntu).
+# and rsync upload to gmktek (`DEST=mitac@100.124.196.22:`, restricted key on gmktek).
 {
   config,
   lib,
@@ -96,9 +96,9 @@ lib.mkIf config.mitac.server.features.lecture {
   };
 
   # Runs 3min after boot then every 10min (`lecrec.py upload`) as User=lecrec
-  # to rsync recordings over Tailscale to ubuntu (`DEST=mitac@100.124.196.22:`).
+  # to rsync recordings over Tailscale to gmktek (`DEST=mitac@100.124.196.22:`).
   systemd.services.lecture-upload = {
-    description = "Upload recorded lectures to ubuntu over Tailscale (retry queue)";
+    description = "Upload recorded lectures to gmktek over Tailscale (retry queue)";
     after = [
       "network-online.target"
       "tailscaled.service"

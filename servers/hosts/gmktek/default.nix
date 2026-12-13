@@ -6,10 +6,10 @@
     ./hardware-configuration.nix
     ./disko.nix
     ../../modules/common.nix
-    ../../modules/ubuntu
+    ../../modules/gmktek
   ];
 
-  networking.hostName = "ubuntu";
+  networking.hostName = "gmktek";
 
   # Match the NixOS release from the first install on this machine.
   system.stateVersion = "26.05";

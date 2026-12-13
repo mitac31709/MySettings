@@ -35,7 +35,7 @@ in
     "gh-hosts.yml" = userSecret "gh-hosts.yml.age";
   }
   // lib.optionalAttrs (hasSecret "ubuntu-win-credentials.age") {
-    # CIFS credentials for //192.168.1.33/photos on host ubuntu.
+    # CIFS credentials for //192.168.1.33/photos on host gmktek (file name keeps the old ubuntu- prefix).
     "ubuntu-win-credentials" = rootSecret "ubuntu-win-credentials.age";
   };
 

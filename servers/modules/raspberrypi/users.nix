@@ -104,20 +104,28 @@ in
     ];
   };
 
-  # Pre-populate ubuntu's SSH host keys so lecture-upload rsync over Tailscale
+  # Pre-populate gmktek's SSH host keys so lecture-upload rsync over Tailscale
   # trusts mitac@100.124.196.22 without interactive TOFU prompts.
   programs.ssh.knownHosts = {
-    ubuntu-ed25519 = {
+    gmktek-ed25519 = {
       hostNames = [
         "100.124.196.22"
+        "gmktek"
+        "gmktek.tail60de67.ts.net"
+        # Old name (host was called ubuntu until 2026-12).
         "ubuntu"
+        "ubuntu.tail60de67.ts.net"
       ];
       publicKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHSTbPRFFlZw/Lc0o4CPsaSZpFNnP2/+B67QuwcWkSEH";
     };
-    ubuntu-ecdsa = {
+    gmktek-ecdsa = {
       hostNames = [
         "100.124.196.22"
+        "gmktek"
+        "gmktek.tail60de67.ts.net"
+        # Old name (host was called ubuntu until 2026-12).
         "ubuntu"
+        "ubuntu.tail60de67.ts.net"
       ];
       publicKey = "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBOy8Dq6p16YoLs701NKMCp3p9vWeWyn+t97uJMTOdcH+K/qIRPxlY5mjCgDJK4Vxt3Fgap6tZZldbRCGECDGfTA=";
     };
