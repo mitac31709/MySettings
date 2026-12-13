@@ -1,4 +1,4 @@
-# Host `ubuntu` networking: DHCP on enp3s0, SSH (password only from LAN / tailnet),
+# Host `gmktek` networking: DHCP on enp3s0, SSH (password only from LAN / tailnet),
 # Tailscale exit node + subnet router, SoftEther VPN, AdGuard Home.
 { lib, ... }:
 

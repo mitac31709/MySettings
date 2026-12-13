@@ -1,7 +1,7 @@
-# vaio only: ActivityWatch の利用区間を ubuntu へ送る（動静用）。
+# vaio only: ActivityWatch の利用区間を gmktek へ送る（動静用）。
 #
 #   dosei-aw-export.py  → ~/dosei-aw/out/YYYY-MM-DD.json（15分ごと）
-#   Syncthing sendonly  → ubuntu（folder id: dosei-aw-vaio）
+#   Syncthing sendonly  → gmktek（folder id: dosei-aw-vaio）
 #
 # ActivityWatch 本体と awatcher は modules/home/apps/activitywatch.nix（全ホスト共通）。
 # 書き出しスクリプトは引数も環境変数も使わず、出力先は ~/dosei-aw/out 固定。
@@ -54,14 +54,14 @@ in
       overrideFolders = true;
       # guiAddress は既定の 127.0.0.1:8384 のまま。
       settings = {
-        devices.ubuntu = {
+        devices.gmktek = {
           id = "TT25OYB-FA34EKC-22CJABW-AHSOHXG-3L4KBK6-IWLSXBO-A3MVMKO-BTJ7WAR";
           addresses = [ "tcp://100.124.196.22:22000" ];
         };
         folders.dosei-aw-vaio = {
           path = "~/dosei-aw/out";
           type = "sendonly";
-          devices = [ "ubuntu" ];
+          devices = [ "gmktek" ];
         };
         options = {
           globalAnnounceEnabled = false;

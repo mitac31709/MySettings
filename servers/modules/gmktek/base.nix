@@ -1,4 +1,4 @@
-# Base system for host `ubuntu`: limine boot, btrfs scrub, journald cap, user, git, tailscale.
+# Base system for host `gmktek`: limine boot, btrfs scrub, journald cap, user, git, tailscale.
 # Intentionally decoupled from the desktop flake (`../../../modules/nixos/*`).
 {
   lib,

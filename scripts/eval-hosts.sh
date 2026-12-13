@@ -26,6 +26,6 @@ for host in $(nix eval --json "path:$root#nixosConfigurations" --apply 'builtins
   [[ $host == mitac ]] && continue # alias of chromebook
   printf '%s %s\n' "$host" "$(evalHost "git+file://$root" "$host")"
 done
-for host in ubuntu raspberrypi; do
+for host in gmktek raspberrypi; do
   printf '%s %s\n' "$host" "$(evalHost "git+file://$root?dir=servers" "$host")"
 done

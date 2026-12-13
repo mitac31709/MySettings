@@ -1,4 +1,4 @@
-# Declarative Hermes Agent wiring for host `ubuntu` (GMKtec NucBox G3).
+# Declarative Hermes Agent wiring for host `gmktek` (GMKtec NucBox G3).
 #
 # Manages:
 #   - hermes-gateway.service (single owner profile `default` + public `siesta-safe`)

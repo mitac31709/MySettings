@@ -13,6 +13,10 @@
 let
   homeUser = "mitac";
   unit = "restic-backups-home.service";
+  # NOTE: the repository path follows networking.hostName. When the host was renamed from
+  # ubuntu to gmktek (2026-12), the existing Google Drive folder restic/ubuntu-home was
+  # moved to restic/gmktek-home (rclone moveto) before the first backup under the new name.
+  # If you rename the host again, move the folder first or restic will start an empty repo.
   repository = "rclone:gdrive:restic/${config.networking.hostName}-home";
   passwordFile = config.age.secrets."restic-home-password".path;
   agenixRcloneConf = config.age.secrets."rclone-conf".path;

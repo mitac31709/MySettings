@@ -1,7 +1,7 @@
 # Raspberry Pi restic backup to Google Drive (`rclone:gdrive:restic/raspberrypi-home`),
-# the same destination and the same tooling as ubuntu (servers/modules/ubuntu/backup.nix).
+# the same destination and the same tooling as gmktek (servers/modules/gmktek/backup.nix).
 #
-# Secrets: nothing new. It reuses the two agenix files ubuntu already uses
+# Secrets: nothing new. It reuses the two agenix files gmktek already uses
 # (`restic-home-password.age`, `rclone-conf.age`); both are encrypted to the same
 # master key that this Pi already decrypts with (/etc/agenix/master.key).
 # The restic repository is a separate one (`raspberrypi-home`), only the password is shared.

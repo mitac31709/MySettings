@@ -1,4 +1,4 @@
-# Headless home server configuration for host `ubuntu` (GMKtec NucBox G3, Intel N100).
+# Headless home server configuration for host `gmktek` (GMKtec NucBox G3, Intel N100).
 # Reproduces the Ubuntu 24.04 server without a desktop stack.
 {
   config,
@@ -56,7 +56,7 @@ in
   services.fstrim.enable = true;
   services.thermald.enable = true;
 
-  # Pin uid = 1000 to match live ubuntu and znc container user 1000:1000.
+  # Pin uid = 1000 to match the old Ubuntu install and znc container user 1000:1000.
   users.users.mitac = {
     uid = 1000;
     extraGroups = [ "docker" ];
@@ -84,7 +84,7 @@ in
     ];
   };
 
-  # TODO: Encrypt ubuntu's /etc/win-credentials into servers/secrets/ubuntu-win-credentials.age.
+  # TODO: Encrypt gmktek (ex-ubuntu) /etc/win-credentials into servers/secrets/ubuntu-win-credentials.age.
   fileSystems."/mnt/windows-hdd" = {
     device = "//192.168.1.33/photos";
     fsType = "cifs";

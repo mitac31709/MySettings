@@ -3,7 +3,7 @@
 このリポジトリには 2 つの flake があります。
 
 - ルートの `flake.nix`: デスクトップのホスト（vaio、chromebook）。Home Manager を含む。
-- `servers/flake.nix`: ヘッドレスのサーバー（ubuntu、raspberrypi）。
+- `servers/flake.nix`: ヘッドレスのサーバー（gmktek、raspberrypi）。
 
 ## ツリー
 
@@ -30,11 +30,11 @@ secrets/                     デスクトップ用の agenix の暗号文
 scripts/                     flake-update、my-settings-status、restore、secrets-tool、eval-hosts
 servers/
   flake.nix                  サーバー用 flake
-  hosts/{ubuntu,raspberrypi}/
+  hosts/{gmktek,raspberrypi}/
   modules/
     common.nix               両サーバー共通（タイムゾーン、nix の GC と最適化、zram、rebuild の別名）
     features.nix             サーバーの機能スイッチ（mitac.server.features.*）
-    ubuntu/                  default.nix（サービス）、base.nix、network.nix、containers.nix、backup.nix、secrets.nix、release.nix
+    gmktek/                  default.nix（サービス）、base.nix、network.nix、containers.nix、backup.nix、secrets.nix、release.nix
     raspberrypi/             freeap、lecture、campus-apload、monitoring、shimesaba、backup、network、users、secrets
   secrets/                   サーバー用の agenix の暗号文
 ```
@@ -66,9 +66,9 @@ servers/
 ## 決めたこと
 
 - **サーバーの flake は分けたままにする。** ルートの nixpkgs（27.05 系）と、サーバーの nixpkgs
-  （ubuntu は 26.11 系、Pi は nixos-raspberrypi が固定する 26.05 系）は版が違う。1 つにまとめると、
+  （gmktek は 26.11 系、Pi は nixos-raspberrypi が固定する 26.05 系）は版が違う。1 つにまとめると、
   サーバーのパッケージがデスクトップの更新と一緒に動いてしまう。分けておけば、サーバーは別の頻度で上げられる。
-  rebuild のコマンドも今のまま（`servers#ubuntu`、`servers#raspberrypi`）。
+  rebuild のコマンドも今のまま（`servers#gmktek`、`servers#raspberrypi`）。
 - **Home Manager の読み込み順は変えない。** リスト型のオプションは読み込み順に並ぶので、順番を変えると生成物が変わる。
 - **自動アップグレード（system.autoUpgrade）は入れない。** 適用はみたっくが `rebuild` するときだけにして、
   何が変わったかを毎回確かめられるようにする。
