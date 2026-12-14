@@ -104,25 +104,18 @@ Windows 側の表示構成は次のとおりです。スケールは Windows の
 
 | Disk | デバイス | 用途（Windows 側） | Linux / NixOS での扱い |
 |------|----------|-------------------|------------------------|
-| Disk 0 | SOLIDIGM 1TB NVMe | Windows 11 の `C:` | **導入対象ディスクに選ぶ場合はここ**。Windows を残すデュアルブートにするか、丸ごと NixOS に置き換えるかはインストール前に決める（[3.2](#32-インストール先ディスクの決定)） |
+| Disk 0 | SOLIDIGM 1TB NVMe | Windows 11 の `C:` | **そのまま残す（デュアルブート用）**。NixOS 側は触れない |
 | Disk 1 | TOSHIBA DT02ABA400 4TB SATA HDD | `D:`（NTFS、データ用） | NTFS のままマウントしてデータ置き場に。20 分スピンダウン（`hdparm -S 240`）は Linux 側でも維持する |
-| Disk 2 | WD_BLACK SN770 2TB NVMe | `E:`（NTFS、ゲーム & AI モデル） | NTFS のままマウント。ゲームライブラリと AI モデル置き場。Steam / Heroic のライブラリとして参照する |
-| Disk 3 | SUNEAST SE800 128GB NVMe | **不明**（200 MiB ESP + 約119 GiB の非 Windows パーティション） | **フォーマット前に必ず `lsblk -f` / `blkid` で内容確認**。既存 Linux 構成の可能性大 |
+| Disk 2 | WD_BLACK SN770 2TB NVMe | `E:`（NTFS、ゲーム & AI モデル） | NTFS のままマウント。ゲームライブラリと AI モデル置き場（128 GB SSD を圧迫させない） |
+| **Disk 3** | **SUNEAST SE800 128GB NVMe**（シリアル `2C3E_BFFF_F000_064F.`） | **NixOS 専用に増設した SSD** | **NixOS インストール先**。**1 GiB ESP (`NIXOS-ESP`) + 残り約 118 GiB Btrfs (`compress=zstd,noatime`)** で構成（[3.2](#32-インストール先ディスクdisk-3-suneast-se800-128gbの作成)） |
 | Disk 4 | BUFFALO HD-LCU3 3TB USB HDD | `F:`（NTFS、バックアップ） | USB 接続の NTFS としてマウント。バックアップの受け渡し用。常時マウントではなく必要時マウントでも可 |
 
-#### Disk 3 に関する警告
+#### Disk 3（SUNEAST SE800 128GB NVMe）への導入ポイント
 
-Disk 3 の SUNEAST SE800 128GB には、Windows ではない 200 MiB の ESP と約119 GiB のパーティションがあり、**既存の Linux 構成（別の NixOS / Ubuntu 等）が入っている可能性が高い**です。インストール作業でまだどのディスクも触っていない段階で、Live USB から必ず次を確認してください。
-
-```bash
-lsblk -f                       # 全ディスクのファイルシステム・ラベル・UUID を一覧
-blkid                          # パーティションごとの TYPE / UUID / PARTUUID
-sudo blkid /dev/nvmeXn1        # Disk 3 のデバイス名に読み替え（SE800 128GB）
-lsblk -o NAME,SIZE,MODEL,TRAN  # 型番と接続形態で Disk 3 を特定する
-```
-
-- 既存 Linux の痕跡（ext4 / btrfs / swap 等のラベル、ESP の中身）が見つかった場合は、**そのまま NixOS のインストール先に流用できるか**（ルートパーティションを再利用するか、ESP を共有するか）を判断してから進めてください。判断するまで Disk 3 には何も書き込まないでください。
-- 逆に中身が空／不明なパーティションだけだった場合も、消去してよいのは確認後です。「サイズが 128GB に一致する」ことだけで対象ディスクと決めつけず、型番（SUNEAST SE800）と容量から特定してください。
+- **既存 200 MiB ESP は 1 GiB へ作り直す**: 初期状態の 200 MiB ESP では、NVIDIA ドライバ込みの initrd と Limine の複数世代（4 世代程度）で `/boot` が満杯になります。新規導入時に **1 GiB (`1024 MiB`) の FAT32 ESP** を切り直すのが安全です。
+- **ルートは Btrfs (`compress=zstd,noatime`) を推奨**: 128 GB SSD に対して CUDA / DaVinci Resolve / Blender / Android Studio 等を含む構成では、zstd 圧縮により `/nix/store` の実使用量を約 30〜40% 削減できます。`fileSystems` に `btrfs` が含まれると `modules/nixos/core/default.nix` が自動で `services.btrfs.autoScrub` と `compsize` を有効にします。
+- **128 GB 向けの世代・GC 上限**: `hosts/galleria/default.nix` で `boot.loader.limine.maxGenerations = 8`、`nix.gc.options = "--delete-older-than 3d"`、`min-free = 5 GiB` / `max-free = 15 GiB` を設定済みです。ゲームや AI モデル（`E:\lmstudio` / `E:\exl3-models` / `E:\ComfyUIRes`）は `D:` / `E:` 側に置いたままにしてください。
+- **Windows 11（Disk 0）との安全なデュアルブート**: Limine は `efiInstallAsRemovable = true` / `canTouchEfiVariables = false` で Disk 3 自身の ESP（`/EFI/BOOT/BOOTX64.EFI`）に入るため、Disk 0 の Windows Boot Manager を一切書き換えません。ASUS マザーボードの起動メニュー（`F8`）または UEFI のブート優先順位で切り替えられます。
 
 #### Intel RST VMD について
 
@@ -274,15 +267,35 @@ lsblk -o NAME,SIZE,MODEL,TRAN  # 型番と接続形態で Disk 3 を特定する
 3. **WoL（S5 でも起動）を維持する。** Realtek 2.5GbE の Wake-on-LAN を有効にしておき、シャットダウン状態から起動できることを導入後に確認します（[1.5](#15-ネットワーク--bluetooth--周辺機器)）。
 4. **起動順序**: インストール用 USB を最優先にし、完了後に NixOS の入ったディスクへ戻します。Windows を残す場合は Windows Boot Manager も起動順序に残しておきます。
 
-### 3.2 インストール先ディスクの決定
+### 3.2 インストール先ディスク（Disk 3: SUNEAST SE800 128GB）の作成
 
-対象ディスクを間違えるとデータが消えます。Live USB から `lsblk -f` / `blkid` で全 5 台を確認し、型番・容量・ラベルから次を決めてからフォーマットしてください。
+NixOS は増設した **Disk 3（`SUNEAST SE800 NVME 128GB`、シリアル `2C3E_BFFF_F000_064F.`）** にインストールします。他ディスク（Disk 0 Windows / Disk 1 D: / Disk 2 E: / Disk 4 F:）を誤ってフォーマットしないよう、必ず **MODEL と SERIAL** で対象デバイスを特定してください。
 
-- **Disk 3（SUNEAST SE800 128GB）**: 中身を確認するまで絶対に触らない。既存 Linux が入っていれば、流用するか別ディスクに新規導入するかをここで決めます。
-- **Disk 0（SOLIDIGM 1TB、旧 `C:`）**: ここに NixOS を新規導入する場合は Windows も消える点に注意。Windows を残すなら、ESP の共有やブートローダの登録手順まで含めて計画を立ててください。
-- パーティションは README の「USB からの新規インストールと初回設定」のとおり **GPT（ESP + root、swap パーティション不要・zramSwap）** が前提です。
+```bash
+# 1) 全ディスクのモデル・シリアルを確認し、SUNEAST SE800 のデバイス名を特定する
+lsblk -o NAME,SIZE,MODEL,SERIAL,TRAN
 
-インストールは README のパターン A（Graphical ISO の日本語 LXQt 経由、推奨）またはパターン B（CLI から直接）のどちらかで行います。本書の以降の手順は「README の手順で NixOS が起動する状態になった」前提で書いています。
+# 確認できたら環境変数に入れる（例: /dev/nvme2n1 — 必ず実測値に置き換えること！）
+export TARGET_DISK=/dev/nvmeXn1
+
+# 2) GPT 初期化 + 1 GiB ESP (NIXOS-ESP) + 残り Btrfs (nixos)（swap は zramSwap を使用）
+sudo parted -s "$TARGET_DISK" -- mklabel gpt
+sudo parted -s "$TARGET_DISK" -- mkpart ESP fat32 1MiB 1025MiB
+sudo parted -s "$TARGET_DISK" -- set 1 esp on
+sudo parted -s "$TARGET_DISK" -- mkpart nixos btrfs 1025MiB 100%
+
+sudo mkfs.fat -F 32 -n NIXOS-ESP "${TARGET_DISK}p1"
+sudo mkfs.btrfs -f -L nixos "${TARGET_DISK}p2"
+
+# 3) マウント（Btrfs zstd 圧縮を有効化）
+sudo mount -o compress=zstd,noatime /dev/disk/by-label/nixos /mnt
+sudo mkdir -p /mnt/boot
+sudo mount -o umask=0077 /dev/disk/by-label/NIXOS-ESP /mnt/boot
+```
+
+- そのまま Live USB 上で `git clone` して `sudo nixos-generate-config --root /mnt --show-hardware-config > hosts/galleria/hardware-configuration.nix` で差し替えたあと、`sudo nixos-install --flake .#galleria` を実行すれば一発で環境が完成します。
+- `hardware-configuration.nix` を再生成した直後に、`/` の `options` に `"compress=zstd"` と `"noatime"`、および `boot.initrd.availableKernelModules` に `"vmd"` が入っていることを確認してください。
+- Graphical ISO（README パターン A）で導入する場合も、パーティション構成（1 GiB ESP + 残り Btrfs）を同じにしておくと後々の運用が揃います。
 
 ### 3.3 `hardware-configuration.nix` の差し替えと初回ビルド
 
@@ -510,7 +523,7 @@ lsusb | grep -E '046d|2357|0b05|0853'      # Logitech / TP-Link / ASUS LED / REA
 - [ ] `nvidia-smi` でエラーなく認識し、CUDA のサンプル（または `galleria-ai-stack` の起動確認）が通る
 - [ ] 3 画面がすべて正しい解像度・リフレッシュレートで表示され、メインの 150% スケールが崩れていない
 - [ ] NTFS の D: / E: / F: が読み書きでき、Windows 側の高速スタートアップが無効であることを確認済み
-- [ ] Disk 3 の中身を確認し、消してよい／残すの判断を記録済み
+- [ ] Disk 3（SUNEAST SE800 128GB）が 1 GiB ESP + Btrfs (`compress=zstd,noatime`) で構成され、`compsize /nix/store` で圧縮が効いている
 - [ ] Disk 1（HDD）のスピンダウン（`hdparm -S 240` 相当）が効いている
 - [ ] VS Code 39 個 / Cursor 41 個の拡張が導入され、有効化されている
 - [ ] Vivaldi の拡張 24 件（`~/.config/galleria/vivaldi-extensions.txt`）が揃い、縦タブ幅 250px とワークスペースが再現されている
