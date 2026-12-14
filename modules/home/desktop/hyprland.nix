@@ -3942,6 +3942,10 @@ in
       StartLimitBurst = 5;
     };
     Service = {
+      # GApplication can exit 0 after a transient boot-time D-Bus registration
+      # race (`Failed to register: ... org.gtk.Actions`), which `on-failure`
+      # ignores. `PartOf=graphical-session.target` still stops it cleanly on logout.
+      Restart = lib.mkForce "always";
       RestartSec = 2;
       Environment = [
         "TZDIR=${pkgs.tzdata}/share/zoneinfo"
@@ -4221,8 +4225,10 @@ in
   };
 
   # Keep Hyprpaper and Hypridle scoped to Hyprland so COSMIC uses cosmic-bg / cosmic-idle.
-  systemd.user.services.hyprpaper.Unit.ConditionEnvironment = lib.mkForce "XDG_CURRENT_DESKTOP=Hyprland";
-  systemd.user.services.hypridle.Unit.ConditionEnvironment = lib.mkForce "XDG_CURRENT_DESKTOP=Hyprland";
+  systemd.user.services.hyprpaper.Unit.ConditionEnvironment =
+    lib.mkForce "XDG_CURRENT_DESKTOP=Hyprland";
+  systemd.user.services.hypridle.Unit.ConditionEnvironment =
+    lib.mkForce "XDG_CURRENT_DESKTOP=Hyprland";
 
   # Hypridle: 45s DPMS off while locked, 5m dim -> 10m lock (5s grace) -> 15m DPMS off.
   services.hypridle = {
