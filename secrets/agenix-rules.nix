@@ -26,6 +26,7 @@ in
   "opencode-service.json.age".publicKeys = masterKeys;
   "lan-mouse-chromebook.pem.age".publicKeys = masterKeys;
   "lan-mouse-vaio.pem.age".publicKeys = masterKeys;
+  "lan-mouse-galleria.pem.age".publicKeys = masterKeys;
   "x-likes-cookies.txt.age".publicKeys = masterKeys;
   "icloud-calendar-env.age".publicKeys = masterKeys;
 }

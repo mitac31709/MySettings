@@ -32,7 +32,7 @@ let
         jq --indent 2 --arg target "$target_name" '
           if (type != "object") or ((.general | type) != "object") then
             empty
-          elif ((.general.device_name // "") | IN("", "NixOS", "chromebook", "vaio")) and (.general.device_name != $target) then
+          elif ((.general.device_name // "") | IN("", "NixOS", "chromebook", "vaio", "galleria")) and (.general.device_name != $target) then
             .general.device_name = $target
           else
             empty

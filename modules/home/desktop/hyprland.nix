@@ -42,8 +42,21 @@ let
       { };
 
   isChromebook = flakeTarget == "chromebook";
-  inputSection = if isChromebook then "入力・Chromebook" else "入力・VAIO";
-  powerSection = if isChromebook then "電源・Type-C" else "電源・省電力";
+  isGalleria = flakeTarget == "galleria";
+  inputSection =
+    if isChromebook then
+      "入力・Chromebook"
+    else if isGalleria then
+      "入力・GALLERIA"
+    else
+      "入力・VAIO";
+  powerSection =
+    if isChromebook then
+      "電源・Type-C"
+    else if isGalleria then
+      "電源・デスクトップ"
+    else
+      "電源・省電力";
   repoPath = config.mitac.repoPath;
   flakeUpdateCheck = lib.getExe config.mitac.scripts.flakeUpdateCheck;
   flakeUpdate = lib.getExe config.mitac.scripts.flakeUpdate;
@@ -2345,6 +2358,25 @@ let
       {
         section = powerSection;
         label = "充電不可時: 抜く→mask→FORCE_SINK→挿す";
+      }
+    ])
+    (lib.optionals isGalleria [
+      {
+        section = "GALLERIA";
+        label = "ローカル AI スタック状態 / VRAM 確認";
+        run = "galleria-ai-stack status";
+        mode = "term";
+      }
+      {
+        section = "GALLERIA";
+        label = "VS Code / Cursor 拡張を一括導入";
+        run = "galleria-install-editor-extensions all";
+        mode = "show";
+      }
+      {
+        section = "GALLERIA";
+        label = "mpv Anime4K HQ モード切替 / 解除";
+        keys = "Ctrl+1..6 / Ctrl+0";
       }
     ])
     # 周辺

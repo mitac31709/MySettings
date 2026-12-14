@@ -45,6 +45,7 @@ let
     ] (name: "${inputs.jakubkrehel-skills}/skills/${name}"))
     // {
       "ops-advisor" = ./skills/ops-advisor;
+      "imozuru" = ./skills/imozuru;
       "interrupt-resume" = ../../../servers/modules/gmktek/hermes-skills/interrupt-resume;
       "math-explainer-video" = ../../../servers/modules/gmktek/hermes-skills/math-explainer-video;
       "nix-config-refactor" = ../../../servers/modules/gmktek/hermes-skills/nix-config-refactor;

@@ -21,5 +21,6 @@ in
     whatpulse = feature "WhatPulse app (Home Manager).";
     jquake = feature "JQuake earthquake early-warning app and its user service.";
     localLlm = feature "On-demand llama.cpp server manager (local-llm) and its user services.";
+    powerSave = feature "Laptop battery/AC auto-switch watcher (power-save-watcher user service).";
   };
 }

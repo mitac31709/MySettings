@@ -2,7 +2,7 @@
 
 このリポジトリには 2 つの flake があります。
 
-- ルートの `flake.nix`: デスクトップのホスト（vaio、chromebook）。Home Manager を含む。
+- ルートの `flake.nix`: デスクトップのホスト（vaio、chromebook、galleria）。Home Manager を含む。
 - `servers/flake.nix`: ヘッドレスのサーバー（gmktek、raspberrypi）。
 
 ## ツリー
@@ -16,14 +16,17 @@ modules/
     core/                    どのデスクトップにも入る土台（nix 設定、secrets、backup、remote-builder、nix-ld、release、features）
     desktop/                 Hyprland・COSMIC・greetd・console-gui・portal
     laptop/                  電源、入力、グラフィック、capsomnia
-    hardware/<機種>/         vaio、chromebook それぞれの固有設定
-    profiles/workstation.nix core + desktop + laptop + backup などをまとめたプロファイル
+    hardware/<機種>/         vaio、chromebook、galleria それぞれの固有設定
+    profiles/
+      workstation.nix        Intel ノート向け（core + desktop + laptop + backup + remote-builder など）
+      desktop-nvidia.nix     NVIDIA デスクトップ向け（core + desktop + keyd/capsomnia + backup など）
   home/                      Home Manager（mitac）
     default.nix              読み込みの一覧（順番は変えない）
     core/                    シェル、CLI、Neovim、secrets、flake-tools
     desktop/                 Hyprland のセッション、壁紙、起動音、クリップボード、端末間共有
     apps/                    個別の GUI アプリ（Meltype、JQuake、Vivaldi、活動記録）
     agents/                  AI エージェントのツール（Cursor、Grok Bot、T3 Code、Hermes、local LLM、skills）
+    hosts/                   ホスト固有の Home Manager 追加設定（例: galleria.nix）
 pkgs/                        自作パッケージ
 lib/                         テーマ、マシンごとのパス、lan-mouse の定義
 secrets/                     デスクトップ用の agenix の暗号文

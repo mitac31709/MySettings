@@ -1,0 +1,77 @@
+# PLACEHOLDER — replaced by `nixos-generate-config` on bare metal.
+# Do not trust the device paths below beyond the first install; regenerate
+# this file on the target machine and keep only the comments.
+#
+# Audited disks (Windows 11 `GALLERIA_MITAC`):
+#   Disk 0  SOLIDIGM 1TB NVMe            Windows system drive
+#   Disk 1  TOSHIBA DT02ABA400 4TB HDD   Windows `D:` (data, NTFS)
+#   Disk 2  WD_BLACK SN770 2TB NVMe      Windows `E:` (data, NTFS)
+#   Disk 3  SUNEAST SE800 128GB SSD      existing non-Windows/Linux partition
+#                                        (inspect with `blkid` before formatting!)
+#   Disk 4  BUFFALO HD-LCU3 3TB USB HDD  Windows `F:` (NTFS, USB-attached)
+{
+  config,
+  lib,
+  pkgs,
+  modulesPath,
+  ...
+}:
+
+{
+  imports = [ (modulesPath + "/installer/scan/not-detected.nix") ];
+
+  # `vmd` is essential: Intel RST VMD (8086:A77F / 09AB) hides the NVMe
+  # drives (SN770, SOLIDIGM) behind the VMD controller until it is loaded.
+  boot.initrd.availableKernelModules = [
+    "vmd"
+    "xhci_pci"
+    "ahci"
+    "nvme"
+    "usbhid"
+    "usb_storage"
+    "sd_mod"
+  ];
+  boot.initrd.kernelModules = [ ];
+  boot.kernelModules = [ "kvm-intel" ];
+  boot.extraModulePackages = [ ];
+
+  fileSystems."/" = lib.mkDefault {
+    device = "/dev/disk/by-label/nixos";
+    fsType = "ext4";
+  };
+
+  fileSystems."/boot" = lib.mkDefault {
+    device = "/dev/disk/by-label/ESP";
+    fsType = "vfat";
+    options = [
+      "fmask=0077"
+      "dmask=0077"
+    ];
+  };
+
+  # Windows NTFS data drives (add after `blkid` confirms the labels/UUIDs;
+  # `nofail` keeps a missing/unplugged USB drive from blocking boot):
+  #
+  # fileSystems."/mnt/d-data" = {
+  #   device = "/dev/disk/by-label/<D-volume>";
+  #   fsType = "ntfs3";
+  #   options = [ "nofail" "uid=1000" "gid=100" ];
+  # };
+  #
+  # fileSystems."/mnt/e-data" = {
+  #   device = "/dev/disk/by-label/<E-volume>";
+  #   fsType = "ntfs3";
+  #   options = [ "nofail" "uid=1000" "gid=100" ];
+  # };
+  #
+  # fileSystems."/mnt/f-data" = {
+  #   device = "/dev/disk/by-label/<F-volume>";
+  #   fsType = "ntfs3";
+  #   options = [ "nofail" "uid=1000" "gid=100" ];
+  # };
+
+  swapDevices = lib.mkDefault [ ];
+
+  nixpkgs.hostPlatform = lib.mkDefault "x86_64-linux";
+  hardware.cpu.intel.updateMicrocode = lib.mkDefault config.hardware.enableRedistributableFirmware;
+}

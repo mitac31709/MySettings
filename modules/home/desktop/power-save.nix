@@ -18,7 +18,7 @@ in
 
   home.packages = [ powerSavePkg ];
 
-  systemd.user.services.power-save-watcher = {
+  systemd.user.services.power-save-watcher = lib.mkIf (osConfig == null || osConfig.mitac.features.powerSave) {
     Unit = {
       Description = "Power-save mode battery/AC auto-switch watcher";
       PartOf = [ "graphical-session.target" ];
