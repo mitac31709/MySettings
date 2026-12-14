@@ -208,7 +208,7 @@ def build_remote_bootstrap_script(
     """Return a Python script executed inside the Colab runtime via `colab exec`."""
     draft_file = spec.draft_gguf if enable_draft else None
     mmproj_file = spec.mmproj_gguf if enable_vision else None
-    return f"""import json, os, re, shutil, signal, subprocess, sys, time, urllib.request
+    return f"""import concurrent.futures, json, os, re, shutil, signal, subprocess, sys, time, urllib.request
 
 MODEL_ID = {spec.model_id!r}
 HF_REPO = {spec.hf_repo!r}
@@ -416,14 +416,23 @@ else:
     ctx_len = 8192
 
 models_dir, is_tmpfs = choose_models_dir()
-llama_bin = ensure_llama_server(cuda_major)
 
 keep_files = {{f for f in (GGUF_FILE, DRAFT_FILE, MMPROJ_FILE) if f}}
 prune_unused_models(models_dir, keep_files)
 
-main_path = download_hf_file(HF_REPO, GGUF_FILE, models_dir)
-draft_path = download_hf_file(HF_REPO, DRAFT_FILE, models_dir) if DRAFT_FILE else None
-mmproj_path = download_hf_file(HF_REPO, MMPROJ_FILE, models_dir) if MMPROJ_FILE else None
+# Download llama.cpp (GitHub) in parallel with sequential HF Xet downloads
+# (concurrent hf_hub_download calls can contend on hf_xet and fall back to slow HTTP).
+def download_all_hf():
+    main_p = download_hf_file(HF_REPO, GGUF_FILE, models_dir)
+    draft_p = download_hf_file(HF_REPO, DRAFT_FILE, models_dir) if DRAFT_FILE else None
+    mmproj_p = download_hf_file(HF_REPO, MMPROJ_FILE, models_dir) if MMPROJ_FILE else None
+    return main_p, draft_p, mmproj_p
+
+with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+    fut_llama = pool.submit(ensure_llama_server, cuda_major)
+    fut_hf = pool.submit(download_all_hf)
+    llama_bin = fut_llama.result()
+    main_path, draft_path, mmproj_path = fut_hf.result()
 
 stop_existing_server()
 
@@ -735,7 +744,7 @@ class ColabBackend:
                 proc.kill()
                 proc.wait(timeout=5)
 
-    def _start_tunnel_locked(self, key_path: pathlib.Path) -> None:
+    def _spawn_tunnel_locked(self, key_path: pathlib.Path) -> None:
         self._stop_tunnel_locked()
         colab_proxy_cmd = shlex.join(
             resolve_colab_cmd(self.cfg) + ["ssh", "--proxy-mode", "-s", self.cfg.session_name]
@@ -776,7 +785,10 @@ class ColabBackend:
             stderr=subprocess.PIPE,
             text=True,
         )
-        deadline = self._clock() + 45.0
+
+    def _wait_tunnel_ready_locked(self, timeout: float = 45.0) -> None:
+        assert self._tunnel_proc is not None
+        deadline = self._clock() + timeout
         while self._clock() < deadline:
             if self._tunnel_proc.poll() is not None:
                 err = ""
@@ -791,6 +803,10 @@ class ColabBackend:
             time.sleep(0.25)
         self._stop_tunnel_locked()
         raise RuntimeError("Timed out waiting for SSH tunnel to reach Colab llama-server")
+
+    def _start_tunnel_locked(self, key_path: pathlib.Path) -> None:
+        self._spawn_tunnel_locked(key_path)
+        self._wait_tunnel_ready_locked()
 
     def ensure_ready(self, model: str | None = None, *, force_probe: bool = False) -> ModelSpec:
         """Ensure Colab GPU session, llama-server + requested model, and SSH tunnel are up."""
@@ -837,6 +853,10 @@ class ColabBackend:
                 else:
                     LOG.info("Reusing existing Colab session %s", self.cfg.session_name)
 
+                # Overlap SSH tunnel negotiation with remote download & llama-server startup.
+                if not tunnel_alive:
+                    self._spawn_tunnel_locked(key_path)
+
                 LOG.info(
                     "Bootstrapping Unsloth llama-server with %s (%s/%s) on Colab...",
                     spec.model_id,
@@ -870,10 +890,11 @@ class ColabBackend:
                     for line in proc.stdout.strip().splitlines():
                         LOG.info("remote: %s", line)
 
-                if not tunnel_alive or not self._probe_tunnel(timeout=2.0):
+                if self._tunnel_proc is None or self._tunnel_proc.poll() is not None:
+                    # Tunnel exited early during bootstrap (e.g., transient SSH init); re-spawn.
                     self._start_tunnel_locked(key_path)
                 else:
-                    self._last_tunnel_ok = self._clock()
+                    self._wait_tunnel_ready_locked()
                 self._active_model = spec.model_id
                 self._state = "running"
                 self._last_activity = self._clock()
