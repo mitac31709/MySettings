@@ -109,7 +109,7 @@ in
   # Bluetooth + A2DP audio (PulseAudio). Pair with bluetoothctl.
   hardware.bluetooth = {
     enable = true;
-    powerOnBoot = false;
+    powerOnBoot = true;
   };
 
   environment = {

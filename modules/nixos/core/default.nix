@@ -465,20 +465,18 @@ in
     ++ lib.optionals hasBtrfs [ compsize ];
 
   # Cloudflare WARP (1.1.1.1): daemon + CLI, plus official GUI (warp-taskbar tray).
-  # Keep both daemon and tray on-demand at boot to avoid idle CPU/RAM draw on Wi-Fi;
-  # `90-warp-mobile` starts `cloudflare-warp.service` automatically on mobile links
-  # and stops it again when returning to Wi-Fi/wired.
+  # Runs normally on boot; `power-save` pauses `warp-taskbar` and idle
+  # `cloudflare-warp.service` only while power-save mode is active.
   services.cloudflare-warp.enable = true;
-  systemd.services.cloudflare-warp.wantedBy = lib.mkForce [ ];
   # Upstream unit provides BindReadOnlyPaths=…:/usr: so warp-taskbar finds
   # /usr/share/warp/images. It also ships warp-svc — disable that duplicate;
   # NixOS owns cloudflare-warp.service.
   systemd.packages = [ pkgs.cloudflare-warp ];
   systemd.services.warp-svc.enable = false;
-  # Tray needs a StatusNotifier host (colorshell); launch on-demand via
-  # `systemctl --user start warp-taskbar` (manual launch without /usr bind dies).
+  # Tray needs a StatusNotifier host (colorshell). Start in every graphical
+  # session (manual launch without /usr bind dies).
   systemd.user.services.warp-taskbar = {
-    wantedBy = lib.mkForce [ ];
+    wantedBy = [ "graphical-session.target" ];
     after = [ "graphical-session-pre.target" ];
     # Logout: tray dies then Restart (upstream unit) storms without a limit.
     unitConfig = {
@@ -666,7 +664,6 @@ in
                   ;;
               esac
             fi
-            systemctl stop cloudflare-warp.service >/dev/null 2>&1 || true
           else
             log "switched to non-mobile ($primary_iface); leaving WARP untouched"
           fi

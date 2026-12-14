@@ -15,6 +15,27 @@ let
     if [ -w /sys/devices/system/cpu/intel_pstate/no_turbo ]; then
       printf '1\n' > /sys/devices/system/cpu/intel_pstate/no_turbo 2>/dev/null || true
     fi
+
+    # Pause heavy background system daemons only while power-save is active.
+    state_file=/run/power-save-paused-system-units
+    touch "$state_file"
+    if ${pkgs.systemd}/bin/systemctl is-active --quiet system76-scheduler.service; then
+      if ${pkgs.systemd}/bin/systemctl stop system76-scheduler.service 2>/dev/null; then
+        ${pkgs.gnugrep}/bin/grep -qxF system76-scheduler.service "$state_file" \
+          || printf 'system76-scheduler.service\n' >> "$state_file"
+      fi
+    fi
+    if ${pkgs.systemd}/bin/systemctl is-active --quiet cloudflare-warp.service; then
+      warp_status="$(${pkgs.cloudflare-warp}/bin/warp-cli --accept-tos --no-ansi --json status 2>/dev/null | ${pkgs.jq}/bin/jq -r '.status // empty' 2>/dev/null || true)"
+      case "$warp_status" in
+        Disconnected | "")
+          if ${pkgs.systemd}/bin/systemctl stop cloudflare-warp.service 2>/dev/null; then
+            ${pkgs.gnugrep}/bin/grep -qxF cloudflare-warp.service "$state_file" \
+              || printf 'cloudflare-warp.service\n' >> "$state_file"
+          fi
+          ;;
+      esac
+    fi
   '';
 
   powerSaveCpuOff = pkgs.writeShellScript "power-save-cpu-off" ''
@@ -42,6 +63,15 @@ let
     for f in /sys/devices/system/cpu/cpu*/cpufreq/energy_performance_preference; do
       [ -w "$f" ] && printf '%s\n' "$target_epp" > "$f" 2>/dev/null || true
     done
+
+    state_file=/run/power-save-paused-system-units
+    if [ -f "$state_file" ]; then
+      while IFS= read -r unit; do
+        [ -n "$unit" ] || continue
+        ${pkgs.systemd}/bin/systemctl start --no-block "$unit" 2>/dev/null || true
+      done < "$state_file"
+      rm -f "$state_file"
+    fi
   '';
 in
 {
@@ -89,10 +119,8 @@ in
     # (replaces auto-cpufreq, whose Python polling loop burned ~10% of a CPU core continuously).
     power-profiles-daemon.enable = true;
 
-    # COSMIC defaults these on, but on single-GPU laptops:
-    # - system76-scheduler runs a permanent Python+BCC execsnoop eBPF tracer (~290 MiB RAM + CPU wakeups)
-    # - switcheroo-control is only needed for dual-GPU hybrid graphics
-    system76-scheduler.enable = lib.mkForce false;
+    # COSMIC defaults switcheroo-control on, which is only needed for dual-GPU
+    # hybrid graphics (single-GPU laptops do not use it).
     switcherooControl.enable = lib.mkForce false;
   };
 

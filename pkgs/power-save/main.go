@@ -28,6 +28,7 @@ var defaultServices = []string{
 	"uniclipd.service",
 	"taildrop-receive.service",
 	"syncthing.service",
+	"warp-taskbar.service",
 	"jquake-hypr-alert.service",
 	"jquake.service",
 	"stalonetray-jquake.service",

@@ -16,6 +16,6 @@ _:
   # Bluetooth + A2DP/HFP audio (WirePlumber / PipeWire).
   hardware.bluetooth = {
     enable = true;
-    powerOnBoot = false;
+    powerOnBoot = true;
   };
 }

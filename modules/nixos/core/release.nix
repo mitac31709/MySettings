@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "vaio-idle-power-3" ];
+  system.nixos.tags = [ "vaio-idle-power-4" ];
 }
