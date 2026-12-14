@@ -54,13 +54,22 @@ in
     algorithm = "zstd";
   };
 
-  # zram-friendly VM knobs: swap earlier into cheap compressed RAM, avoid
-  # reading ahead multiple pages from zram (page-cluster=0).
+  # zram-friendly VM knobs + laptop idle power tuning:
+  # - swap earlier into cheap compressed RAM without multi-page readahead
+  # - disable NMI watchdog timer interrupts on every core
+  # - batch dirty page writebacks every 15s to reduce NVMe wakeups
   boot.kernel.sysctl = {
     "vm.swappiness" = 180;
     "vm.page-cluster" = 0;
     "vm.vfs_cache_pressure" = 50;
+    "kernel.nmi_watchdog" = 0;
+    "vm.dirty_writeback_centisecs" = 1500;
   };
+
+  # Allow Intel Wi-Fi radio to sleep between beacons (paired with iwlmvm power_scheme=2).
+  boot.extraModprobeConfig = ''
+    options iwlwifi power_save=1
+  '';
 
   services = {
     # Sustained performance under Intel laptop thermal limits.

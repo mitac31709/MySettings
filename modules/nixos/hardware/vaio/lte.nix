@@ -76,21 +76,38 @@ let
         nmcli -t -f TYPE connection show --active 2>/dev/null | grep -qx 'gsm'
       }
 
+      set_lte_usb_power() {
+        local mode="$1"
+        local dev
+        for dev in /sys/bus/usb/devices/*; do
+          [ -f "$dev/idVendor" ] && [ -f "$dev/idProduct" ] || continue
+          if [ "$(cat "$dev/idVendor")" = "1bc7" ] && [ "$(cat "$dev/idProduct")" = "1900" ]; then
+            [ -w "$dev/power/control" ] && printf '%s\n' "$mode" > "$dev/power/control" 2>/dev/null || true
+          fi
+        done
+      }
+
       # Debounce so brief Wi-Fi roams / re-auths do not spin up LTE unnecessarily.
       sleep 8
 
       if has_non_mobile_uplink; then
+        set_lte_usb_power auto
         exit 0
       fi
 
       if [ "$(nmcli radio wwan 2>/dev/null || true)" != "enabled" ]; then
         log "WWAN radio is disabled; skipping LTE failover"
+        set_lte_usb_power auto
         exit 0
       fi
 
       if has_active_gsm; then
+        set_lte_usb_power on
         exit 0
       fi
+
+      # Keep the modem awake while probing / connecting LTE.
+      set_lte_usb_power on
 
       # On cold boot / resume, ModemManager may still be probing Telit LN940.
       gsm_ready=0
@@ -294,6 +311,17 @@ in
           return 1
         }
 
+        set_lte_usb_power() {
+          local mode="$1"
+          local dev
+          for dev in /sys/bus/usb/devices/*; do
+            [ -f "$dev/idVendor" ] && [ -f "$dev/idProduct" ] || continue
+            if [ "$(cat "$dev/idVendor")" = "1bc7" ] && [ "$(cat "$dev/idProduct")" = "1900" ]; then
+              [ -w "$dev/power/control" ] && printf '%s\n' "$mode" > "$dev/power/control" 2>/dev/null || true
+            fi
+          done
+        }
+
         disconnect_gsm() {
           local uuid type name
           while IFS=: read -r uuid type name; do
@@ -307,6 +335,7 @@ in
           if has_non_mobile_uplink; then
             systemctl stop --no-block lte-failover.service >/dev/null 2>&1 || true
             disconnect_gsm
+            set_lte_usb_power auto
           fi
         elif [ "$action" = "down" ]; then
           # Do not re-dial LTE when a GSM interface itself was disconnected.

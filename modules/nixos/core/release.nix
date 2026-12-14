@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "resize-submap-fix" ];
+  system.nixos.tags = [ "vaio-idle-power" ];
 }
