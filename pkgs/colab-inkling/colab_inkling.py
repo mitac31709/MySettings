@@ -123,6 +123,7 @@ class Config:
     enable_vision: bool = True
     llama_tag: str = "latest"  # "latest" or pinned tag like "b13146-mix-b2e591c"
     idle_timeout: int = 900  # 15 minutes
+    disconnect_timeout: int = 180  # 3 minutes without laptop heartbeat -> Colab self-unassigns
     idle_check_interval: float = 15.0
     tunnel_probe_ttl: float = 30.0  # optimistic skip window for /health probe
     upstream_timeout: float = 600.0
@@ -163,6 +164,7 @@ class Config:
             enable_vision=env_bool("COLAB_INKLING_ENABLE_VISION", True),
             llama_tag=os.environ.get("COLAB_INKLING_LLAMA_TAG", "latest").strip() or "latest",
             idle_timeout=env_int("COLAB_INKLING_IDLE_TIMEOUT", 900),
+            disconnect_timeout=env_int("COLAB_INKLING_DISCONNECT_TIMEOUT", 180),
             idle_check_interval=env_float("COLAB_INKLING_IDLE_CHECK_INTERVAL", 15.0),
             tunnel_probe_ttl=env_float("COLAB_INKLING_TUNNEL_PROBE_TTL", 30.0),
             upstream_timeout=env_float("COLAB_INKLING_UPSTREAM_TIMEOUT", 600.0),
@@ -200,6 +202,8 @@ def build_remote_bootstrap_script(
     enable_draft: bool = True,
     enable_vision: bool = True,
     llama_tag: str = "latest",
+    idle_timeout: int = 900,
+    disconnect_timeout: int = 180,
 ) -> str:
     """Return a Python script executed inside the Colab runtime via `colab exec`."""
     draft_file = spec.draft_gguf if enable_draft else None
@@ -216,6 +220,8 @@ CTX_OVERRIDE = {context_length!r}
 KV_CACHE_TYPE = {kv_cache_type!r}
 LLAMA_TAG_REQ = {llama_tag!r}
 FALLBACK_TAG = {DEFAULT_LLAMA_FALLBACK_TAG!r}
+IDLE_TIMEOUT = {idle_timeout!r}
+DISCONNECT_TIMEOUT = {disconnect_timeout!r}
 
 LLAMA_DIR = "/tmp/llama_cpp"
 PID_FILE = "/tmp/llama-server.pid"
@@ -477,6 +483,91 @@ if not ready:
 
 with open(STATE_FILE, "w", encoding="utf-8") as sf:
     json.dump({{"model_id": MODEL_ID, "gguf_file": GGUF_FILE, "ctx_len": ctx_len}}, sf)
+
+# Launch / refresh remote dead-man's-switch watchdog inside Colab VM so that if the
+# laptop powers off, sleeps, or loses network, Colab self-unassigns automatically.
+watchdog_code = '''import os, sys, time, urllib.request
+
+LOG_PATH = "/tmp/llama-server.log"
+OUT_LOG = "/tmp/colab-inkling-watchdog.log"
+DISCONNECT_TIMEOUT = {disconnect_timeout!r}
+IDLE_TIMEOUT = {idle_timeout!r}
+
+def log(msg):
+    with open(OUT_LOG, "a", encoding="utf-8") as f:
+        f.write(f"{{time.strftime('%Y-%m-%d %H:%M:%S')}} {{msg}}\\\\n")
+
+def unassign_runtime(reason):
+    log(f"Triggering self-unassign: {{reason}}")
+    tbe = os.environ.get("TBE_RUNTIME_ADDR", "").strip()
+    if tbe:
+        try:
+            req = urllib.request.Request(f"http://{{tbe}}/unassign", method="POST", data=b"")
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                log(f"TBE_RUNTIME_ADDR /unassign -> HTTP {{resp.status}}")
+        except Exception as exc:
+            log(f"TBE_RUNTIME_ADDR /unassign error: {{exc}}")
+    try:
+        from google.colab import runtime
+        runtime.unassign()
+        log("google.colab.runtime.unassign() called")
+    except Exception as exc:
+        log(f"google.colab.runtime.unassign() error: {{exc}}")
+
+now = time.monotonic()
+last_heartbeat = now
+last_inference = now
+pos = os.path.getsize(LOG_PATH) if os.path.exists(LOG_PATH) else 0
+log(f"Watchdog started (disconnect={{DISCONNECT_TIMEOUT}}s, idle={{IDLE_TIMEOUT}}s, tbe={{os.environ.get('TBE_RUNTIME_ADDR', '')}})")
+
+while True:
+    time.sleep(5)
+    now = time.monotonic()
+    try:
+        if os.path.exists(LOG_PATH):
+            size = os.path.getsize(LOG_PATH)
+            if size < pos:
+                pos = 0
+            if size > pos:
+                with open(LOG_PATH, "r", encoding="utf-8", errors="replace") as f:
+                    f.seek(pos)
+                    chunk = f.read()
+                    pos = f.tell()
+                for line in chunk.splitlines():
+                    if 'GET /health' in line or 'GET /v1/models' in line:
+                        last_heartbeat = now
+                    elif 'POST ' in line or 'slot ' in line or 'processing task' in line:
+                        last_heartbeat = now
+                        last_inference = now
+    except Exception as exc:
+        log(f"log read error: {{exc}}")
+
+    if DISCONNECT_TIMEOUT > 0 and (now - last_heartbeat) >= DISCONNECT_TIMEOUT:
+        unassign_runtime(f"no laptop heartbeat for {{int(now - last_heartbeat)}}s (>= {{DISCONNECT_TIMEOUT}}s)")
+        sys.exit(0)
+    if IDLE_TIMEOUT > 0 and (now - last_inference) >= (IDLE_TIMEOUT + 60):
+        unassign_runtime(f"no inference activity for {{int(now - last_inference)}}s (>= {{IDLE_TIMEOUT + 60}}s)")
+        sys.exit(0)
+'''
+
+wd_pid_file = "/tmp/colab-inkling-watchdog.pid"
+if os.path.exists(wd_pid_file):
+    try:
+        old_wd_pid = int(open(wd_pid_file, "r", encoding="utf-8").read().strip())
+        os.kill(old_wd_pid, signal.SIGTERM)
+    except Exception:
+        pass
+with open("/tmp/colab_inkling_watchdog.py", "w", encoding="utf-8") as wf:
+    wf.write(watchdog_code)
+wd_proc = subprocess.Popen(
+    [sys.executable, "/tmp/colab_inkling_watchdog.py"],
+    stdout=subprocess.DEVNULL,
+    stderr=subprocess.DEVNULL,
+    env=os.environ.copy(),
+    start_new_session=True,
+)
+with open(wd_pid_file, "w", encoding="utf-8") as pf:
+    pf.write(str(wd_proc.pid))
 
 try:
     used = subprocess.check_output(
@@ -766,6 +857,8 @@ class ColabBackend:
                     enable_draft=self.cfg.enable_draft,
                     enable_vision=self.cfg.enable_vision,
                     llama_tag=self.cfg.llama_tag,
+                    idle_timeout=self.cfg.idle_timeout,
+                    disconnect_timeout=self.cfg.disconnect_timeout,
                 )
                 proc = self._run_colab(
                     [
@@ -838,6 +931,18 @@ class ColabBackend:
             self._active_requests = max(0, self._active_requests - 1)
             self._last_activity = self._clock()
 
+    def send_heartbeat(self) -> bool:
+        """Send a lightweight /health ping over the tunnel to keep remote watchdog alive."""
+        with self._lock:
+            if self._state != "running":
+                return False
+            port = self.cfg.tunnel_port
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=3.0) as resp:
+                return resp.status == 200
+        except Exception:
+            return False
+
     def check_idle(self) -> bool:
         """Stop Colab if idle beyond idle_timeout. Returns True if stopped."""
         with self._lock:
@@ -877,6 +982,7 @@ class ColabBackend:
                 "tunnel_port": self.cfg.tunnel_port,
                 "active_requests": self._active_requests,
                 "idle_timeout_seconds": self.cfg.idle_timeout,
+                "disconnect_timeout_seconds": self.cfg.disconnect_timeout,
                 "idle_seconds_remaining": idle_remaining,
                 "last_error": self._last_error,
             }
@@ -1126,7 +1232,8 @@ def cmd_serve(cfg: Config) -> int:
     def watchdog() -> None:
         while not stop_event.wait(cfg.idle_check_interval):
             try:
-                backend.check_idle()
+                if not backend.check_idle():
+                    backend.send_heartbeat()
             except Exception as exc:
                 LOG.warning("Idle watchdog error: %s", exc)
 

@@ -75,6 +75,14 @@ class FakeUpstreamHandler(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
+        if self.path == "/api/version":
+            body = json.dumps({"version": "0.40.22"}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         self.send_response(404)
         self.send_header("Content-Length", "0")
         self.end_headers()
@@ -220,6 +228,27 @@ class ColabInklingTest(unittest.TestCase):
         self.assertTrue(
             any("Huihui-Qwen3.8-27B-abliterated-UD-DW-Q4_K_M.gguf" in s for s in self.exec_scripts)
         )
+        self.assertTrue(self.backend.send_heartbeat())
+        self.backend.stop()
+        self.assertFalse(self.backend.send_heartbeat())
+
+    def test_bootstrap_and_remote_watchdog_compile(self) -> None:
+        spec = colab_inkling.resolve_model_spec("inkling-2-mini", "inkling-2-mini")
+        script = colab_inkling.build_remote_bootstrap_script(
+            spec, 11434, 0, idle_timeout=900, disconnect_timeout=180
+        )
+        compile(script, "bootstrap.py", "exec")
+        # Also verify the embedded watchdog script compiles after f-string evaluation
+        ns: dict[str, Any] = {}
+        start = script.index("watchdog_code = '''")
+        end = script.index("\nwd_pid_file = ", start)
+        exec(script[start:end], ns)
+        compile(ns["watchdog_code"], "colab_inkling_watchdog.py", "exec")
+        self.assertIn("DISCONNECT_TIMEOUT = 180", ns["watchdog_code"])
+        self.assertIn("IDLE_TIMEOUT = 900", ns["watchdog_code"])
+        self.assertIn("/tmp/llama-server.log", ns["watchdog_code"])
+        self.assertIn("TBE_RUNTIME_ADDR", ns["watchdog_code"])
+        self.assertIn("runtime.unassign()", ns["watchdog_code"])
 
     def test_chat_completions_wakes_skips_redundant_probe_streams_and_auto_stops(self) -> None:
         req = urllib.request.Request(

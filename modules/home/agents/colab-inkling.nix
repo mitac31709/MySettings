@@ -44,9 +44,11 @@ in
         "COLAB_INKLING_GPU=L4"
         "COLAB_INKLING_MODEL=inkling-2-mini"
         "COLAB_INKLING_IDLE_TIMEOUT=900"
+        "COLAB_INKLING_DISCONNECT_TIMEOUT=180"
       ];
       EnvironmentFile = "-%h/.config/colab-inkling/env";
       ExecStart = "${lib.getExe colabInkling} serve";
+      TimeoutStopSec = 30;
       Restart = "on-failure";
       RestartSec = 5;
     };
