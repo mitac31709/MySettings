@@ -133,6 +133,7 @@ class Config:
     ssh_bin: str = "ssh"
     ssh_keygen_bin: str = "ssh-keygen"
     ssh_key_path: str = ""
+    hf_token: str = ""
 
     @classmethod
     def from_env(cls) -> "Config":
@@ -149,6 +150,18 @@ class Config:
             if not raw:
                 return default
             return raw in ("1", "true", "yes", "on")
+
+        hf_token = (
+            os.environ.get("COLAB_INKLING_HF_TOKEN", "").strip()
+            or os.environ.get("HF_TOKEN", "").strip()
+        )
+        if not hf_token:
+            token_file = pathlib.Path.home() / ".cache" / "huggingface" / "token"
+            try:
+                if token_file.is_file():
+                    hf_token = token_file.read_text(encoding="utf-8").strip()
+            except OSError:
+                pass
 
         return cls(
             host=os.environ.get("COLAB_INKLING_HOST", "127.0.0.1").strip() or "127.0.0.1",
@@ -174,6 +187,7 @@ class Config:
             ssh_bin=os.environ.get("COLAB_INKLING_SSH_BIN", "ssh").strip() or "ssh",
             ssh_keygen_bin=os.environ.get("COLAB_INKLING_SSH_KEYGEN_BIN", "ssh-keygen").strip() or "ssh-keygen",
             ssh_key_path=os.environ.get("COLAB_INKLING_SSH_KEY", "").strip(),
+            hf_token=hf_token,
         )
 
 
@@ -204,6 +218,7 @@ def build_remote_bootstrap_script(
     llama_tag: str = "latest",
     idle_timeout: int = 900,
     disconnect_timeout: int = 180,
+    hf_token: str = "",
 ) -> str:
     """Return a Python script executed inside the Colab runtime via `colab exec`."""
     draft_file = spec.draft_gguf if enable_draft else None
@@ -222,6 +237,7 @@ LLAMA_TAG_REQ = {llama_tag!r}
 FALLBACK_TAG = {DEFAULT_LLAMA_FALLBACK_TAG!r}
 IDLE_TIMEOUT = {idle_timeout!r}
 DISCONNECT_TIMEOUT = {disconnect_timeout!r}
+HF_TOKEN_ARG = {hf_token!r}
 
 LLAMA_DIR = "/tmp/llama_cpp"
 PID_FILE = "/tmp/llama-server.pid"
@@ -379,6 +395,7 @@ def download_hf_file(repo, filename, dest_dir):
         return dest
     print(f"[colab-inkling] Downloading {{repo}}/{{filename}}...", flush=True)
     # Prefer huggingface_hub (uses hf_xet high performance transfer), fallback to curl.
+    hf_tok = HF_TOKEN_ARG or os.environ.get("HF_TOKEN") or False
     try:
         os.environ.setdefault("HF_XET_HIGH_PERFORMANCE", "1")
         os.environ.setdefault("HF_HUB_DISABLE_IMPLICIT_TOKEN", "1")
@@ -387,7 +404,7 @@ def download_hf_file(repo, filename, dest_dir):
             repo_id=repo,
             filename=filename,
             local_dir=dest_dir,
-            token=os.environ.get("HF_TOKEN") or False,
+            token=hf_tok,
         )
         if os.path.exists(cached):
             return cached
@@ -395,7 +412,11 @@ def download_hf_file(repo, filename, dest_dir):
         print(f"[colab-inkling] hf_hub_download unavailable/failed ({{e}}); falling back to curl", flush=True)
     url = f"https://huggingface.co/{{repo}}/resolve/main/{{filename}}"
     tmp = dest + ".part"
-    subprocess.run(["curl", "-fL", "--retry", "3", "-o", tmp, url], check=True)
+    curl_cmd = ["curl", "-fL", "--retry", "3"]
+    if isinstance(hf_tok, str) and hf_tok:
+        curl_cmd.extend(["-H", f"Authorization: Bearer {{hf_tok}}"])
+    curl_cmd.extend(["-o", tmp, url])
+    subprocess.run(curl_cmd, check=True)
     os.replace(tmp, dest)
     return dest
 
@@ -873,6 +894,7 @@ class ColabBackend:
                     llama_tag=self.cfg.llama_tag,
                     idle_timeout=self.cfg.idle_timeout,
                     disconnect_timeout=self.cfg.disconnect_timeout,
+                    hf_token=self.cfg.hf_token,
                 )
                 proc = self._run_colab(
                     [

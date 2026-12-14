@@ -48,6 +48,10 @@ Get-ChildItem Env:COLAB_INKLING_* -ErrorAction SilentlyContinue | ForEach-Object
         $lines += "export $($_.Name)='$escaped'"
     }
 }
+if ($env:HF_TOKEN) {
+    $escapedHf = $env:HF_TOKEN.Replace("'", "'\''")
+    $lines += "export HF_TOKEN='$escapedHf'"
+}
 
 if ($Command -eq "serve-bg") {
     $port = if ($env:COLAB_INKLING_PORT) { $env:COLAB_INKLING_PORT } else { "18924" }

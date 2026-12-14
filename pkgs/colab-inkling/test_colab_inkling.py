@@ -235,9 +235,17 @@ class ColabInklingTest(unittest.TestCase):
     def test_bootstrap_and_remote_watchdog_compile(self) -> None:
         spec = colab_inkling.resolve_model_spec("inkling-2-mini", "inkling-2-mini")
         script = colab_inkling.build_remote_bootstrap_script(
-            spec, 11434, 0, idle_timeout=900, disconnect_timeout=180
+            spec,
+            11434,
+            0,
+            idle_timeout=900,
+            disconnect_timeout=180,
+            hf_token="hf_test_secret_token",
         )
         compile(script, "bootstrap.py", "exec")
+        self.assertIn("HF_TOKEN_ARG = 'hf_test_secret_token'", script)
+        # Ensure health/status never exposes hf_token
+        self.assertNotIn("hf_token", json.dumps(self.backend.status_dict()))
         # Also verify the embedded watchdog script compiles after f-string evaluation
         ns: dict[str, Any] = {}
         start = script.index("watchdog_code = '''")
