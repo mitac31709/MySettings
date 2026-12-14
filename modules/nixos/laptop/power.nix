@@ -1,5 +1,5 @@
 # Shared laptop power management: zram, thermald, power-profiles-daemon, power-chords, power-save CPU units.
-{ pkgs, ... }:
+{ lib, pkgs, ... }:
 
 let
   powerprofilesctlBin = "${pkgs.power-profiles-daemon}/bin/powerprofilesctl";
@@ -66,9 +66,15 @@ in
     "vm.dirty_writeback_centisecs" = 1500;
   };
 
-  # Allow Intel Wi-Fi radio to sleep between beacons (paired with iwlmvm power_scheme=2).
+  # Enable PCIe ASPM powersave system-wide (devices with link quirks, e.g. VAIO
+  # AX200, override their own link ASPM via udev).
+  boot.kernelParams = [ "pcie_aspm.policy=powersave" ];
+
+  # Allow Intel Wi-Fi radio to sleep between beacons (paired with iwlmvm power_scheme=2)
+  # and power down the HDA audio codec 1s after playback stops.
   boot.extraModprobeConfig = ''
     options iwlwifi power_save=1
+    options snd_hda_intel power_save=1
   '';
 
   services = {
@@ -82,6 +88,12 @@ in
     # power-profiles-daemon: zero-polling C daemon with native Intel HWP/EPP support
     # (replaces auto-cpufreq, whose Python polling loop burned ~10% of a CPU core continuously).
     power-profiles-daemon.enable = true;
+
+    # COSMIC defaults these on, but on single-GPU laptops:
+    # - system76-scheduler runs a permanent Python+BCC execsnoop eBPF tracer (~290 MiB RAM + CPU wakeups)
+    # - switcheroo-control is only needed for dual-GPU hybrid graphics
+    system76-scheduler.enable = lib.mkForce false;
+    switcherooControl.enable = lib.mkForce false;
   };
 
   # Oneshot CPU profile switches invoked by user-space `power-save` without sudo prompts.

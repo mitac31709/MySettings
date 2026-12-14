@@ -27,6 +27,10 @@ var defaultServices = []string{
 	"lan-mouse.service",
 	"uniclipd.service",
 	"taildrop-receive.service",
+	"syncthing.service",
+	"jquake-hypr-alert.service",
+	"jquake.service",
+	"stalonetray-jquake.service",
 }
 
 type hyprOption struct {

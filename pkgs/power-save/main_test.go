@@ -51,7 +51,7 @@ func TestTurnOnAndOffRestoresState(t *testing.T) {
 		case len(argv) >= 2 && strings.HasSuffix(argv[0], "bluetoothctl") && argv[1] == "devices":
 			return 0, "", ""
 		case len(argv) >= 3 && argv[0] == "systemctl" && argv[2] == "show":
-			return 0, "active\ninactive\nactive\ninactive\ninactive\ninactive", ""
+			return 0, "active\ninactive\nactive\ninactive\ninactive\ninactive\ninactive\ninactive\ninactive\ninactive", ""
 		default:
 			return 0, "", ""
 		}

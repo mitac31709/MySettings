@@ -7,11 +7,12 @@
   hardware.firmware = [ pkgs.sof-firmware ];
 
   # Ice Lake eDP (VAIO): i915_flip stuck in drm_atomic_helper_wait_for_flip_done
-  # (GPU HANG ecode 11:0:00000000) for many minutes → procs_blocked/iowait tax.
-  # PSR=0 alone was not enough after reboot; also disable display power DC states.
+  # (GPU HANG ecode 11:0:00000000) when PSR is enabled.
+  # Keep PSR disabled, but re-enable display DC states (DC5/DC6) on kernel 6.18+
+  # so the SoC can enter Package C6-C10 at idle (re-add `i915.enable_dc=0` if
+  # flip hangs return).
   boot.kernelParams = [
     "i915.enable_psr=0"
-    "i915.enable_dc=0"
   ];
 
   # Intel iGPU (8th+ gen / Iris Xe / Core Ultra): VA-API for Parsec's

@@ -39,7 +39,7 @@ in
   };
   services.printing = {
     enable = true;
-    browsing = true;
+    browsing = false;
   };
   # mDNS / Bonjour for Wi-Fi / IPP Everywhere printer discovery (.local).
   services.avahi = {
