@@ -4,6 +4,7 @@
 {
   lib,
   stdenv,
+  stdenvNoCC,
   pkg-config,
   makeWrapper,
   gtk4,
@@ -23,68 +24,77 @@
   power-save ? null,
 }:
 
-stdenv.mkDerivation {
-  pname = "capsomnia";
+let
   version = "4.3.5-nixos.1";
 
-  src = ./.;
+  # Pure C++ build + unit tests, isolated from runtime wrapper PATH dependencies
+  # (hyprland, systemd, power-save, etc.) so runtime-only updates do not trigger
+  # a full C++ recompilation.
+  unwrapped = stdenv.mkDerivation {
+    pname = "capsomnia-unwrapped";
+    inherit version;
 
-  nativeBuildInputs = [
-    pkg-config
-    makeWrapper
-  ];
+    src = lib.fileset.toSource {
+      root = ./.;
+      fileset = lib.fileset.unions [
+        ./Makefile
+        (lib.fileset.fileFilter (file: file.hasExt "cpp" || file.hasExt "hpp") ./.)
+      ];
+    };
 
-  buildInputs = [
-    gtk4
-    glib
-    nlohmann_json
-  ];
+    nativeBuildInputs = [ pkg-config ];
 
-  doCheck = true;
+    buildInputs = [
+      gtk4
+      glib
+      nlohmann_json
+    ];
 
-  buildPhase = ''
-    runHook preBuild
+    enableParallelBuilding = true;
+    buildFlags = [
+      "all"
+      "test_capsomnia"
+    ];
 
-    GIO_CFLAGS="$(pkg-config --cflags gio-2.0 gio-unix-2.0)"
-    GIO_LIBS="$(pkg-config --libs gio-2.0 gio-unix-2.0)"
-    GTK_CFLAGS="$(pkg-config --cflags gtk4)"
-    GTK_LIBS="$(pkg-config --libs gtk4)"
+    doCheck = true;
+    checkPhase = ''
+      runHook preCheck
+      ./test_capsomnia
+      runHook postCheck
+    '';
 
-    $CXX -std=c++20 -O2 -Wall -Wextra -c capsomnia_core.cpp -o capsomnia_core.o
-    $CXX -std=c++20 -O2 -Wall -Wextra -c capsomnia_helperd_core.cpp -o capsomnia_helperd_core.o
-    $CXX -std=c++20 -O2 -Wall -Wextra $GIO_CFLAGS -c capsomniad_core.cpp -o capsomniad_core.o
+    installPhase = ''
+      runHook preInstall
 
-    $CXX -std=c++20 -O2 -Wall -Wextra capsomnia_helperd.cpp capsomnia_helperd_core.o capsomnia_core.o \
-      -pthread -o capsomnia-helperd
-    $CXX -std=c++20 -O2 -Wall -Wextra $GIO_CFLAGS capsomniad.cpp capsomniad_core.o capsomnia_core.o \
-      $GIO_LIBS -pthread -o capsomniad
-    $CXX -std=c++20 -O2 -Wall -Wextra cpsm.cpp capsomnia_core.o -pthread -o cpsm
-    $CXX -std=c++20 -O2 -Wall -Wextra capsomnia_menu.cpp capsomnia_core.o -pthread -o capsomnia-menu
-    $CXX -std=c++20 -O2 -Wall -Wextra $GTK_CFLAGS capsomnia_settings.cpp capsomnia_core.o \
-      $GTK_LIBS -pthread -o capsomnia-settings
+      mkdir -p "$out/libexec/capsomnia"
+      for bin in capsomnia-helperd capsomniad cpsm capsomnia-menu capsomnia-settings; do
+        install -Dm755 "$bin" "$out/libexec/capsomnia/$bin"
+      done
 
-    $CXX -std=c++20 -O2 -Wall -Wextra $GIO_CFLAGS test_capsomnia.cpp capsomnia_core.o \
-      capsomnia_helperd_core.o capsomniad_core.o $GIO_LIBS -pthread -o test_capsomnia
+      runHook postInstall
+    '';
 
-    runHook postBuild
-  '';
+    meta = {
+      description = "Caps Lock physical keep-awake switch for closed-lid Linux/Hyprland laptops (unwrapped binaries)";
+      platforms = lib.platforms.linux;
+    };
+  };
+in
+stdenvNoCC.mkDerivation {
+  pname = "capsomnia";
+  inherit version;
 
-  checkPhase = ''
-    runHook preCheck
-    ./test_capsomnia
-    runHook postCheck
-  '';
+  dontUnpack = true;
+  dontBuild = true;
+
+  nativeBuildInputs = [ makeWrapper ];
 
   installPhase = ''
         runHook preInstall
 
-        mkdir -p "$out/libexec/capsomnia" "$out/bin" "$out/share/applications"
+        mkdir -p "$out/bin" "$out/share/applications"
 
-        for bin in capsomnia-helperd capsomniad cpsm capsomnia-menu capsomnia-settings; do
-          install -Dm755 "$bin" "$out/libexec/capsomnia/$bin"
-        done
-
-        makeWrapper "$out/libexec/capsomnia/capsomnia-helperd" "$out/bin/capsomnia-helperd" \
+        makeWrapper "${unwrapped}/libexec/capsomnia/capsomnia-helperd" "$out/bin/capsomnia-helperd" \
           --prefix PATH : "${
             lib.makeBinPath [
               systemd
@@ -92,7 +102,7 @@ stdenv.mkDerivation {
             ]
           }"
 
-        makeWrapper "$out/libexec/capsomnia/capsomniad" "$out/bin/capsomniad" \
+        makeWrapper "${unwrapped}/libexec/capsomnia/capsomniad" "$out/bin/capsomniad" \
           --prefix PATH : "$out/bin:${
             lib.makeBinPath (
               [
@@ -111,7 +121,7 @@ stdenv.mkDerivation {
             )
           }"
 
-        makeWrapper "$out/libexec/capsomnia/cpsm" "$out/bin/cpsm" \
+        makeWrapper "${unwrapped}/libexec/capsomnia/cpsm" "$out/bin/cpsm" \
           --prefix PATH : "$out/bin:${
             lib.makeBinPath [
               systemd
@@ -119,7 +129,7 @@ stdenv.mkDerivation {
             ]
           }"
 
-        makeWrapper "$out/libexec/capsomnia/capsomnia-menu" "$out/bin/capsomnia-menu" \
+        makeWrapper "${unwrapped}/libexec/capsomnia/capsomnia-menu" "$out/bin/capsomnia-menu" \
           --prefix PATH : "$out/bin:${
             lib.makeBinPath [
               rofi
@@ -129,7 +139,7 @@ stdenv.mkDerivation {
             ]
           }"
 
-        makeWrapper "$out/libexec/capsomnia/capsomnia-settings" "$out/bin/capsomnia-settings" \
+        makeWrapper "${unwrapped}/libexec/capsomnia/capsomnia-settings" "$out/bin/capsomnia-settings" \
           --prefix PATH : "$out/bin:${
             lib.makeBinPath [
               systemd
@@ -152,6 +162,10 @@ stdenv.mkDerivation {
 
         runHook postInstall
   '';
+
+  passthru = {
+    inherit unwrapped;
+  };
 
   meta = {
     description = "Caps Lock physical keep-awake switch for closed-lid Linux/Hyprland laptops (Capsomnia clone)";

@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "vaio-idle-power-6" ];
+  system.nixos.tags = [ "capsomnia-fast-build" ];
 }
