@@ -378,14 +378,16 @@ def download_hf_file(repo, filename, dest_dir):
     if os.path.exists(dest) and os.path.getsize(dest) > 1024 * 1024:
         return dest
     print(f"[colab-inkling] Downloading {{repo}}/{{filename}}...", flush=True)
-    # Prefer huggingface_hub (uses hf_xet / hf_transfer when available), fallback to curl.
+    # Prefer huggingface_hub (uses hf_xet high performance transfer), fallback to curl.
     try:
-        os.environ.setdefault("HF_HUB_ENABLE_HF_TRANSFER", "1")
+        os.environ.setdefault("HF_XET_HIGH_PERFORMANCE", "1")
+        os.environ.setdefault("HF_HUB_DISABLE_IMPLICIT_TOKEN", "1")
         from huggingface_hub import hf_hub_download
         cached = hf_hub_download(
             repo_id=repo,
             filename=filename,
             local_dir=dest_dir,
+            token=os.environ.get("HF_TOKEN") or False,
         )
         if os.path.exists(cached):
             return cached
@@ -440,8 +442,6 @@ cmd = [
     "--cache-reuse", "256",
     "--jinja",
 ]
-if is_tmpfs:
-    cmd.append("--no-mmap")
 if draft_path:
     cmd.extend(["--model-draft", draft_path])
 if mmproj_path:
@@ -676,13 +676,10 @@ class ColabBackend:
     ) -> subprocess.CompletedProcess[str]:
         cmd = resolve_colab_cmd(self.cfg) + args
         LOG.debug("Running: %s", shlex.join(cmd))
-        env = os.environ.copy()
-        env.setdefault("COLAB_CLI_PUBLIC_API", "1")
         return self._runner(
             cmd,
             input=input_text,
             stdin=subprocess.DEVNULL if input_text is None else None,
-            env=env,
             text=True,
             capture_output=True,
             timeout=timeout,
@@ -772,11 +769,8 @@ class ColabBackend:
             self.cfg.remote_server_port,
             self.cfg.session_name,
         )
-        env = os.environ.copy()
-        env.setdefault("COLAB_CLI_PUBLIC_API", "1")
         self._tunnel_proc = self._spawner(
             ssh_cmd,
-            env=env,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,
