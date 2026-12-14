@@ -568,6 +568,19 @@ func (c *controller) applyBluetooth(enable bool, st *State) (bool, string) {
 	return true, ""
 }
 
+// parseActiveStates strips blank separator lines emitted by `systemctl show`
+// when querying multiple units at once.
+func parseActiveStates(out string) []string {
+	var states []string
+	for _, line := range strings.Split(out, "\n") {
+		s := strings.TrimSpace(line)
+		if s != "" {
+			states = append(states, s)
+		}
+	}
+	return states
+}
+
 func (c *controller) applyServices(enable bool, st *State) (bool, string) {
 	if enable {
 		args := append([]string{"systemctl", "--user", "show", "-p", "ActiveState", "--value"}, defaultServices...)
@@ -576,13 +589,13 @@ func (c *controller) applyServices(enable bool, st *State) (bool, string) {
 			st.PausedServices = []string{}
 			return false, ""
 		}
-		lines := strings.Split(out, "\n")
+		states := parseActiveStates(out)
 		activeUnits := []string{}
 		for i, unit := range defaultServices {
-			if i >= len(lines) {
+			if i >= len(states) {
 				break
 			}
-			state := strings.TrimSpace(lines[i])
+			state := states[i]
 			if state == "active" || state == "activating" {
 				activeUnits = append(activeUnits, unit)
 			}
@@ -620,13 +633,13 @@ func (c *controller) reapStragglerServices(st *State) bool {
 	if rc != 0 {
 		return false
 	}
-	lines := strings.Split(out, "\n")
+	states := parseActiveStates(out)
 	extra := []string{}
 	for i, unit := range defaultServices {
-		if i >= len(lines) {
+		if i >= len(states) {
 			break
 		}
-		state := strings.TrimSpace(lines[i])
+		state := states[i]
 		if (state == "active" || state == "activating") && !slices.Contains(st.PausedServices, unit) {
 			extra = append(extra, unit)
 		}

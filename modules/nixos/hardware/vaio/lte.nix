@@ -77,11 +77,18 @@ let
         nmcli -t -f TYPE connection show --active 2>/dev/null | grep -qx 'gsm'
       }
 
-      wait_for_modem() {
-        local _
-        for _ in $(seq 1 10); do
+      wait_for_modem_ready() {
+        local _ state
+        for _ in $(seq 1 15); do
           if mmcli -L 2>/dev/null | grep -q '/org/freedesktop/ModemManager1/Modem/'; then
-            return 0
+            state="$(mmcli -m any 2>/dev/null | awk -F: '/\|[[:space:]]+state:/ { gsub(/[[:space:]]/, "", $2); print $2; exit }')"
+            case "$state" in
+              registered | enabled | searching | disabled)
+                # Give NetworkManager's auto-enable step a moment to settle if it just probed.
+                [ "$state" = "disabled" ] && sleep 2
+                return 0
+                ;;
+            esac
           fi
           sleep 2
         done
@@ -113,14 +120,14 @@ let
       sleep 8
 
       if has_non_mobile_uplink; then
-        wait_for_modem || true
+        wait_for_modem_ready || true
         set_lte_power auto
         exit 0
       fi
 
       if [ "$(nmcli radio wwan 2>/dev/null || true)" != "enabled" ]; then
         log "WWAN radio is disabled; skipping LTE failover"
-        wait_for_modem || true
+        wait_for_modem_ready || true
         set_lte_power auto
         exit 0
       fi
@@ -366,9 +373,11 @@ in
 
         if [ "$action" = "up" ]; then
           if has_non_mobile_uplink; then
-            systemctl stop --no-block lte-failover.service >/dev/null 2>&1 || true
             disconnect_gsm
             set_lte_power auto
+            # Let lte-failover run asynchronously in case ModemManager is still
+            # probing the modem at boot (its non-mobile branch waits and powers RF low).
+            systemctl restart --no-block lte-failover.service >/dev/null 2>&1 || true
           fi
         elif [ "$action" = "down" ]; then
           # Do not re-dial LTE when a GSM interface itself was disconnected.

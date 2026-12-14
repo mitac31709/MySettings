@@ -51,7 +51,11 @@ func TestTurnOnAndOffRestoresState(t *testing.T) {
 		case len(argv) >= 2 && strings.HasSuffix(argv[0], "bluetoothctl") && argv[1] == "devices":
 			return 0, "", ""
 		case len(argv) >= 3 && argv[0] == "systemctl" && argv[2] == "show":
-			return 0, "active\ninactive\nactive\ninactive\ninactive\ninactive\ninactive\ninactive\ninactive\ninactive\ninactive", ""
+			// Match real `systemctl show` output which inserts a blank line between units.
+			return 0, strings.Join([]string{
+				"active", "inactive", "active", "inactive", "inactive",
+				"inactive", "inactive", "inactive", "inactive", "inactive", "inactive",
+			}, "\n\n"), ""
 		default:
 			return 0, "", ""
 		}
@@ -172,10 +176,16 @@ func TestWatchReapsLateStartingServicesWithinGraceWindow(t *testing.T) {
 			showCalls++
 			if showCalls == 1 {
 				// First call during turnOn: only index 0 active (jquake/warp-taskbar not yet started)
-				return 0, "active\ninactive\ninactive\ninactive\ninactive\ninactive\ninactive\ninactive\ninactive\ninactive\ninactive", ""
+				return 0, strings.Join([]string{
+					"active", "inactive", "inactive", "inactive", "inactive",
+					"inactive", "inactive", "inactive", "inactive", "inactive", "inactive",
+				}, "\n\n"), ""
 			}
 			// Second call 10s later: warp-taskbar (idx 7) and jquake (idx 9) came up
-			return 0, "inactive\ninactive\ninactive\ninactive\ninactive\ninactive\ninactive\nactive\ninactive\nactive\ninactive", ""
+			return 0, strings.Join([]string{
+				"inactive", "inactive", "inactive", "inactive", "inactive",
+				"inactive", "inactive", "active", "inactive", "active", "inactive",
+			}, "\n\n"), ""
 		case len(argv) >= 3 && argv[0] == "systemctl" && argv[2] == "stop":
 			stopped = append(stopped, append([]string(nil), argv...))
 			return 0, "", ""
