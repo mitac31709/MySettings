@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "add-helium-lolifox" ];
+  system.nixos.tags = [ "colab-inkling-llama-server" ];
 }

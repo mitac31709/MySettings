@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""On-demand Google Colab Inkling 2 Mini proxy and lifecycle CLI.
+"""On-demand Google Colab llama-server proxy and lifecycle CLI.
 
 Exposes a local OpenAI-compatible HTTP endpoint (default http://127.0.0.1:18924/v1).
 - GET /health and GET /v1/models respond immediately without waking Colab.
 - Inference requests (/v1/chat/completions, etc.) automatically provision a Colab
-  GPU runtime via `google-colab-cli`, bootstrap Ollama + `inkling-2-mini`, open an
-  SSH port-forward tunnel (`colab ssh --proxy-mode`), and stream responses back.
+  GPU runtime via `google-colab-cli`, bootstrap prebuilt Unsloth `llama-server`
+  (CUDA 12/13) with GGUF models on tmpfs (when host RAM >= 40 GiB), open an SSH
+  port-forward tunnel (`colab ssh --proxy-mode`), and stream SSE responses back
+  immediately via `read1` + upstream Keep-Alive pooling.
 - After an idle timeout with no active requests, the tunnel and Colab runtime are
   automatically stopped so compute units are not wasted.
 """
@@ -13,6 +15,7 @@ Exposes a local OpenAI-compatible HTTP endpoint (default http://127.0.0.1:18924/
 from __future__ import annotations
 
 import argparse
+import collections
 import dataclasses
 import http.client
 import http.server
@@ -48,11 +51,39 @@ HOP_BY_HOP_HEADERS = frozenset(
     }
 )
 
+DEFAULT_LLAMA_FALLBACK_TAG = "b13146-mix-b2e591c"
 
-DEFAULT_MODEL_ALIASES: dict[str, str] = {
+
+@dataclasses.dataclass(frozen=True)
+class ModelSpec:
+    model_id: str
+    hf_repo: str
+    gguf_file: str
+    draft_gguf: str | None = None
+    mmproj_gguf: str | None = None
+
+
+DEFAULT_MODEL_SPECS: dict[str, ModelSpec] = {
+    "inkling-2-mini": ModelSpec(
+        model_id="inkling-2-mini",
+        hf_repo="unsloth/Inkling-2-Mini-GGUF",
+        gguf_file="Inkling-2-Mini-UD-Q4_K_M.gguf",
+        draft_gguf="dspark-Inkling-2-Mini-Q8_0.gguf",
+        mmproj_gguf="mmproj-BF16.gguf",
+    ),
+    "huihui-qwen3.8-27b-abliterated": ModelSpec(
+        model_id="huihui-qwen3.8-27b-abliterated",
+        hf_repo="huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF",
+        gguf_file="Huihui-Qwen3.8-27B-abliterated-UD-DW-Q4_K_M.gguf",
+        draft_gguf=None,
+        mmproj_gguf="mmproj-model-bf16.gguf",
+    ),
+}
+
+MODEL_ALIASES: dict[str, str] = {
     "inkling-2-mini": "inkling-2-mini",
-    "huihui-qwen3.8-27b-abliterated": "hf.co/huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF:Q4_K_M",
-    "huihui-ai/Huihui-Qwen3.8-27B-abliterated": "hf.co/huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF:Q4_K_M",
+    "huihui-qwen3.8-27b-abliterated": "huihui-qwen3.8-27b-abliterated",
+    "huihui-ai/Huihui-Qwen3.8-27B-abliterated": "huihui-qwen3.8-27b-abliterated",
 }
 
 EXPOSED_MODELS: tuple[str, ...] = (
@@ -61,10 +92,20 @@ EXPOSED_MODELS: tuple[str, ...] = (
 )
 
 
-def resolve_ollama_model(requested: str | None, default_model: str) -> str:
-    if not requested:
-        return DEFAULT_MODEL_ALIASES.get(default_model, default_model)
-    return DEFAULT_MODEL_ALIASES.get(requested, requested)
+def resolve_model_spec(requested: str | None, default_model: str) -> ModelSpec:
+    """Resolve a requested model name into a ModelSpec.
+
+    Supports known aliases as well as direct `org/repo:file.gguf` specs.
+    """
+    raw = (requested or default_model).strip() or default_model
+    canonical = MODEL_ALIASES.get(raw, raw)
+    if canonical in DEFAULT_MODEL_SPECS:
+        return DEFAULT_MODEL_SPECS[canonical]
+    if ":" in canonical and "/" in canonical.split(":", 1)[0]:
+        repo, gguf = canonical.split(":", 1)
+        repo = repo.removeprefix("hf.co/").strip("/")
+        return ModelSpec(model_id=canonical, hf_repo=repo, gguf_file=gguf.strip())
+    return DEFAULT_MODEL_SPECS[MODEL_ALIASES.get(default_model, "inkling-2-mini")]
 
 
 @dataclasses.dataclass(frozen=True)
@@ -72,13 +113,18 @@ class Config:
     host: str = "127.0.0.1"
     port: int = 18924
     tunnel_port: int = 18925
-    remote_ollama_port: int = 11434
+    remote_server_port: int = 11434
     session_name: str = "inkling"
     gpu: str = "L4"
     model: str = "inkling-2-mini"
-    context_length: int = 0  # 0 = auto based on Colab GPU VRAM
+    context_length: int = 0  # 0 = auto based on Colab GPU VRAM (32K on L4, 64K on A100+)
+    kv_cache_type: str = "q8_0"
+    enable_draft: bool = True
+    enable_vision: bool = True
+    llama_tag: str = "latest"  # "latest" or pinned tag like "b13146-mix-b2e591c"
     idle_timeout: int = 900  # 15 minutes
     idle_check_interval: float = 15.0
+    tunnel_probe_ttl: float = 30.0  # optimistic skip window for /health probe
     upstream_timeout: float = 600.0
     startup_timeout: float = 420.0
     stop_on_exit: bool = True
@@ -107,13 +153,18 @@ class Config:
             host=os.environ.get("COLAB_INKLING_HOST", "127.0.0.1").strip() or "127.0.0.1",
             port=env_int("COLAB_INKLING_PORT", 18924),
             tunnel_port=env_int("COLAB_INKLING_TUNNEL_PORT", 18925),
-            remote_ollama_port=env_int("COLAB_INKLING_REMOTE_PORT", 11434),
+            remote_server_port=env_int("COLAB_INKLING_REMOTE_PORT", 11434),
             session_name=os.environ.get("COLAB_INKLING_SESSION", "inkling").strip() or "inkling",
             gpu=os.environ.get("COLAB_INKLING_GPU", "L4").strip() or "L4",
             model=os.environ.get("COLAB_INKLING_MODEL", "inkling-2-mini").strip() or "inkling-2-mini",
             context_length=env_int("COLAB_INKLING_CONTEXT_LENGTH", 0),
+            kv_cache_type=os.environ.get("COLAB_INKLING_KV_CACHE_TYPE", "q8_0").strip() or "q8_0",
+            enable_draft=env_bool("COLAB_INKLING_ENABLE_DRAFT", True),
+            enable_vision=env_bool("COLAB_INKLING_ENABLE_VISION", True),
+            llama_tag=os.environ.get("COLAB_INKLING_LLAMA_TAG", "latest").strip() or "latest",
             idle_timeout=env_int("COLAB_INKLING_IDLE_TIMEOUT", 900),
             idle_check_interval=env_float("COLAB_INKLING_IDLE_CHECK_INTERVAL", 15.0),
+            tunnel_probe_ttl=env_float("COLAB_INKLING_TUNNEL_PROBE_TTL", 30.0),
             upstream_timeout=env_float("COLAB_INKLING_UPSTREAM_TIMEOUT", 600.0),
             startup_timeout=env_float("COLAB_INKLING_STARTUP_TIMEOUT", 420.0),
             stop_on_exit=env_bool("COLAB_INKLING_STOP_ON_EXIT", True),
@@ -140,55 +191,57 @@ def resolve_colab_cmd(cfg: Config) -> list[str]:
     )
 
 
-def build_remote_bootstrap_script(model: str, remote_port: int, context_length: int) -> str:
+def build_remote_bootstrap_script(
+    spec: ModelSpec,
+    remote_port: int,
+    context_length: int,
+    *,
+    kv_cache_type: str = "q8_0",
+    enable_draft: bool = True,
+    enable_vision: bool = True,
+    llama_tag: str = "latest",
+) -> str:
     """Return a Python script executed inside the Colab runtime via `colab exec`."""
-    return f"""import json, os, shutil, subprocess, sys, time, urllib.request
+    draft_file = spec.draft_gguf if enable_draft else None
+    mmproj_file = spec.mmproj_gguf if enable_vision else None
+    return f"""import json, os, re, shutil, signal, subprocess, sys, time, urllib.request
 
-MODEL = {model!r}
+MODEL_ID = {spec.model_id!r}
+HF_REPO = {spec.hf_repo!r}
+GGUF_FILE = {spec.gguf_file!r}
+DRAFT_FILE = {draft_file!r}
+MMPROJ_FILE = {mmproj_file!r}
 PORT = {remote_port!r}
 CTX_OVERRIDE = {context_length!r}
+KV_CACHE_TYPE = {kv_cache_type!r}
+LLAMA_TAG_REQ = {llama_tag!r}
+FALLBACK_TAG = {DEFAULT_LLAMA_FALLBACK_TAG!r}
 
-def detect_vram_mb():
+LLAMA_DIR = "/tmp/llama_cpp"
+PID_FILE = "/tmp/llama-server.pid"
+STATE_FILE = "/tmp/llama-current-model.json"
+LOG_FILE = "/tmp/llama-server.log"
+
+def detect_gpu_info():
+    vram_mb = 0
+    cuda_major = 12
     try:
         out = subprocess.check_output(
             ["nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits"],
             text=True,
             stderr=subprocess.DEVNULL,
         ).strip().splitlines()
-        return max(int(x.strip()) for x in out if x.strip().isdigit())
+        vram_mb = max(int(x.strip()) for x in out if x.strip().isdigit())
     except Exception:
-        return 0
-
-def ollama_healthy():
+        pass
     try:
-        with urllib.request.urlopen(f"http://127.0.0.1:{{PORT}}/api/tags", timeout=3) as resp:
-            if resp.status == 200:
-                return json.loads(resp.read().decode("utf-8", errors="replace"))
+        smi = subprocess.check_output(["nvidia-smi"], text=True, stderr=subprocess.DEVNULL)
+        m = re.search(r"CUDA Version:\\s*(\\d+)\\.(\\d+)", smi)
+        if m:
+            cuda_major = 13 if int(m.group(1)) >= 13 else 12
     except Exception:
-        return None
-    return None
-
-if not shutil.which("ollama"):
-    print("[colab-inkling] Installing Ollama (ensuring zstd)...", flush=True)
-    subprocess.run(
-        [
-            "bash",
-            "-lc",
-            "command -v zstd >/dev/null 2>&1 || (apt-get update -qq && apt-get install -y -qq zstd); "
-            "curl -fsSL https://ollama.com/install.sh | sh",
-        ],
-        check=True,
-    )
-
-vram_mb = detect_vram_mb()
-if CTX_OVERRIDE > 0:
-    ctx_len = CTX_OVERRIDE
-elif vram_mb >= 38000:
-    ctx_len = 65536
-elif vram_mb >= 20000:
-    ctx_len = 16384
-else:
-    ctx_len = 8192
+        pass
+    return vram_mb, cuda_major
 
 def detect_ram_gb():
     try:
@@ -197,11 +250,9 @@ def detect_ram_gb():
         return 0.0
 
 def choose_models_dir():
-    # Colab L4/A100 VMs have 53–83 GiB RAM; using tmpfs avoids 200 MB/s virtual disk I/O
-    # during both `ollama pull` and `llama-server` model load into VRAM.
     ram_gb = detect_ram_gb()
     if ram_gb >= 40.0:
-        ram_dir = "/tmp/ollama_ram"
+        ram_dir = "/tmp/llama_models"
         os.makedirs(ram_dir, exist_ok=True)
         mounted = False
         try:
@@ -217,72 +268,271 @@ def choose_models_dir():
             )
             mounted = res.returncode == 0
         if mounted:
-            return ram_dir
-    fallback = "/content/ollama_models"
+            return ram_dir, True
+    fallback = "/content/llama_models"
     os.makedirs(fallback, exist_ok=True)
-    return fallback
+    return fallback, False
 
-tags = ollama_healthy()
-models_dir = choose_models_dir()
-base_env = os.environ.copy()
-base_env["OLLAMA_HOST"] = f"127.0.0.1:{{PORT}}"
-base_env["OLLAMA_MODELS"] = models_dir
-base_env["OLLAMA_NUM_PARALLEL"] = "1"
-base_env["OLLAMA_MAX_LOADED_MODELS"] = "1"
-base_env["OLLAMA_FLASH_ATTENTION"] = "1"
-base_env["OLLAMA_KV_CACHE_TYPE"] = "q8_0"
-base_env["OLLAMA_CONTEXT_LENGTH"] = str(ctx_len)
-base_env["OLLAMA_KEEP_ALIVE"] = "-1"
-base_env["OLLAMA_LOAD_TIMEOUT"] = "10m"
+def server_health():
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{{PORT}}/health", timeout=2) as resp:
+            if resp.status == 200:
+                return json.loads(resp.read().decode("utf-8", errors="replace"))
+    except Exception:
+        return None
+    return None
 
-if tags is None:
-    print(f"[colab-inkling] Starting ollama serve (VRAM={{vram_mb}}MB, ctx={{ctx_len}}, dir={{models_dir}})...", flush=True)
-    log_f = open("/tmp/ollama-serve.log", "ab")
-    subprocess.Popen(
-        ["ollama", "serve"],
-        stdout=log_f,
-        stderr=subprocess.STDOUT,
-        env=base_env,
-        start_new_session=True,
-    )
-    deadline = time.monotonic() + 60
-    while time.monotonic() < deadline:
-        tags = ollama_healthy()
-        if tags is not None:
-            break
-        time.sleep(1)
-    if tags is None:
-        raise RuntimeError("Ollama server failed to start within 60s")
+def current_state():
+    try:
+        with open(STATE_FILE, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return None
 
-models = [m.get("name", "") for m in (tags or {{}}).get("models", [])]
-has_model = any(name == MODEL or name.startswith(MODEL + ":") for name in models)
-if not has_model:
-    print(f"[colab-inkling] Pulling model {{MODEL}}...", flush=True)
-    subprocess.run(["ollama", "pull", MODEL], env=base_env, check=True)
+def find_llama_server():
+    for root, _dirs, files in os.walk(LLAMA_DIR):
+        if "llama-server" in files:
+            p = os.path.join(root, "llama-server")
+            os.chmod(p, 0o755)
+            return p
+    return None
 
-# Kick off model preload into GPU VRAM in background so it overlaps with SSH tunnel setup.
-preload_payload = json.dumps({{"model": MODEL, "prompt": "", "keep_alive": -1}})
-subprocess.Popen(
-    [
-        "curl",
-        "-sf",
-        f"http://127.0.0.1:{{PORT}}/api/generate",
-        "-H",
-        "Content-Type: application/json",
-        "-d",
-        preload_payload,
-    ],
-    stdout=subprocess.DEVNULL,
-    stderr=subprocess.DEVNULL,
+def resolve_release_url(cuda_major):
+    tag = LLAMA_TAG_REQ
+    if tag == "latest":
+        try:
+            req = urllib.request.Request(
+                "https://api.github.com/repos/unslothai/llama.cpp/releases/latest",
+                headers={{"Accept": "application/vnd.github+json", "User-Agent": "colab-inkling"}},
+            )
+            with urllib.request.urlopen(req, timeout=15) as r:
+                rel = json.loads(r.read().decode("utf-8"))
+                tag = rel["tag_name"]
+        except Exception as e:
+            print(f"[colab-inkling] GitHub API fallback ({{e}}); using {{FALLBACK_TAG}}", flush=True)
+            tag = FALLBACK_TAG
+    asset = f"app-{{tag}}-linux-x64-cuda{{cuda_major}}-portable.tar.gz"
+    return tag, f"https://github.com/unslothai/llama.cpp/releases/download/{{tag}}/{{asset}}"
+
+def ensure_llama_server(cuda_major):
+    existing = find_llama_server()
+    if existing:
+        return existing
+    tag, url = resolve_release_url(cuda_major)
+    os.makedirs(LLAMA_DIR, exist_ok=True)
+    tar_path = "/tmp/llama_cpp_portable.tar.gz"
+    print(f"[colab-inkling] Downloading prebuilt Unsloth llama.cpp ({{tag}}, cuda{{cuda_major}})...", flush=True)
+    subprocess.run(["curl", "-fL", "--retry", "3", "-o", tar_path, url], check=True)
+    subprocess.run(["tar", "-xzf", tar_path, "-C", LLAMA_DIR], check=True)
+    try:
+        os.remove(tar_path)
+    except OSError:
+        pass
+    bin_path = find_llama_server()
+    if not bin_path:
+        raise RuntimeError("llama-server binary not found after extracting portable archive")
+    return bin_path
+
+def stop_existing_server():
+    if os.path.exists(PID_FILE):
+        try:
+            pid = int(open(PID_FILE, "r", encoding="utf-8").read().strip())
+            os.kill(pid, signal.SIGTERM)
+            for _ in range(20):
+                try:
+                    os.kill(pid, 0)
+                    time.sleep(0.25)
+                except OSError:
+                    break
+            else:
+                os.kill(pid, signal.SIGKILL)
+        except Exception:
+            pass
+        try:
+            os.remove(PID_FILE)
+        except OSError:
+            pass
+
+def prune_unused_models(models_dir, keep_names):
+    usage = shutil.disk_usage(models_dir)
+    free_gb = usage.free / (1024 ** 3)
+    if free_gb >= 20.0:
+        return
+    for name in os.listdir(models_dir):
+        if name.endswith(".gguf") and name not in keep_names:
+            path = os.path.join(models_dir, name)
+            try:
+                os.remove(path)
+                print(f"[colab-inkling] Pruned unused model {{name}} to keep tmpfs headroom", flush=True)
+            except OSError:
+                pass
+
+def download_hf_file(repo, filename, dest_dir):
+    dest = os.path.join(dest_dir, filename)
+    if os.path.exists(dest) and os.path.getsize(dest) > 1024 * 1024:
+        return dest
+    print(f"[colab-inkling] Downloading {{repo}}/{{filename}}...", flush=True)
+    # Prefer huggingface_hub (uses hf_xet / hf_transfer when available), fallback to curl.
+    try:
+        os.environ.setdefault("HF_HUB_ENABLE_HF_TRANSFER", "1")
+        from huggingface_hub import hf_hub_download
+        cached = hf_hub_download(
+            repo_id=repo,
+            filename=filename,
+            local_dir=dest_dir,
+        )
+        if os.path.exists(cached):
+            return cached
+    except Exception as e:
+        print(f"[colab-inkling] hf_hub_download unavailable/failed ({{e}}); falling back to curl", flush=True)
+    url = f"https://huggingface.co/{{repo}}/resolve/main/{{filename}}"
+    tmp = dest + ".part"
+    subprocess.run(["curl", "-fL", "--retry", "3", "-o", tmp, url], check=True)
+    os.replace(tmp, dest)
+    return dest
+
+# Fast-path: if llama-server is already healthy and serving the exact requested model, skip.
+st = current_state()
+if st and st.get("model_id") == MODEL_ID and st.get("gguf_file") == GGUF_FILE and server_health() is not None:
+    print(f"[colab-inkling] Already running: model={{MODEL_ID}} ctx={{st.get('ctx_len')}}", flush=True)
+    sys.exit(0)
+
+vram_mb, cuda_major = detect_gpu_info()
+if CTX_OVERRIDE > 0:
+    ctx_len = CTX_OVERRIDE
+elif vram_mb >= 38000:
+    ctx_len = 65536
+elif vram_mb >= 20000:
+    ctx_len = 32768
+else:
+    ctx_len = 8192
+
+models_dir, is_tmpfs = choose_models_dir()
+llama_bin = ensure_llama_server(cuda_major)
+
+keep_files = {{f for f in (GGUF_FILE, DRAFT_FILE, MMPROJ_FILE) if f}}
+prune_unused_models(models_dir, keep_files)
+
+main_path = download_hf_file(HF_REPO, GGUF_FILE, models_dir)
+draft_path = download_hf_file(HF_REPO, DRAFT_FILE, models_dir) if DRAFT_FILE else None
+mmproj_path = download_hf_file(HF_REPO, MMPROJ_FILE, models_dir) if MMPROJ_FILE else None
+
+stop_existing_server()
+
+cmd = [
+    llama_bin,
+    "--host", "127.0.0.1",
+    "--port", str(PORT),
+    "-m", main_path,
+    "--alias", MODEL_ID,
+    "-ngl", "99",
+    "-fa", "on",
+    "-ctk", KV_CACHE_TYPE,
+    "-ctv", KV_CACHE_TYPE,
+    "-c", str(ctx_len),
+    "-np", "1",
+    "--cache-reuse", "256",
+    "--jinja",
+]
+if is_tmpfs:
+    cmd.append("--no-mmap")
+if draft_path:
+    cmd.extend(["--model-draft", draft_path])
+if mmproj_path:
+    cmd.extend(["--mmproj", mmproj_path])
+
+lib_dir = os.path.dirname(llama_bin)
+env = os.environ.copy()
+env["LD_LIBRARY_PATH"] = f"{{lib_dir}}:{{env.get('LD_LIBRARY_PATH', '')}}".rstrip(":")
+
+print(
+    f"[colab-inkling] Starting llama-server (model={{MODEL_ID}}, VRAM={{vram_mb}}MB, ctx={{ctx_len}}, "
+    f"kv={{KV_CACHE_TYPE}}, draft={{bool(draft_path)}}, vision={{bool(mmproj_path)}}, tmpfs={{is_tmpfs}})...",
+    flush=True,
+)
+log_f = open(LOG_FILE, "ab")
+proc = subprocess.Popen(
+    cmd,
+    stdout=log_f,
+    stderr=subprocess.STDOUT,
+    env=env,
     start_new_session=True,
 )
+with open(PID_FILE, "w", encoding="utf-8") as pf:
+    pf.write(str(proc.pid))
 
-print(f"[colab-inkling] Ready: model={{MODEL}} vram_mb={{vram_mb}} ctx={{ctx_len}}", flush=True)
+deadline = time.monotonic() + 180
+ready = False
+while time.monotonic() < deadline:
+    if proc.poll() is not None:
+        tail = open(LOG_FILE, "r", encoding="utf-8", errors="replace").read()[-2000:]
+        raise RuntimeError(f"llama-server exited prematurely (code={{proc.returncode}}): {{tail}}")
+    if server_health() is not None:
+        ready = True
+        break
+    time.sleep(0.5)
+
+if not ready:
+    raise RuntimeError("llama-server did not become healthy within 180s")
+
+with open(STATE_FILE, "w", encoding="utf-8") as sf:
+    json.dump({{"model_id": MODEL_ID, "gguf_file": GGUF_FILE, "ctx_len": ctx_len}}, sf)
+
+try:
+    used = subprocess.check_output(
+        ["nvidia-smi", "--query-gpu=memory.used,memory.total", "--format=csv,noheader"],
+        text=True,
+        stderr=subprocess.DEVNULL,
+    ).strip()
+    print(f"[colab-inkling] GPU VRAM: {{used}}", flush=True)
+except Exception:
+    pass
+
+print(f"[colab-inkling] Ready: model={{MODEL_ID}} vram_mb={{vram_mb}} ctx={{ctx_len}}", flush=True)
 """
 
 
+class _UpstreamPool:
+    """Thread-safe HTTP/1.1 Keep-Alive connection pool for the local SSH tunnel."""
+
+    def __init__(self, host: str, port: int, timeout: float, max_idle: int = 4) -> None:
+        self._host = host
+        self._port = port
+        self._timeout = timeout
+        self._max_idle = max_idle
+        self._lock = threading.Lock()
+        self._idle: collections.deque[http.client.HTTPConnection] = collections.deque()
+
+    def acquire(self) -> http.client.HTTPConnection:
+        with self._lock:
+            while self._idle:
+                conn = self._idle.pop()
+                if conn.sock is not None:
+                    return conn
+        return http.client.HTTPConnection(self._host, self._port, timeout=self._timeout)
+
+    def release(self, conn: http.client.HTTPConnection) -> None:
+        with self._lock:
+            if len(self._idle) < self._max_idle and conn.sock is not None:
+                self._idle.append(conn)
+                return
+        try:
+            conn.close()
+        except Exception:
+            pass
+
+    def close_all(self) -> None:
+        with self._lock:
+            while self._idle:
+                conn = self._idle.pop()
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+
+
 class ColabBackend:
-    """Manages Google Colab runtime, remote Ollama bootstrap, and SSH tunnel."""
+    """Manages Google Colab runtime, remote llama-server bootstrap, and SSH tunnel."""
 
     def __init__(
         self,
@@ -300,9 +550,11 @@ class ColabBackend:
         self._state = "stopped"  # stopped | starting | running | error
         self._last_error: str | None = None
         self._last_activity: float = 0.0
+        self._last_tunnel_ok: float = 0.0
         self._active_requests: int = 0
         self._tunnel_proc: subprocess.Popen[Any] | None = None
-        self._bootstrapped_models: set[str] = set()
+        self._active_model: str | None = None
+        self.pool = _UpstreamPool("127.0.0.1", cfg.tunnel_port, cfg.upstream_timeout)
 
     def _ssh_key_path(self) -> pathlib.Path:
         if self.cfg.ssh_key_path:
@@ -359,14 +611,29 @@ class ColabBackend:
         return False
 
     def _probe_tunnel(self, timeout: float = 2.0) -> bool:
-        url = f"http://127.0.0.1:{self.cfg.tunnel_port}/v1/models"
-        try:
-            with urllib.request.urlopen(url, timeout=timeout) as resp:
-                return resp.status == 200
-        except Exception:
-            return False
+        for path in ("/health", "/v1/models"):
+            url = f"http://127.0.0.1:{self.cfg.tunnel_port}{path}"
+            try:
+                with urllib.request.urlopen(url, timeout=timeout) as resp:
+                    if resp.status == 200:
+                        return True
+            except Exception:
+                continue
+        return False
+
+    def invalidate_tunnel_health(self) -> None:
+        with self._lock:
+            self._last_tunnel_ok = 0.0
+            self.pool.close_all()
+
+    def mark_tunnel_ok(self) -> None:
+        with self._lock:
+            self._last_tunnel_ok = self._clock()
+            self._last_activity = self._last_tunnel_ok
 
     def _stop_tunnel_locked(self) -> None:
+        self.pool.close_all()
+        self._last_tunnel_ok = 0.0
         proc = self._tunnel_proc
         self._tunnel_proc = None
         if proc is None:
@@ -389,7 +656,7 @@ class ColabBackend:
             self.cfg.ssh_bin,
             "-N",
             "-L",
-            f"127.0.0.1:{self.cfg.tunnel_port}:127.0.0.1:{self.cfg.remote_ollama_port}",
+            f"127.0.0.1:{self.cfg.tunnel_port}:127.0.0.1:{self.cfg.remote_server_port}",
             "-i",
             str(key_path),
             "-o",
@@ -411,7 +678,7 @@ class ColabBackend:
         LOG.info(
             "Starting SSH tunnel 127.0.0.1:%d -> colab:%d (session=%s)",
             self.cfg.tunnel_port,
-            self.cfg.remote_ollama_port,
+            self.cfg.remote_server_port,
             self.cfg.session_name,
         )
         env = os.environ.copy()
@@ -434,24 +701,37 @@ class ColabBackend:
                     f"SSH tunnel exited prematurely (code={self._tunnel_proc.returncode}): {err}"
                 )
             if self._probe_tunnel(timeout=2.0):
+                self._last_tunnel_ok = self._clock()
                 return
-            time.sleep(0.5)
+            time.sleep(0.25)
         self._stop_tunnel_locked()
-        raise RuntimeError("Timed out waiting for SSH tunnel to reach Colab Ollama server")
+        raise RuntimeError("Timed out waiting for SSH tunnel to reach Colab llama-server")
 
-    def ensure_ready(self, model: str | None = None) -> None:
-        """Ensure Colab GPU session, Ollama + requested model, and SSH tunnel are up."""
-        target_model = resolve_ollama_model(model, self.cfg.model)
+    def ensure_ready(self, model: str | None = None, *, force_probe: bool = False) -> ModelSpec:
+        """Ensure Colab GPU session, llama-server + requested model, and SSH tunnel are up."""
+        spec = resolve_model_spec(model, self.cfg.model)
         with self._lock:
-            tunnel_ok = (
-                self._tunnel_proc is not None
-                and self._tunnel_proc.poll() is None
-                and self._probe_tunnel(timeout=2.0)
-            )
-            if tunnel_ok and target_model in self._bootstrapped_models:
+            now = self._clock()
+            tunnel_alive = self._tunnel_proc is not None and self._tunnel_proc.poll() is None
+
+            # Optimistic fast path: skip blocking HTTP probe when recently verified healthy.
+            if (
+                tunnel_alive
+                and self._active_model == spec.model_id
+                and not force_probe
+                and (now - self._last_tunnel_ok) < self.cfg.tunnel_probe_ttl
+            ):
+                self._state = "running"
+                self._last_activity = now
+                return spec
+
+            tunnel_ok = tunnel_alive and self._probe_tunnel(timeout=2.0)
+            if tunnel_ok:
+                self._last_tunnel_ok = self._clock()
+            if tunnel_ok and self._active_model == spec.model_id:
                 self._state = "running"
                 self._last_activity = self._clock()
-                return
+                return spec
 
             self._state = "starting"
             self._last_error = None
@@ -463,7 +743,7 @@ class ColabBackend:
                         self.cfg.session_name,
                         self.cfg.gpu,
                     )
-                    self._bootstrapped_models.clear()
+                    self._active_model = None
                     self._run_colab(
                         ["new", "-s", self.cfg.session_name, "--gpu", self.cfg.gpu],
                         timeout=180.0,
@@ -472,11 +752,20 @@ class ColabBackend:
                 else:
                     LOG.info("Reusing existing Colab session %s", self.cfg.session_name)
 
-                LOG.info("Bootstrapping Ollama and model %s on Colab...", target_model)
+                LOG.info(
+                    "Bootstrapping Unsloth llama-server with %s (%s/%s) on Colab...",
+                    spec.model_id,
+                    spec.hf_repo,
+                    spec.gguf_file,
+                )
                 bootstrap_py = build_remote_bootstrap_script(
-                    target_model,
-                    self.cfg.remote_ollama_port,
+                    spec,
+                    self.cfg.remote_server_port,
                     self.cfg.context_length,
+                    kv_cache_type=self.cfg.kv_cache_type,
+                    enable_draft=self.cfg.enable_draft,
+                    enable_vision=self.cfg.enable_vision,
+                    llama_tag=self.cfg.llama_tag,
                 )
                 proc = self._run_colab(
                     [
@@ -494,12 +783,15 @@ class ColabBackend:
                     for line in proc.stdout.strip().splitlines():
                         LOG.info("remote: %s", line)
 
-                if not tunnel_ok:
+                if not tunnel_alive or not self._probe_tunnel(timeout=2.0):
                     self._start_tunnel_locked(key_path)
-                self._bootstrapped_models.add(target_model)
+                else:
+                    self._last_tunnel_ok = self._clock()
+                self._active_model = spec.model_id
                 self._state = "running"
                 self._last_activity = self._clock()
-                LOG.info("Colab backend is ready (model=%s)", target_model)
+                LOG.info("Colab llama-server backend is ready (model=%s)", spec.model_id)
+                return spec
             except subprocess.CalledProcessError as exc:
                 detail = (exc.stderr or exc.stdout or str(exc)).strip()
                 self._state = "error"
@@ -530,7 +822,7 @@ class ColabBackend:
                 LOG.warning("Failed to stop Colab session cleanly: %s", exc)
             self._state = "stopped"
             self._last_activity = 0.0
-            self._bootstrapped_models.clear()
+            self._active_model = None
 
     def begin_request(self) -> None:
         with self._lock:
@@ -576,10 +868,11 @@ class ColabBackend:
                     idle_remaining = max(0, int(self.cfg.idle_timeout - elapsed))
             return {
                 "status": "ok",
+                "backend": "llama-server",
                 "state": self._state,
                 "session": self.cfg.session_name,
                 "gpu": self.cfg.gpu,
-                "model": self.cfg.model,
+                "model": self._active_model or self.cfg.model,
                 "proxy_url": f"http://{self.cfg.host}:{self.cfg.port}/v1",
                 "tunnel_port": self.cfg.tunnel_port,
                 "active_requests": self._active_requests,
@@ -664,6 +957,41 @@ class ProxyHandler(http.server.BaseHTTPRequestHandler):
     def do_DELETE(self) -> None:
         self._proxy_request("DELETE")
 
+    def _send_upstream(
+        self,
+        backend: ColabBackend,
+        method: str,
+        body: bytes,
+        forward_headers: dict[str, str],
+        requested_model: str | None,
+    ) -> tuple[http.client.HTTPConnection, http.client.HTTPResponse]:
+        last_exc: Exception | None = None
+        for attempt in range(2):
+            conn = backend.pool.acquire()
+            try:
+                conn.request(
+                    method,
+                    self.path,
+                    body=body if body else None,
+                    headers=forward_headers,
+                )
+                resp = conn.getresponse()
+                return conn, resp
+            except (http.client.HTTPException, OSError) as exc:
+                last_exc = exc
+                try:
+                    conn.close()
+                except Exception:
+                    pass
+                if attempt == 0:
+                    LOG.warning("Upstream connection error (%s); re-verifying tunnel...", exc)
+                    backend.invalidate_tunnel_health()
+                    backend.ensure_ready(model=requested_model, force_probe=True)
+                    continue
+                raise
+        assert last_exc is not None
+        raise last_exc
+
     def _proxy_request(self, method: str) -> None:
         backend: ColabBackend = self.server.backend  # type: ignore[attr-defined]
         body = self._read_request_body()
@@ -673,14 +1001,15 @@ class ProxyHandler(http.server.BaseHTTPRequestHandler):
                 parsed = json.loads(body.decode("utf-8"))
                 if isinstance(parsed, dict) and isinstance(parsed.get("model"), str):
                     requested_model = parsed["model"]
-                    resolved = resolve_ollama_model(requested_model, backend.cfg.model)
-                    if resolved != requested_model:
-                        parsed["model"] = resolved
+                    spec = resolve_model_spec(requested_model, backend.cfg.model)
+                    if spec.model_id != requested_model:
+                        parsed["model"] = spec.model_id
                         body = json.dumps(parsed, ensure_ascii=False).encode("utf-8")
             except (UnicodeDecodeError, json.JSONDecodeError):
                 pass
         backend.begin_request()
         conn: http.client.HTTPConnection | None = None
+        reusable = False
         try:
             try:
                 backend.ensure_ready(model=requested_model)
@@ -690,7 +1019,7 @@ class ProxyHandler(http.server.BaseHTTPRequestHandler):
                     503,
                     {
                         "error": {
-                            "message": f"Failed to start Google Colab Inkling 2 Mini backend: {exc}",
+                            "message": f"Failed to start Google Colab llama-server backend: {exc}",
                             "type": "colab_startup_error",
                         }
                     },
@@ -701,21 +1030,22 @@ class ProxyHandler(http.server.BaseHTTPRequestHandler):
                 k: v for k, v in self.headers.items() if k.lower() not in HOP_BY_HOP_HEADERS
             }
             forward_headers["Host"] = f"127.0.0.1:{backend.cfg.tunnel_port}"
+            forward_headers["Connection"] = "keep-alive"
             if body:
                 forward_headers["Content-Length"] = str(len(body))
 
-            conn = http.client.HTTPConnection(
-                "127.0.0.1",
-                backend.cfg.tunnel_port,
-                timeout=backend.cfg.upstream_timeout,
+            conn, resp = self._send_upstream(
+                backend, method, body, forward_headers, requested_model
             )
-            conn.request(method, self.path, body=body if body else None, headers=forward_headers)
-            resp = conn.getresponse()
+            backend.mark_tunnel_ok()
 
             self.send_response(resp.status, resp.reason)
             content_length: str | None = None
+            upstream_conn_hdr = ""
             for header, value in resp.getheaders():
                 low = header.lower()
+                if low == "connection":
+                    upstream_conn_hdr = value.lower()
                 if low in HOP_BY_HOP_HEADERS:
                     continue
                 if low == "content-length":
@@ -728,8 +1058,9 @@ class ProxyHandler(http.server.BaseHTTPRequestHandler):
             self.send_header("Connection", "close")
             self.end_headers()
 
+            read_chunk = getattr(resp, "read1", resp.read)
             while True:
-                chunk = resp.read(4096)
+                chunk = read_chunk(4096)
                 if not chunk:
                     break
                 backend.touch_activity()
@@ -744,6 +1075,11 @@ class ProxyHandler(http.server.BaseHTTPRequestHandler):
             if use_chunked:
                 self.wfile.write(b"0\r\n\r\n")
                 self.wfile.flush()
+
+            if not resp.isclosed():
+                resp.read()
+            if "close" not in upstream_conn_hdr and not resp.will_close and resp.isclosed():
+                reusable = True
         except (BrokenPipeError, ConnectionResetError):
             LOG.debug("Client disconnected while streaming response")
         except (http.client.HTTPException, OSError) as exc:
@@ -753,7 +1089,7 @@ class ProxyHandler(http.server.BaseHTTPRequestHandler):
                     502,
                     {
                         "error": {
-                            "message": f"Upstream Colab Ollama error: {exc}",
+                            "message": f"Upstream Colab llama-server error: {exc}",
                             "type": "colab_upstream_error",
                         }
                     },
@@ -762,10 +1098,13 @@ class ProxyHandler(http.server.BaseHTTPRequestHandler):
                 pass
         finally:
             if conn is not None:
-                try:
-                    conn.close()
-                except Exception:
-                    pass
+                if reusable:
+                    backend.pool.release(conn)
+                else:
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
             backend.end_request()
 
 
@@ -804,7 +1143,7 @@ def cmd_serve(cfg: Config) -> int:
         signal.signal(signal.SIGTERM, handle_signal)
 
     LOG.info(
-        "Listening on http://%s:%d/v1 (model=%s, gpu=%s, session=%s, idle=%ds)",
+        "Listening on http://%s:%d/v1 (backend=llama-server, model=%s, gpu=%s, session=%s, idle=%ds)",
         cfg.host,
         cfg.port,
         cfg.model,
@@ -859,6 +1198,7 @@ def cmd_status(cfg: Config) -> int:
         json.dumps(
             {
                 "proxy": "stopped",
+                "backend": "llama-server",
                 "proxy_url": f"http://{cfg.host}:{cfg.port}/v1",
                 "session": cfg.session_name,
                 "gpu": cfg.gpu,
@@ -883,7 +1223,7 @@ def cmd_auth(cfg: Config) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="colab-inkling",
-        description="On-demand Google Colab Inkling 2 Mini proxy and lifecycle manager",
+        description="On-demand Google Colab llama-server proxy and lifecycle manager",
     )
     parser.add_argument("-v", "--verbose", action="store_true", help="Enable debug logging")
     sub = parser.add_subparsers(dest="command", required=True)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for colab_inkling proxy, lazy wake, streaming, and idle auto-stop."""
+"""Unit tests for colab_inkling llama-server proxy, lazy wake, streaming, and idle auto-stop."""
 
 from __future__ import annotations
 
@@ -52,11 +52,21 @@ class FakeTunnelProc:
 
 class FakeUpstreamHandler(http.server.BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+    health_hits = 0
 
     def log_message(self, format: str, *args: Any) -> None:
         pass
 
     def do_GET(self) -> None:
+        if self.path == "/health":
+            FakeUpstreamHandler.health_hits += 1
+            body = json.dumps({"status": "ok"}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if self.path == "/v1/models":
             body = json.dumps({"object": "list", "data": [{"id": "inkling-2-mini"}]}).encode()
             self.send_response(200)
@@ -77,7 +87,7 @@ class FakeUpstreamHandler(http.server.BaseHTTPRequestHandler):
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Transfer-Encoding", "chunked")
             self.end_headers()
-            for part in (b"data: {\"delta\":\"hi\"}\n\n", b"data: [DONE]\n\n"):
+            for part in (b'data: {"delta":"hi"}\n\n', b"data: [DONE]\n\n"):
                 self.wfile.write(f"{len(part):x}\r\n".encode("ascii") + part + b"\r\n")
                 self.wfile.flush()
             self.wfile.write(b"0\r\n\r\n")
@@ -100,6 +110,7 @@ class FakeUpstreamHandler(http.server.BaseHTTPRequestHandler):
 
 class ColabInklingTest(unittest.TestCase):
     def setUp(self) -> None:
+        FakeUpstreamHandler.health_hits = 0
         self.upstream = http.server.ThreadingHTTPServer(("127.0.0.1", 0), FakeUpstreamHandler)
         self.upstream_port = self.upstream.server_address[1]
         self.upstream_thread = threading.Thread(target=self.upstream.serve_forever, daemon=True)
@@ -111,6 +122,7 @@ class ColabInklingTest(unittest.TestCase):
 
         self.clock = FakeClock()
         self.commands: list[list[str]] = []
+        self.exec_scripts: list[str] = []
         self.session_alive = False
 
         def fake_runner(cmd: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
@@ -126,6 +138,8 @@ class ColabInklingTest(unittest.TestCase):
                 self.session_alive = True
                 return subprocess.CompletedProcess(cmd, 0, stdout="created\n", stderr="")
             if "exec" in cmd:
+                if kwargs.get("input"):
+                    self.exec_scripts.append(kwargs["input"])
                 return subprocess.CompletedProcess(cmd, 0, stdout="Ready\n", stderr="")
             if "stop" in cmd:
                 self.session_alive = False
@@ -141,6 +155,7 @@ class ColabInklingTest(unittest.TestCase):
             port=0,
             tunnel_port=self.upstream_port,
             idle_timeout=60,
+            tunnel_probe_ttl=30.0,
             colab_bin="colab",
             ssh_key_path=str(self.key_path),
         )
@@ -156,6 +171,7 @@ class ColabInklingTest(unittest.TestCase):
         self.proxy_thread.start()
 
     def tearDown(self) -> None:
+        self.backend.pool.close_all()
         self.proxy.shutdown()
         self.proxy.server_close()
         self.upstream.shutdown()
@@ -169,6 +185,7 @@ class ColabInklingTest(unittest.TestCase):
         with urllib.request.urlopen(self._url("/health")) as resp:
             health = json.loads(resp.read().decode())
         self.assertEqual(health["state"], "stopped")
+        self.assertEqual(health["backend"], "llama-server")
         self.assertEqual(self.commands, [])
 
         with urllib.request.urlopen(self._url("/v1/models")) as resp:
@@ -178,24 +195,33 @@ class ColabInklingTest(unittest.TestCase):
         self.assertIn("huihui-qwen3.8-27b-abliterated", ids)
         self.assertEqual(self.commands, [])
 
-    def test_alias_model_rewrites_and_pulls_on_demand(self) -> None:
+    def test_bootstrap_script_contains_llama_server_optimizations(self) -> None:
+        spec = colab_inkling.resolve_model_spec("inkling-2-mini", "inkling-2-mini")
+        script = colab_inkling.build_remote_bootstrap_script(spec, 11434, 0)
+        self.assertIn("unslothai/llama.cpp", script)
+        self.assertIn("Inkling-2-Mini-UD-Q4_K_M.gguf", script)
+        self.assertIn("dspark-Inkling-2-Mini-Q8_0.gguf", script)
+        self.assertIn("--cache-reuse", script)
+        self.assertIn("--jinja", script)
+        self.assertIn("ctx_len = 32768", script)
+
+    def test_alias_model_rewrites_and_switches_on_demand(self) -> None:
         req = urllib.request.Request(
             self._url("/v1/chat/completions"),
             data=json.dumps(
-                {"model": "huihui-qwen3.8-27b-abliterated", "messages": []}
+                {"model": "huihui-ai/Huihui-Qwen3.8-27B-abliterated", "messages": []}
             ).encode(),
             headers={"Content-Type": "application/json"},
             method="POST",
         )
         with urllib.request.urlopen(req) as resp:
             data = json.loads(resp.read().decode())
-        self.assertEqual(
-            data["model"],
-            "hf.co/huihui-ai/Huihui-Qwen3.8-27B-abliterated-GGUF:Q4_K_M",
+        self.assertEqual(data["model"], "huihui-qwen3.8-27b-abliterated")
+        self.assertTrue(
+            any("Huihui-Qwen3.8-27B-abliterated-UD-DW-Q4_K_M.gguf" in s for s in self.exec_scripts)
         )
 
-    def test_chat_completions_wakes_colab_streams_and_auto_stops_on_idle(self) -> None:
-        # Non-streaming request wakes Colab
+    def test_chat_completions_wakes_skips_redundant_probe_streams_and_auto_stops(self) -> None:
         req = urllib.request.Request(
             self._url("/v1/chat/completions"),
             data=json.dumps({"model": "inkling-2-mini", "messages": []}).encode(),
@@ -207,8 +233,9 @@ class ColabInklingTest(unittest.TestCase):
         self.assertEqual(data["choices"][0]["message"]["content"], "pong")
         self.assertEqual(self.backend.status_dict()["state"], "running")
 
-        # Streaming request reuses warm tunnel without spawning a second `colab new`
+        # Streaming request within tunnel_probe_ttl skips extra /health probe and `colab new`
         new_count_before = sum(1 for c in self.commands if "new" in c)
+        health_hits_before = FakeUpstreamHandler.health_hits
         req_stream = urllib.request.Request(
             self._url("/v1/chat/completions"),
             data=json.dumps({"model": "inkling-2-mini", "stream": True, "messages": []}).encode(),
@@ -219,6 +246,7 @@ class ColabInklingTest(unittest.TestCase):
             raw = resp.read().decode()
         self.assertIn("data: [DONE]", raw)
         self.assertEqual(sum(1 for c in self.commands if "new" in c), new_count_before)
+        self.assertEqual(FakeUpstreamHandler.health_hits, health_hits_before)
 
         # Wait for the handler thread to finish its finally block before advancing FakeClock
         for _ in range(100):
