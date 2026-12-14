@@ -161,3 +161,40 @@ func TestLidClosedPowerSaveSkipsBrightnessAndPreservesManual(t *testing.T) {
 		t.Fatalf("expected manual power-save to stay ON on lid-open, got %+v", stillOn)
 	}
 }
+
+func TestWatchReapsLateStartingServicesWithinGraceWindow(t *testing.T) {
+	now := time.Unix(1700000000, 0)
+	showCalls := 0
+	var stopped [][]string
+	c := newTestController(t, func(argv []string, _ time.Duration) (int, string, string) {
+		switch {
+		case len(argv) >= 3 && argv[0] == "systemctl" && argv[2] == "show":
+			showCalls++
+			if showCalls == 1 {
+				// First call during turnOn: only index 0 active (jquake/warp-taskbar not yet started)
+				return 0, "active\ninactive\ninactive\ninactive\ninactive\ninactive\ninactive\ninactive\ninactive\ninactive\ninactive", ""
+			}
+			// Second call 10s later: warp-taskbar (idx 7) and jquake (idx 9) came up
+			return 0, "inactive\ninactive\ninactive\ninactive\ninactive\ninactive\ninactive\nactive\ninactive\nactive\ninactive", ""
+		case len(argv) >= 3 && argv[0] == "systemctl" && argv[2] == "stop":
+			stopped = append(stopped, append([]string(nil), argv...))
+			return 0, "", ""
+		default:
+			return 0, "", ""
+		}
+	})
+	c.now = func() time.Time { return now }
+	t.Setenv("HYPRLAND_INSTANCE_SIGNATURE", "")
+
+	c.turnOn("lid-closed", false)
+	now = now.Add(10 * time.Second)
+	c.watchTick(nil)
+
+	st := c.loadState()
+	if len(st.PausedServices) != 3 {
+		t.Fatalf("expected 3 paused services after reap, got %v (stopped=%v)", st.PausedServices, stopped)
+	}
+	if st.PausedServices[1] != "warp-taskbar.service" || st.PausedServices[2] != "jquake.service" {
+		t.Fatalf("unexpected paused service order: %v", st.PausedServices)
+	}
+}

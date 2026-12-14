@@ -77,12 +77,24 @@ let
         nmcli -t -f TYPE connection show --active 2>/dev/null | grep -qx 'gsm'
       }
 
+      wait_for_modem() {
+        local _
+        for _ in $(seq 1 10); do
+          if mmcli -L 2>/dev/null | grep -q '/org/freedesktop/ModemManager1/Modem/'; then
+            return 0
+          fi
+          sleep 2
+        done
+        return 1
+      }
+
       set_lte_power() {
         local mode="$1"
         local dev
         if [ "$mode" = "auto" ]; then
-          # Drop cellular RF to low-power before allowing USB autosuspend so the
-          # modem does not stay LTE-registered while Wi-Fi/wired is active.
+          # MBIM modems require `--disable` before `--set-power-low` so the
+          # cellular RF actually powers down while Wi-Fi/wired is active.
+          mmcli -m any --disable >/dev/null 2>&1 || true
           mmcli -m any --set-power-low >/dev/null 2>&1 || true
         fi
         for dev in /sys/bus/usb/devices/*; do
@@ -93,6 +105,7 @@ let
         done
         if [ "$mode" = "on" ]; then
           mmcli -m any --set-power-on >/dev/null 2>&1 || true
+          mmcli -m any --enable >/dev/null 2>&1 || true
         fi
       }
 
@@ -100,12 +113,14 @@ let
       sleep 8
 
       if has_non_mobile_uplink; then
+        wait_for_modem || true
         set_lte_power auto
         exit 0
       fi
 
       if [ "$(nmcli radio wwan 2>/dev/null || true)" != "enabled" ]; then
         log "WWAN radio is disabled; skipping LTE failover"
+        wait_for_modem || true
         set_lte_power auto
         exit 0
       fi
@@ -325,6 +340,7 @@ in
           local mode="$1"
           local dev
           if [ "$mode" = "auto" ]; then
+            mmcli -m any --disable >/dev/null 2>&1 || true
             mmcli -m any --set-power-low >/dev/null 2>&1 || true
           fi
           for dev in /sys/bus/usb/devices/*; do
@@ -335,6 +351,7 @@ in
           done
           if [ "$mode" = "on" ]; then
             mmcli -m any --set-power-on >/dev/null 2>&1 || true
+            mmcli -m any --enable >/dev/null 2>&1 || true
           fi
         }
 

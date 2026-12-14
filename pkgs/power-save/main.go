@@ -86,6 +86,7 @@ type Applied struct {
 type State struct {
 	Active                  bool              `json:"active"`
 	Reason                  string            `json:"reason"`
+	AppliedAt               int64             `json:"applied_at,omitempty"`
 	Applied                 Applied           `json:"applied"`
 	SavedBrightness         *int              `json:"saved_brightness"`
 	SavedHypr               map[string]string `json:"saved_hypr"`
@@ -611,6 +612,49 @@ func (c *controller) applyServices(enable bool, st *State) (bool, string) {
 	return true, ""
 }
 
+// reapStragglerServices catches units in defaultServices that started shortly
+// after turnOn (e.g. login-time dependency chains like jquake / warp-taskbar).
+func (c *controller) reapStragglerServices(st *State) bool {
+	args := append([]string{"systemctl", "--user", "show", "-p", "ActiveState", "--value"}, defaultServices...)
+	rc, out, _ := c.runCmd(args, 3*time.Second)
+	if rc != 0 {
+		return false
+	}
+	lines := strings.Split(out, "\n")
+	extra := []string{}
+	for i, unit := range defaultServices {
+		if i >= len(lines) {
+			break
+		}
+		state := strings.TrimSpace(lines[i])
+		if (state == "active" || state == "activating") && !slices.Contains(st.PausedServices, unit) {
+			extra = append(extra, unit)
+		}
+	}
+	if len(extra) == 0 {
+		return false
+	}
+	stopArgs := append([]string{"systemctl", "--user", "stop", "--no-block"}, extra...)
+	if rcStop, _, _ := c.runCmd(stopArgs, 4*time.Second); rcStop != 0 {
+		return false
+	}
+	pausedSet := map[string]bool{}
+	for _, u := range st.PausedServices {
+		pausedSet[u] = true
+	}
+	for _, u := range extra {
+		pausedSet[u] = true
+	}
+	ordered := make([]string, 0, len(pausedSet))
+	for _, u := range defaultServices {
+		if pausedSet[u] {
+			ordered = append(ordered, u)
+		}
+	}
+	st.PausedServices = ordered
+	return true
+}
+
 func (c *controller) buildStatus(cfg Config, st State) StatusPayload {
 	reason := st.Reason
 	if reason == "" {
@@ -692,6 +736,7 @@ func (c *controller) turnOn(reason string, notify bool) StatusPayload {
 
 	st.Active = true
 	st.Reason = reason
+	st.AppliedAt = c.now().Unix()
 	st.Applied = applied
 	st.ManualDismissLowBattery = false
 	if len(errs) > 0 {
@@ -969,6 +1014,12 @@ func (c *controller) watchTick(prevAC *bool) {
 		*bat.Capacity <= cfg.LowBatteryThreshold && !st.Active && !st.ManualDismissLowBattery {
 		c.turnOn("low-battery", true)
 		return
+	}
+
+	if st.Active && st.Applied.Services && st.AppliedAt > 0 && c.now().Unix()-st.AppliedAt <= 30 {
+		if c.reapStragglerServices(&st) {
+			c.saveState(st)
+		}
 	}
 
 	c.writeStatus(cfg, st)
