@@ -40,7 +40,10 @@ in
   services.printing = {
     enable = true;
     browsing = false;
+    startWhenNeeded = true;
   };
+  # Disable cups-browsed background mDNS printer discovery daemon.
+  systemd.services.cups-browsed.enable = lib.mkForce false;
   # mDNS / Bonjour for Wi-Fi / IPP Everywhere printer discovery (.local).
   services.avahi = {
     enable = true;

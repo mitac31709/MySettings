@@ -41,6 +41,7 @@ let
       pkgs.coreutils
       pkgs.gawk
       pkgs.gnugrep
+      pkgs.modemmanager
       pkgs.networkmanager
       pkgs.util-linux
     ];
@@ -76,38 +77,46 @@ let
         nmcli -t -f TYPE connection show --active 2>/dev/null | grep -qx 'gsm'
       }
 
-      set_lte_usb_power() {
+      set_lte_power() {
         local mode="$1"
         local dev
+        if [ "$mode" = "auto" ]; then
+          # Drop cellular RF to low-power before allowing USB autosuspend so the
+          # modem does not stay LTE-registered while Wi-Fi/wired is active.
+          mmcli -m any --set-power-low >/dev/null 2>&1 || true
+        fi
         for dev in /sys/bus/usb/devices/*; do
           [ -f "$dev/idVendor" ] && [ -f "$dev/idProduct" ] || continue
           if [ "$(cat "$dev/idVendor")" = "1bc7" ] && [ "$(cat "$dev/idProduct")" = "1900" ]; then
             [ -w "$dev/power/control" ] && printf '%s\n' "$mode" > "$dev/power/control" 2>/dev/null || true
           fi
         done
+        if [ "$mode" = "on" ]; then
+          mmcli -m any --set-power-on >/dev/null 2>&1 || true
+        fi
       }
 
       # Debounce so brief Wi-Fi roams / re-auths do not spin up LTE unnecessarily.
       sleep 8
 
       if has_non_mobile_uplink; then
-        set_lte_usb_power auto
+        set_lte_power auto
         exit 0
       fi
 
       if [ "$(nmcli radio wwan 2>/dev/null || true)" != "enabled" ]; then
         log "WWAN radio is disabled; skipping LTE failover"
-        set_lte_usb_power auto
+        set_lte_power auto
         exit 0
       fi
 
       if has_active_gsm; then
-        set_lte_usb_power on
+        set_lte_power on
         exit 0
       fi
 
-      # Keep the modem awake while probing / connecting LTE.
-      set_lte_usb_power on
+      # Wake USB + cellular RF before probing / connecting LTE.
+      set_lte_power on
 
       # On cold boot / resume, ModemManager may still be probing Telit LN940.
       gsm_ready=0
@@ -266,6 +275,7 @@ in
           lib.makeBinPath [
             pkgs.coreutils
             pkgs.gawk
+            pkgs.modemmanager
             pkgs.networkmanager
             pkgs.systemd
             pkgs.util-linux
@@ -311,15 +321,21 @@ in
           return 1
         }
 
-        set_lte_usb_power() {
+        set_lte_power() {
           local mode="$1"
           local dev
+          if [ "$mode" = "auto" ]; then
+            mmcli -m any --set-power-low >/dev/null 2>&1 || true
+          fi
           for dev in /sys/bus/usb/devices/*; do
             [ -f "$dev/idVendor" ] && [ -f "$dev/idProduct" ] || continue
             if [ "$(cat "$dev/idVendor")" = "1bc7" ] && [ "$(cat "$dev/idProduct")" = "1900" ]; then
               [ -w "$dev/power/control" ] && printf '%s\n' "$mode" > "$dev/power/control" 2>/dev/null || true
             fi
           done
+          if [ "$mode" = "on" ]; then
+            mmcli -m any --set-power-on >/dev/null 2>&1 || true
+          fi
         }
 
         disconnect_gsm() {
@@ -335,7 +351,7 @@ in
           if has_non_mobile_uplink; then
             systemctl stop --no-block lte-failover.service >/dev/null 2>&1 || true
             disconnect_gsm
-            set_lte_usb_power auto
+            set_lte_power auto
           fi
         elif [ "$action" = "down" ]; then
           # Do not re-dial LTE when a GSM interface itself was disconnected.

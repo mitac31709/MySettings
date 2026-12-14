@@ -465,16 +465,20 @@ in
     ++ lib.optionals hasBtrfs [ compsize ];
 
   # Cloudflare WARP (1.1.1.1): daemon + CLI, plus official GUI (warp-taskbar tray).
+  # Keep both daemon and tray on-demand at boot to avoid idle CPU/RAM draw on Wi-Fi;
+  # `90-warp-mobile` starts `cloudflare-warp.service` automatically on mobile links
+  # and stops it again when returning to Wi-Fi/wired.
   services.cloudflare-warp.enable = true;
+  systemd.services.cloudflare-warp.wantedBy = lib.mkForce [ ];
   # Upstream unit provides BindReadOnlyPaths=…:/usr: so warp-taskbar finds
   # /usr/share/warp/images. It also ships warp-svc — disable that duplicate;
   # NixOS owns cloudflare-warp.service.
   systemd.packages = [ pkgs.cloudflare-warp ];
   systemd.services.warp-svc.enable = false;
-  # Tray needs a StatusNotifier host (colorshell). Start in every graphical
-  # session (manual launch without /usr bind dies).
+  # Tray needs a StatusNotifier host (colorshell); launch on-demand via
+  # `systemctl --user start warp-taskbar` (manual launch without /usr bind dies).
   systemd.user.services.warp-taskbar = {
-    wantedBy = [ "graphical-session.target" ];
+    wantedBy = lib.mkForce [ ];
     after = [ "graphical-session-pre.target" ];
     # Logout: tray dies then Restart (upstream unit) storms without a limit.
     unitConfig = {
@@ -502,6 +506,7 @@ in
             pkgs.iproute2
             pkgs.jq
             pkgs.networkmanager
+            pkgs.systemd
             pkgs.util-linux
           ]
         }:$PATH"
@@ -519,10 +524,6 @@ in
             exit 0
             ;;
         esac
-
-        if [ ! -S /run/cloudflare-warp/warp_service ]; then
-          exit 0
-        fi
 
         STATE_DIR="/run/warp-mobile-auto"
         PERSIST_DIR="/var/lib/warp-mobile-auto"
@@ -621,9 +622,20 @@ in
           exit 0
         fi
 
-        warp_status="$(warp-cli --accept-tos --no-ansi --json status 2>/dev/null | jq -r '.status // empty' 2>/dev/null || true)"
-
         if [ "$new_mode" = "mobile" ]; then
+          if [ ! -S /run/cloudflare-warp/warp_service ]; then
+            systemctl start cloudflare-warp.service >/dev/null 2>&1 || true
+            for _ in 1 2 3 4 5 6 7 8 9 10; do
+              [ -S /run/cloudflare-warp/warp_service ] && break
+              sleep 0.5
+            done
+          fi
+          if [ ! -S /run/cloudflare-warp/warp_service ]; then
+            log "cloudflare-warp.service socket unavailable on $primary_iface"
+            exit 0
+          fi
+
+          warp_status="$(warp-cli --accept-tos --no-ansi --json status 2>/dev/null | jq -r '.status // empty' 2>/dev/null || true)"
           case "$warp_status" in
             Connected | Connecting)
               printf '%s\n' "$new_mode" > "$MODE_FILE"
@@ -644,15 +656,19 @@ in
           printf '%s\n' "$new_mode" > "$MODE_FILE"
           if [ -f "$AUTO_FILE" ]; then
             rm -f "$AUTO_FILE"
-            case "$warp_status" in
-              Disconnected | "") ;;
-              *)
-                log "switched to non-mobile ($primary_iface); disconnecting auto-started WARP ($warp_status)"
-                warp-cli --accept-tos --no-ansi disconnect >/dev/null 2>&1 || true
-                ;;
-            esac
+            if [ -S /run/cloudflare-warp/warp_service ]; then
+              warp_status="$(warp-cli --accept-tos --no-ansi --json status 2>/dev/null | jq -r '.status // empty' 2>/dev/null || true)"
+              case "$warp_status" in
+                Disconnected | "") ;;
+                *)
+                  log "switched to non-mobile ($primary_iface); disconnecting auto-started WARP ($warp_status)"
+                  warp-cli --accept-tos --no-ansi disconnect >/dev/null 2>&1 || true
+                  ;;
+              esac
+            fi
+            systemctl stop cloudflare-warp.service >/dev/null 2>&1 || true
           else
-            log "switched to non-mobile ($primary_iface); leaving WARP untouched ($warp_status)"
+            log "switched to non-mobile ($primary_iface); leaving WARP untouched"
           fi
         fi
       '';
