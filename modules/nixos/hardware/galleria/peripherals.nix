@@ -24,10 +24,8 @@
   # uaccess rules (pkgs.android-udev-rules was removed upstream).
 
   # Logitech Wireless Receiver (046D:C542, Unifying/Bolt mice & keyboards).
-  hardware.logitech.wireless = {
-    enable = true;
-    enableGraphical = true;
-  };
+  # programs.solaar.enable sets hardware.logitech.wireless.enable by default.
+  programs.solaar.enable = true;
 
   # ASUS AURA LED Controller (0B05:19AF) on an Intel motherboard.
   services.hardware.openrgb = {
