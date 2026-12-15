@@ -497,6 +497,9 @@ cmd_status() {
   mapfile -t rules_files < <(nix-instantiate --json --eval --strict -E "(builtins.attrNames (import ${RULES_FILE}))" | jq -r '.[]')
   local host_name=""
   host_name=$(hostname 2>/dev/null || true)
+  case $host_name in
+    galleria-mitac) host_name="galleria" ;;
+  esac
   local rel age_mark run_name run_mark
   for rel in "${rules_files[@]}"; do
     if [[ -f "${SECRETS_DIR}/${rel}" ]]; then
@@ -508,7 +511,7 @@ cmd_status() {
       id-wsl-builder.age)
         run_name="id-wsl-builder-user"
         ;;
-      lan-mouse-chromebook.pem.age|lan-mouse-vaio.pem.age)
+      lan-mouse-chromebook.pem.age|lan-mouse-vaio.pem.age|lan-mouse-galleria.pem.age)
         local target_host=${rel#lan-mouse-}
         target_host=${target_host%.pem.age}
         if [[ -n $host_name && $host_name != "$target_host" ]]; then
