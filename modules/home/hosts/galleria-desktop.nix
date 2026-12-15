@@ -8,7 +8,6 @@
 # entry (same mechanism as the `animation` list in hyprland.nix), while
 # a single attrset renders exactly one call.
 {
-  config,
   lib,
   pkgs,
   flakeTarget ? "chromebook",
@@ -117,8 +116,10 @@ let
     chain: label: "no-osd change-list glsl-shaders set \"${chain}\"; show-text \"${label}\"";
 in
 lib.mkIf (flakeTarget == "galleria") {
-  # 3-monitor layout (logical coords: 3840/1.5=2560, 2874/1.5=1916),
-  # replacing the shared single-monitor fallback from hyprland.nix.
+  # 3-monitor layout matching live Windows logical positions (3840/1.5=2560;
+  # Xiaomi P24FBA-RAGL placed at logical 1916x-1080), replacing the shared
+  # single-monitor fallback from hyprland.nix. Note: verify `desc:` strings
+  # with `hyprctl monitors` on first boot.
   wayland.windowManager.hyprland.settings.monitor = lib.mkForce [
     {
       output = "desc:LHC P275MV-A";
