@@ -173,6 +173,8 @@ Windows 側の表示構成は次のとおりです。スケールは Windows の
 | Tailscale | Tailscale（exit node として `galleria-mitac` を再登録） | ◎ | 再ログイン手順は [4.2](#42-再ログイン再ペアリングが必要なもの) |
 | Cloudflare WARP | Cloudflare WARP（`warp-cli`） | ◎ | 再登録が必要（[4.2](#42-再ログイン再ペアリングが必要なもの)） |
 | Syncthing | Syncthing（フォルダ ID `dosei-aw-galleria` / デバイス名 `galleria-mitac`） | ◎ | 新デバイス ID の承認が必要（[4.2](#42-再ログイン再ペアリングが必要なもの)） |
+| SMB `photos` 共有（`//192.168.1.33/photos`） | `services.samba` `[photos]` 共有（SMB2+、LAN/Tailscale 限定、`mitac` 認証） | ◎ | `gmktek` の `/mnt/windows-hdd` マウント互換。初回のみ `sudo smbpasswd -a mitac`（[4.2](#42-再ログイン再ペアリングが必要なもの)） |
+| WebMirror（`server.py` / `fetch-new.ps1`） | `pkgs/webmirror` + `webmirror.service`（TCP 8080, LAN 限定）+ `webmirror-resume.timer` | ◎ | 認証は `~/.config/webmirror/basic_auth`（0600, fail-closed）。`url-records.tsv` の Windows パスも自動読み替え |
 | Acronis（バックアップ） | Restic + rclone（この flake の `backup`） | ○ | 暗号化バックアップの詳細は README の該当節 |
 
 ### 2.3 ブラウザ
@@ -196,11 +198,13 @@ Windows 側の表示構成は次のとおりです。スケールは Windows の
 
 | Windows 側 | NixOS 側 | 分類 | 備考 |
 |------------|----------|------|------|
-| LM Studio | `galleria-ai-stack`（llama.cpp / TabbyAPI 系。VRAM 12 GiB 制約に注意） | ○ | モデル配置と同時起動の制約は [3.7](#37-ローカル-llm--生成-ai-モデルの配置) |
+| LM Studio | LM Studio（`pkgs.lmstudio` + `galleria-ai-stack lmstudio`、非秘密設定を自動同期） | ◎ | `/mnt/games-ai/lmstudio` が存在すれば `downloadsFolder` を自動設定。VRAM 12 GiB 制約は [3.7](#37-ローカル-llm--生成-ai-モデルの配置) |
+| PLaMo 翻訳（Electron 常駐） | `galleria-plamo-translate`（`Super+Shift+Y`）+ Vivaldi 拡張 | ○ | Windows 版 Electron（0.6.5）は Linux 版なし。LM Studio の `mmnga/plamo-2-translate-gguf` 経由で選択/クリップボードを即翻訳・コピー |
+| `local-sec-agent`（`start-dsh.ps1`） | `galleria-ai-stack local-sec-agent`（`dsh` + `cursor_agent` プラグイン、`127.0.0.1:3080`） | ◎ | Windows の `start-dsh.ps1` を Linux 化（`0.0.0.0` 拒否・`--trusted-host` 対応） |
 | TabbyAPI | TabbyAPI（Linux 版） | ◎ | LM Studio と同時起動しない |
-| ComfyUI | ComfyUI（Linux 版、CUDA） | ◎ | 生成画像モデルは `E:` の `ComfyUIRes` から参照 |
+| ComfyUI | ComfyUI（Linux 版、CUDA） | ◎ | 実測で `E:\ComfyUIRes\models` は空（0 ファイル）のため必要時モデルを新規取得 |
 | NVIDIA Broadcast / ASUS AI Noise Cancelling | PipeWire + RNNoise 仮想マイク | ○ | マイク入力に RNNoise フィルタを挿す。仮想ケーブル（Line 1 相当）は PipeWire の null-sink で再現 |
-| VB-CABLE（仮想オーディオ） | PipeWire null-sink / loopback | ○ | 仮想ケーブルの配線は `pavucontrol` / `wpctl` で確認 |
+| VB-CABLE / AMM 仮想オーディオ | PipeWire null-sink（`virtual-cable-line1`） | ○ | AMM は 2019 年 AnvSoft 残骸のため個別移植不要。AudioRelay は nixpkgs 未収録のため必要時別途導入 |
 
 ### 2.6 メディア / クリエイティブ
 
@@ -228,7 +232,12 @@ Windows 側の表示構成は次のとおりです。スケールは Windows の
 
 | Windows 側 | NixOS 側 | 分類 | 備考 |
 |------------|----------|------|------|
-| PowerToys | Hyprland のショートカット群 + Capsomnia（キャップス）+ Rofi + Satty（スクショ注釈） | ○ | キーボード中心の操作は [README のショートカット表](../README.md) を参照 |
+| PowerToys | Hyprland + Capsomnia（Awake）+ `hyprpicker`（`Super+Shift+P`）+ `galleria-text-extractor`（OCR、`Super+Shift+T`）+ `krename` + Rofi + Satty | ○ | 22 有効モジュールの実用機能を網羅。ショートカット表は `Super+/` |
+| Windrecorder（画面履歴 OCR 検索） | `screenpipe.service`（`pkgs.screenpipe` 自動起動） | ○ | `/mnt/data-d` マウント時は `/mnt/data-d/screenpipe` へ保存し 128 GB SSD を圧迫しない。無効化は `~/.config/galleria/disable-screenpipe` |
+| NaiNai（任意ウィンドウのトレイ格納） | Hyprland スクラッチパッド（`Super+Alt+S` / `Super+S`） | ○ | 2010 年 Windows 専用フリーウェア。Wayland では `special:magic` ワークスペースで代替 |
+| Discord 自動起動（`Discord.lnk`） | `discord.service`（`Discord --start-minimized`） | ◎ | 無効化は `~/.config/galleria/disable-discord-autostart` |
+| OBS Studio（`無題/basic.ini`） | `programs.obs-studio` + 初回自動シード（NVENC p5 / 2500kbps / 160kbps AAC / mkv / 1080p60 / `~/Videos`） | ◎ | 既存ファイルがある場合は上書きしない |
+| CPU-Z / HWiNFO64 | `cpu-x` / `hardinfo2` / `lm_sensors`（`nct6775`） | ○ | |
 | Everything（高速ファイル検索） | FSearch / `fd` | ○ | `fd` はターミナル、`fzf` と合わせると近い体験 |
 | WizTree（ディスク使用量） | QDirStat / `ncdu` | ○ | |
 | CrystalDiskInfo | `smartd` / QDiskInfo | ○ | SMART 監視は `smartd`、GUI 確認は QDiskInfo |
@@ -474,6 +483,12 @@ AI モデルは容量が大きいため、配置場所を先に決めてから�
 | モリサワ / LETS（実測 5,507 ファイル / 17.46 GiB、うち `_0` 重複 3.0 GiB） | ライセンス条件を確認のうえ必要書体のみ `~/.local/share/fonts/` へ配置（128 GB SSD の `@home` に丸ごとコピーすると容量を圧迫するため選別推奨） | Git 追跡禁止。`~/MySettings` 配下に置かないこと |
 
 ```bash
+# 補助スクリプトで Windows C: のユーザーフォントを安全に取り込む（まずは --dry-run 推奨）
+galleria-import-windows-fonts --dry-run /mnt/windows-c/Users/Mitac/AppData/Local/Microsoft/Windows/Fonts
+galleria-import-windows-fonts /mnt/windows-c/Users/Mitac/AppData/Local/Microsoft/Windows/Fonts           # Hiragino OTF のみ抽出
+# ライセンス確認済みの場合のみ `_0` 重複（約 3.0 GiB）を除外して一括コピー:
+# galleria-import-windows-fonts --all-dedup /mnt/windows-c/Users/Mitac/AppData/Local/Microsoft/Windows/Fonts
+
 # 配置後の確認
 fc-list | grep -i hiragino
 fc-list | grep -i morisawa
@@ -544,6 +559,8 @@ fc-list | grep -i morisawa
 | Vivaldi Sync | 再ログインして拡張・設定を同期（[3.6](#36-vivaldi-の拡張と表示設定の移行)） |
 | WhatPulse | 再ログイン（Linux 版のプロファイルで） |
 | LocalSend | alias `Fantastic Cherry` で再登録し、ファイアウォール（53317）を開く |
+| Samba `photos` 共有 | `sudo smbpasswd -a mitac` で `gmktek` 側 `/etc/win-credentials` と一致するパスワードを設定し、ルータで `galleria` の DHCP IP を `192.168.1.33` に固定する |
+| WebMirror Basic 認証 | `~/.config/webmirror/basic_auth`（`chmod 600`、1 行 `user:password`）を配置し、`systemctl --user restart webmirror` で起動確認する |
 
 Bluetooth のペアリングもデバイスごとに必要です。[1.5](#15-ネットワーク--bluetooth--周辺機器) のとおり、内蔵と USB のどちらを使うかを先に決めてからペアリングし直してください。
 
