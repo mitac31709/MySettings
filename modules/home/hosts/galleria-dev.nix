@@ -348,31 +348,31 @@ lib.mkIf (flakeTarget == "galleria") {
     # warns; disable it and declare an explicit "*" defaults block alongside
     # the host aliases below.
     enableDefaultConfig = false;
-    matchBlocks = {
+    settings = {
       "*" = {
-        addKeysToAgent = "yes";
-        serverAliveInterval = 60;
-        serverAliveCountMax = 3;
-        hashKnownHosts = true;
+        AddKeysToAgent = "yes";
+        ServerAliveInterval = 60;
+        ServerAliveCountMax = 3;
+        HashKnownHosts = "yes";
       };
       MiraiServer = {
-        hostname = "133.242.235.212";
-        user = "shimesaba";
-        port = 22;
+        HostName = "133.242.235.212";
+        User = "shimesaba";
+        Port = 22;
       };
       RaspberryPi = {
-        hostname = "100.71.240.112";
-        user = "shimesaba";
-        port = 22;
+        HostName = "100.71.240.112";
+        User = "shimesaba";
+        Port = 22;
       };
       "153.126.151.179" = {
-        hostname = "153.126.151.179";
-        user = "kosenD7GNP";
+        HostName = "153.126.151.179";
+        User = "kosenD7GNP";
       };
       "192.168.1.50" = {
-        hostname = "192.168.1.50";
-        user = "mitac";
-        port = 22;
+        HostName = "192.168.1.50";
+        User = "mitac";
+        Port = 22;
       };
     };
   };
