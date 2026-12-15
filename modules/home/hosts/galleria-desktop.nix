@@ -246,14 +246,13 @@ lib.mkIf (flakeTarget == "galleria") {
   # Reference list of the Vivaldi extensions installed on the Windows
   # source machine (ID<TAB>name), for restoring/verifying them on
   # galleria. 24 entries were found on disk; the last-but-one is the
-  # Vivaldi-bundled "Device Recovery Utility", and one ID's manifest
-  # could not be read (ACL denied on the source machine).
+  # Vivaldi-bundled "Device Recovery Utility".
   xdg.configFile."galleria/vivaldi-extensions.txt".text = ''
     agjnjboanicjcpenljmaaigopkgdnihi	PreMiD
     apepechijpaheieelimdgbnjcecobhpp	Misstter
     cclelndahbckbenkjhflpdbgdldlbecc	Get cookies.txt LOCALLY
     chpodcedholiggcllnmmjlnghllddgmj	YouTubeLiveClock
-    cofdbpoegempjloogbagkncekinflcnj	(unreadable name on source machine)
+    cofdbpoegempjloogbagkncekinflcnj	DeepL
     dapjbgnjinbpoindlpdmhochffioedbn	BuiltWith Technology Profiler
     dhdgffkkebhmkfjojejmpbldmpobfkfo	Tampermonkey
     ecanpcehffngcegjmadlcijfolapggal	IPvFoo
