@@ -47,6 +47,13 @@ WALL_PATTERNS = (
 )
 
 
+def _ensure_http_url(url: str) -> str:
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+        raise ValueError(f"http/https 以外の URL は扱わない: {url}")
+    return url
+
+
 class _Redirect308(urllib.request.HTTPRedirectHandler):
     """Python 3.10 でも 308 の転送をたどる。
 
@@ -58,17 +65,36 @@ class _Redirect308(urllib.request.HTTPRedirectHandler):
     http_error_308 = urllib.request.HTTPRedirectHandler.http_error_302
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
+        _ensure_http_url(newurl)
         return super().redirect_request(req, fp, 307 if code == 308 else code, msg, headers, newurl)
 
 
-_OPENER = urllib.request.build_opener(_Redirect308)
+def _build_http_opener() -> urllib.request.OpenerDirector:
+    opener = urllib.request.OpenerDirector()
+    for handler in (
+        urllib.request.ProxyHandler(),
+        urllib.request.HTTPHandler(),
+        urllib.request.HTTPSHandler(),
+        urllib.request.HTTPDefaultErrorHandler(),
+        urllib.request.HTTPErrorProcessor(),
+        _Redirect308(),
+    ):
+        opener.add_handler(handler)
+    return opener
+
+
+_OPENER = _build_http_opener()
 
 
 def download(url: str) -> tuple[bytes, str]:
     """URL を取りに行き、本体と Content-Type を返す。"""
+    _ensure_http_url(url)
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 imozuru"})
     with _OPENER.open(req, timeout=90) as res:
-        return res.read(MAX_BYTES), res.headers.get("Content-Type", "")
+        body = res.read(MAX_BYTES + 1)
+        if len(body) > MAX_BYTES:
+            raise ValueError(f"応答サイズが上限 ({MAX_BYTES} bytes) を超過")
+        return body, res.headers.get("Content-Type", "")
 
 
 # Shift_JIS と名乗るページの多くは実際には Windows の拡張（①・髙 など）を含むので、上位互換の cp932 で読む
