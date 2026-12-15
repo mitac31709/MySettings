@@ -1076,6 +1076,22 @@ let
       run = "${hyprpickerBin} -a";
       mode = "exec";
     }
+    (lib.optionals isGalleria [
+      {
+        section = "スクショ・音量・輝度";
+        label = "TextExtractor（範囲 OCR → クリップボード）";
+        keys = "Super+Shift+T";
+        run = "galleria-text-extractor";
+        mode = "exec";
+      }
+      {
+        section = "スクショ・音量・輝度";
+        label = "PLaMo 翻訳（選択/クリップボード → LM Studio）";
+        keys = "Super+Shift+Y";
+        run = "galleria-plamo-translate";
+        mode = "exec";
+      }
+    ])
     {
       section = "スクショ・音量・輝度";
       label = "クリップボード履歴（rofi / ランナー `>` でも可）";
@@ -4263,8 +4279,10 @@ in
   };
 
   # Keep Hyprpaper and Hypridle scoped to Hyprland so COSMIC uses cosmic-bg / cosmic-idle.
-  systemd.user.services.hyprpaper.Unit.ConditionEnvironment = lib.mkForce "XDG_CURRENT_DESKTOP=Hyprland";
-  systemd.user.services.hypridle.Unit.ConditionEnvironment = lib.mkForce "XDG_CURRENT_DESKTOP=Hyprland";
+  systemd.user.services.hyprpaper.Unit.ConditionEnvironment =
+    lib.mkForce "XDG_CURRENT_DESKTOP=Hyprland";
+  systemd.user.services.hypridle.Unit.ConditionEnvironment =
+    lib.mkForce "XDG_CURRENT_DESKTOP=Hyprland";
 
   # Hypridle: 45s DPMS off while locked, 5m dim -> 10m lock (5s grace) -> 15m DPMS off.
   services.hypridle = {
