@@ -8,11 +8,12 @@ export const PowerSave = () => {
 
     const visible = createComputed(
         [
+            createBinding(ps, "available"),
             createBinding(ps, "showBarIcon"),
             createBinding(ps, "active"),
             createBinding(ps, "errorMessage"),
         ],
-        (show, on, err) => show || on || err.length > 0,
+        (avail, show, on, err) => avail && (show || on || err.length > 0),
     );
 
     return (

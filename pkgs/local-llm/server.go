@@ -452,8 +452,7 @@ func runDaemon(cfg serverConfig, reasoning string) int {
 		return 1
 	}
 
-	cmd := exec.Command(
-		llamaBin,
+	llamaArgs := []string{
 		"-m", modelPath,
 		"-c", strconv.Itoa(cfg.ctxSize),
 		"-np", "1",
@@ -466,7 +465,11 @@ func runDaemon(cfg serverConfig, reasoning string) int {
 		"--alias", defaultModelAlias,
 		"--jinja",
 		"--reasoning", reasoning,
-	)
+	}
+	if ngl := strings.TrimSpace(os.Getenv("LOCAL_LLM_GPU_LAYERS")); ngl != "" {
+		llamaArgs = append(llamaArgs, "-ngl", ngl)
+	}
+	cmd := exec.Command(llamaBin, llamaArgs...)
 	cmd.Stdin = nil
 	cmd.Stdout = llamaLog
 	cmd.Stderr = llamaLog

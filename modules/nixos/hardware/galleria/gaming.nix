@@ -11,9 +11,10 @@
   };
 
   programs.gamemode.enable = true;
+  users.users.mitac.extraGroups = [ "gamemode" ];
 
+  # `gamescope` is already provided by `programs.steam.gamescopeSession.enable`.
   environment.systemPackages = with pkgs; [
-    gamescope
     mangohud
     protontricks
     winetricks

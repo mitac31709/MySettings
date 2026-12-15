@@ -4,6 +4,7 @@
   pkgs,
   config,
   osConfig ? null,
+  flakeTarget ? "chromebook",
   ...
 }:
 
@@ -28,15 +29,18 @@ let
   lazyPlugins = import ./lazy-plugins.nix { inherit pkgs lib; };
   agentDesktop = pkgs.callPackage ../../../pkgs/agent-desktop { };
 
-  # ONLYOFFICE renders too small at 100% on 1080p laptop panels; force 125% UI scale.
+  # ONLYOFFICE renders too small at 100% on 1080p laptop panels; force 125% UI scale
+  # there, while galleria already runs 4K at 1.5x compositor scaling.
   # --system-title-bar disables custom CSD shadow padding that leaves transparent gaps inside Hyprland tiles.
+  onlyofficeFlags =
+    if flakeTarget == "galleria" then "--system-title-bar" else "--force-scale=1.25 --system-title-bar";
   onlyofficeScaled = pkgs.symlinkJoin {
     name = "onlyoffice-desktopeditors-scaled-${pkgs.onlyoffice-desktopeditors.version}";
     paths = [ pkgs.onlyoffice-desktopeditors ];
     nativeBuildInputs = [ pkgs.makeBinaryWrapper ];
     postBuild = ''
       wrapProgram "$out/bin/onlyoffice-desktopeditors" \
-        --add-flags "--force-scale=1.25 --system-title-bar"
+        --add-flags "${onlyofficeFlags}"
       if [ -L "$out/share/applications/onlyoffice-desktopeditors.desktop" ]; then
         cp --remove-destination "$(readlink -f "$out/share/applications/onlyoffice-desktopeditors.desktop")" \
           "$out/share/applications/onlyoffice-desktopeditors.desktop"
@@ -525,7 +529,7 @@ in
     Type=Application
     Name=mpv (Image)
     Comment=View still images with mpv
-    Exec=${pkgs.mpv}/bin/mpv --player-operation-mode=pseudo-gui --image-display-duration=inf -- %U
+    Exec=${pkgs.mpv}/bin/mpv --player-operation-mode=pseudo-gui --image-display-duration=inf --glsl-shaders= --vo=gpu-next -- %U
     Icon=mpv
     Terminal=false
     NoDisplay=true

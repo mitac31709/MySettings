@@ -7,6 +7,7 @@
   config,
   pkgs,
   lib,
+  osConfig ? null,
   flakeTarget ? "chromebook",
   ...
 }:
@@ -43,6 +44,7 @@ let
 
   isChromebook = flakeTarget == "chromebook";
   isGalleria = flakeTarget == "galleria";
+  powerSaveEnabled = osConfig == null || osConfig.mitac.features.powerSave;
   inputSection =
     if isChromebook then
       "入力・Chromebook"
@@ -2280,30 +2282,34 @@ let
       run = "${capsomniaPkg}/bin/capsomnia-settings";
       mode = "exec";
     }
-    {
-      section = powerSection;
-      label = "省電力モード ON/OFF 切替（CPU・描画・輝度・BT・裏方サービス）";
-      run = "${lib.getExe config.mitac.scripts.powerSave} toggle";
-      mode = "exec";
-    }
-    {
-      section = powerSection;
-      label = "省電力モード状態確認";
-      run = "${lib.getExe config.mitac.scripts.powerSave} status";
-      mode = "term";
-    }
-    {
-      section = powerSection;
-      label = "輝度 40%（消費の主因を下げる）";
-      run = "${brightnessctl} set 40%";
-      mode = "exec";
-    }
-    {
-      section = powerSection;
-      label = "バッテリー状態（電圧・健康度・W・残り）";
-      run = "for b in /sys/class/power_supply/BAT*; do [ -d \"$b\" ] || continue; st=$(cat \"$b/status\"); cap=$(cat \"$b/capacity\"); vn=$(cat \"$b/voltage_now\"); if [ -r \"$b/energy_now\" ]; then en=$(cat \"$b/energy_now\"); ef=$(cat \"$b/energy_full\"); ed=$(cat \"$b/energy_full_design\"); pw=$(cat \"$b/power_now\"); awk -v nm=\"$(basename \"$b\")\" -v st=\"$st\" -v cap=\"$cap\" -v vn=\"$vn\" -v en=\"$en\" -v ef=\"$ef\" -v ed=\"$ed\" -v pw=\"$pw\" 'BEGIN{printf \"%s %s %s%%  V=%.2fV  now=%.2fWh full=%.2fWh design=%.2fWh health=%.0f%%  %.2fW  ETA=%.1fh\\n\", nm,st,cap,vn/1e6,en/1e6,ef/1e6,ed/1e6,(ed>0?100*ef/ed:0),pw/1e6,(pw>0?en/pw:0)}'; elif [ -r \"$b/charge_now\" ]; then cn=$(cat \"$b/charge_now\"); cf=$(cat \"$b/charge_full\"); cd=$(cat \"$b/charge_full_design\"); cw=$(cat \"$b/current_now\"); awk -v nm=\"$(basename \"$b\")\" -v st=\"$st\" -v cap=\"$cap\" -v vn=\"$vn\" -v cn=\"$cn\" -v cf=\"$cf\" -v cd=\"$cd\" -v cw=\"$cw\" 'BEGIN{if(cw<0)cw=-cw; pw=(vn/1e6)*(cw/1e6); en=(vn/1e6)*(cn/1e6); printf \"%s %s %s%%  V=%.2fV  now=%.2fAh full=%.2fAh design=%.2fAh health=%.0f%%  %.2fW  ETA=%.1fh\\n\", nm,st,cap,vn/1e6,cn/1e6,cf/1e6,cd/1e6,(cd>0?100*cf/cd:0),pw,(pw>0?en/pw:0)}'; fi; done";
-      mode = "term";
-    }
+    (lib.optionals powerSaveEnabled [
+      {
+        section = powerSection;
+        label = "省電力モード ON/OFF 切替（CPU・描画・輝度・BT・裏方サービス）";
+        run = "${lib.getExe config.mitac.scripts.powerSave} toggle";
+        mode = "exec";
+      }
+      {
+        section = powerSection;
+        label = "省電力モード状態確認";
+        run = "${lib.getExe config.mitac.scripts.powerSave} status";
+        mode = "term";
+      }
+    ])
+    (lib.optionals (!isGalleria) [
+      {
+        section = powerSection;
+        label = "輝度 40%（消費の主因を下げる）";
+        run = "${brightnessctl} set 40%";
+        mode = "exec";
+      }
+      {
+        section = powerSection;
+        label = "バッテリー状態（電圧・健康度・W・残り）";
+        run = "for b in /sys/class/power_supply/BAT*; do [ -d \"$b\" ] || continue; st=$(cat \"$b/status\"); cap=$(cat \"$b/capacity\"); vn=$(cat \"$b/voltage_now\"); if [ -r \"$b/energy_now\" ]; then en=$(cat \"$b/energy_now\"); ef=$(cat \"$b/energy_full\"); ed=$(cat \"$b/energy_full_design\"); pw=$(cat \"$b/power_now\"); awk -v nm=\"$(basename \"$b\")\" -v st=\"$st\" -v cap=\"$cap\" -v vn=\"$vn\" -v en=\"$en\" -v ef=\"$ef\" -v ed=\"$ed\" -v pw=\"$pw\" 'BEGIN{printf \"%s %s %s%%  V=%.2fV  now=%.2fWh full=%.2fWh design=%.2fWh health=%.0f%%  %.2fW  ETA=%.1fh\\n\", nm,st,cap,vn/1e6,en/1e6,ef/1e6,ed/1e6,(ed>0?100*ef/ed:0),pw/1e6,(pw>0?en/pw:0)}'; elif [ -r \"$b/charge_now\" ]; then cn=$(cat \"$b/charge_now\"); cf=$(cat \"$b/charge_full\"); cd=$(cat \"$b/charge_full_design\"); cw=$(cat \"$b/current_now\"); awk -v nm=\"$(basename \"$b\")\" -v st=\"$st\" -v cap=\"$cap\" -v vn=\"$vn\" -v cn=\"$cn\" -v cf=\"$cf\" -v cd=\"$cd\" -v cw=\"$cw\" 'BEGIN{if(cw<0)cw=-cw; pw=(vn/1e6)*(cw/1e6); en=(vn/1e6)*(cn/1e6); printf \"%s %s %s%%  V=%.2fV  now=%.2fAh full=%.2fAh design=%.2fAh health=%.0f%%  %.2fW  ETA=%.1fh\\n\", nm,st,cap,vn/1e6,cn/1e6,cf/1e6,cd/1e6,(cd>0?100*cf/cd:0),pw,(pw>0?en/pw:0)}'; fi; done";
+        mode = "term";
+      }
+    ])
     {
       section = powerSection;
       label = "CPU消費プロセス上位";
@@ -2328,14 +2334,16 @@ let
       run = "nix run nixpkgs#sysstat -- iostat -xz -p ALL 1 5";
       mode = "term";
     }
-    {
-      section = powerSection;
-      label = "注: 偽 iowait → i915_flip 張り付き。boot: i915.enable_psr=0 enable_dc=0";
-    }
-    {
-      section = powerSection;
-      label = "注: BAT capacity=0 なのに稼働＝ゲージ異常。満充電→空→満充電で較正";
-    }
+    (lib.optionals (!isGalleria) [
+      {
+        section = powerSection;
+        label = "注: 偽 iowait → i915_flip 張り付き。boot: i915.enable_psr=0 enable_dc=0";
+      }
+      {
+        section = powerSection;
+        label = "注: BAT capacity=0 なのに稼働＝ゲージ異常。満充電→空→満充電で較正";
+      }
+    ])
     {
       section = powerSection;
       label = "warp disconnect";
@@ -3987,7 +3995,6 @@ in
         "COLORSHELL_CAPS_SETTINGS_CMD=${capsomniaPkg}/bin/capsomnia-settings"
         "COLORSHELL_CAPS_MENU_CMD=${capsomniaPkg}/bin/capsomnia-menu"
         "COLORSHELL_HYPRCTL_CMD=${hyprctlBin}"
-        "COLORSHELL_POWER_SAVE_CMD=${lib.getExe config.mitac.scripts.powerSave}"
         "COLORSHELL_JQUAKE_OPEN_CMD=${lib.getExe jquakeOpen}"
         "COLORSHELL_JQUAKE_TOGGLE_CMD=${lib.getExe jquakeToggle}"
         "COLORSHELL_JQUAKE_MENU_CMD=${lib.getExe jquakeMenu}"
@@ -4007,7 +4014,10 @@ in
         "AGENT_RUN_T3_DESKTOP=${t3DesktopBin}"
         "AGENT_RUN_XDG_OPEN=${xdgOpenBin}"
       ]
-      ++ lib.optionals (!isChromebook) [
+      ++ lib.optionals powerSaveEnabled [
+        "COLORSHELL_POWER_SAVE_CMD=${lib.getExe config.mitac.scripts.powerSave}"
+      ]
+      ++ lib.optionals (!isChromebook && !isGalleria) [
         "COLORSHELL_BATTERY_DEV=BAT1"
       ]
       # 未設定の端末（chromebook）ではバーの X壁紙 ボタンを出さない。

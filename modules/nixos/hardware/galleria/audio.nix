@@ -32,7 +32,7 @@
                     plugin = "${pkgs.rnnoise-plugin.ladspa}/lib/ladspa/librnnoise_ladspa.so";
                     label = "noise_suppressor_mono";
                     control = {
-                      "VAD Threshold (%)" = 50.0;
+                      "VAD Threshold (%)" = 30.0;
                     };
                   }
                 ];
@@ -54,6 +54,7 @@
 
       # Virtual Audio Cable (Line 1): persistent null sink for app -> app
       # routing (OBS, Discord, VoiceMeeter-style chains on Windows).
+      # Low `priority.session` ensures hardware sinks (ALC897 / HDMI) stay default.
       "99-virtual-cable" = {
         "context.objects" = [
           {
@@ -64,12 +65,30 @@
               "node.description" = "Virtual Audio Cable (Line 1)";
               "media.class" = "Audio/Sink";
               "object.linger" = true;
+              "priority.session" = 100;
               "audio.position" = [
                 "FL"
                 "FR"
               ];
             };
           }
+        ];
+      };
+    };
+
+    # Explicit high-quality Bluetooth codecs for paired devices (Nothing Ear (a), etc.).
+    wireplumber.extraConfig."10-bluetooth-codecs" = {
+      "monitor.bluez.properties" = {
+        "bluez5.enable-sbc-xq" = true;
+        "bluez5.enable-msbc" = true;
+        "bluez5.enable-hw-volume" = true;
+        "bluez5.codecs" = [
+          "sbc"
+          "sbc_xq"
+          "aac"
+          "ldac"
+          "aptx"
+          "aptx_hd"
         ];
       };
     };

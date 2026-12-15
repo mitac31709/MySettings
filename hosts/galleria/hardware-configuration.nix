@@ -39,15 +39,54 @@
   boot.kernelModules = [ "kvm-intel" ];
   boot.extraModulePackages = [ ];
 
-  # Btrfs with zstd compression saves ~30-40% on `/nix/store` (essential on
-  # the 128 GB SUNEAST SE800) and automatically enables `services.btrfs.autoScrub`
-  # + `compsize` via `modules/nixos/core/default.nix`.
+  # Btrfs subvolumes with fast zstd:1 compression (~30-40% savings on `/nix/store`,
+  # matching chromebook & README.md) and async discard for the 128 GB SUNEAST SE800.
+  # Using btrfs also auto-enables `services.btrfs.autoScrub` + `compsize` in core.
   fileSystems."/" = lib.mkDefault {
     device = "/dev/disk/by-label/nixos";
     fsType = "btrfs";
     options = [
-      "compress=zstd"
+      "subvol=@"
+      "compress=zstd:1"
       "noatime"
+      "discard=async"
+      "space_cache=v2"
+    ];
+  };
+
+  fileSystems."/home" = lib.mkDefault {
+    device = "/dev/disk/by-label/nixos";
+    fsType = "btrfs";
+    options = [
+      "subvol=@home"
+      "compress=zstd:1"
+      "noatime"
+      "discard=async"
+      "space_cache=v2"
+    ];
+  };
+
+  fileSystems."/nix" = lib.mkDefault {
+    device = "/dev/disk/by-label/nixos";
+    fsType = "btrfs";
+    options = [
+      "subvol=@nix"
+      "compress=zstd:1"
+      "noatime"
+      "discard=async"
+      "space_cache=v2"
+    ];
+  };
+
+  fileSystems."/var/log" = lib.mkDefault {
+    device = "/dev/disk/by-label/nixos";
+    fsType = "btrfs";
+    options = [
+      "subvol=@var-log"
+      "compress=zstd:1"
+      "noatime"
+      "discard=async"
+      "space_cache=v2"
     ];
   };
 
@@ -60,25 +99,29 @@
     ];
   };
 
-  # Windows NTFS data drives (add after `blkid` confirms the labels/UUIDs;
-  # `nofail` keeps a missing/unplugged USB drive from blocking boot):
+  # Windows NTFS data drives (uncomment after `blkid` confirms UUIDs; always keep
+  # `nofail` + `windows_names` + `iocharset=utf8` so a dirty/unplugged drive never
+  # blocks boot or creates Windows-invalid filenames):
   #
   # fileSystems."/mnt/d-data" = {
-  #   device = "/dev/disk/by-label/<D-volume>";
+  #   device = "/dev/disk/by-uuid/<D-UUID>"; # D: TOSHIBA DT02ABA400 4TB HDD
   #   fsType = "ntfs3";
-  #   options = [ "nofail" "uid=1000" "gid=100" ];
+  #   options = [ "nofail" "windows_names" "iocharset=utf8" "uid=1000" "gid=100" "umask=022" "noatime" "prealloc" ];
   # };
   #
   # fileSystems."/mnt/e-data" = {
-  #   device = "/dev/disk/by-label/<E-volume>";
+  #   device = "/dev/disk/by-uuid/<E-UUID>"; # E: WD_BLACK SN770 2TB NVMe
   #   fsType = "ntfs3";
-  #   options = [ "nofail" "uid=1000" "gid=100" ];
+  #   options = [ "nofail" "windows_names" "iocharset=utf8" "uid=1000" "gid=100" "umask=022" "noatime" ];
   # };
   #
   # fileSystems."/mnt/f-data" = {
-  #   device = "/dev/disk/by-label/<F-volume>";
+  #   device = "/dev/disk/by-uuid/<F-UUID>"; # F: BUFFALO HD-LCU3 3TB USB HDD
   #   fsType = "ntfs3";
-  #   options = [ "nofail" "uid=1000" "gid=100" ];
+  #   options = [
+  #     "nofail" "windows_names" "iocharset=utf8" "uid=1000" "gid=100" "umask=022" "noatime"
+  #     "x-systemd.automount" "x-systemd.idle-timeout=5min" "x-systemd.device-timeout=10s"
+  #   ];
   # };
 
   swapDevices = lib.mkDefault [ ];

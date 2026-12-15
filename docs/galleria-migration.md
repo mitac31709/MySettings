@@ -263,7 +263,7 @@ Windows 側の表示構成は次のとおりです。スケールは Windows の
 
 インストール前に UEFI（BIOS）で次を確認・設定します。
 
-1. **Secure Boot は初回導入の間は OFF にする。** Windows 側で ON だったことと混同しないでください。NixOS のブートローダ（この flake は Limine + bootvine）で起動を確認してから、必要なら後段で署名対応（Lanzaboote 等）を検討します。初回から ON のままだと「NixOS が起動しない」問題の切り分けが難しくなります。
+1. **Secure Boot は初回導入の間は OFF にし、NixOS 起動確認後に Limine ネイティブ Secure Boot（`sbctl`）で有効化する。** 本構成では `hosts/galleria/default.nix` 側で `boot.loader.limine.secureBoot`（`autoGenerateKeys = true` / `enrollConfig = true` / `panicOnChecksumMismatch = true`）を有効化済みです。初回インストール時に `/var/lib/sbctl/keys` が自動生成され Limine と `limine.conf` の BLAKE2B チェックサムが署名されます。初回起動を確認した後、[3.2.1](#321-uefi-セキュアブートの鍵登録windows-11--vanguard-共存) の手順で BIOS を Setup Mode にして `sudo sbctl enroll-keys --microsoft --firmware-builtin` を実行すれば、Disk 0 の Windows 11 / Riot Vanguard と共存したまま Secure Boot を ON にできます。
 2. **VMD の状態を確認する。** NVMe が `vmd` モジュール込みで見えるかは Live USB の `lsblk` で確認します（[1.4](#14-ストレージ全-5-台の物理ディスク)）。見えない場合は BIOS で AHCI 切り替えを検討しますが、Windows を残す場合は影響を確認してください。
 3. **WoL（S5 でも起動）を維持する。** Realtek 2.5GbE の Wake-on-LAN を有効にしておき、シャットダウン状態から起動できることを導入後に確認します（[1.5](#15-ネットワーク--bluetooth--周辺機器)）。
 4. **起動順序**: インストール用 USB を最優先にし、完了後に NixOS の入ったディスクへ戻します。Windows を残す場合は Windows Boot Manager も起動順序に残しておきます。
@@ -271,6 +271,26 @@ Windows 側の表示構成は次のとおりです。スケールは Windows の
 ### 3.2 インストール先ディスク（Disk 3: SUNEAST SE800 128GB）の作成
 
 NixOS は増設した **Disk 3（`SUNEAST SE800 NVME 128GB`、シリアル `2C3E_BFFF_F000_064F.`）** にインストールします。他ディスク（Disk 0 Windows / Disk 1 D: / Disk 2 E: / Disk 4 F:）を誤ってフォーマットしないよう、必ず **MODEL と SERIAL** で対象デバイスを特定してください。
+
+#### 推奨: 専用インストーラスクリプトを使う（`scripts/install-galleria-nixos.sh`）
+
+NixOS Live USB（UEFI 起動）からこのリポジトリを取得し、専用スクリプトを実行すると、シリアル番号 `2C3E_BFFF_F000_064F` + 容量 (~128 GiB) の厳密チェックを行ったうえで以下を一括実行します。
+
+- GPT 初期化: 1 GiB FAT32 ESP (`NIXOS-ESP`) + 残り Btrfs (`nixos`)
+- Btrfs サブボリューム作成: `@` (`/`)、`@home` (`/home`)、`@nix` (`/nix`)、`@var-log` (`/var/log`)、すべて `compress=zstd:1,noatime,discard=async,space_cache=v2`
+- `/var/lib/docker` と `/var/lib/libvirt/images` への `chattr +C`（Btrfs NOCOW）事前付与
+- 実 UUID と `vmd` モジュール入りの `hosts/galleria/hardware-configuration.nix` 生成
+- `nixos-install --flake .#galleria`（Limine Secure Boot 鍵の自動生成・署名・`limine.conf` チェックサム登録込み）
+
+```bash
+# NixOS Live USB 上で実行（まず --dry-run で対象ディスク検出だけ確認可能）
+git clone -b host-galleria https://github.com/Mitac31709/MySettings.git
+cd MySettings
+sudo bash scripts/install-galleria-nixos.sh --dry-run
+sudo bash scripts/install-galleria-nixos.sh
+```
+
+#### 手動でパーティション・サブボリュームを作る場合
 
 ```bash
 # 1) 全ディスクのモデル・シリアルを確認し、SUNEAST SE800 のデバイス名を特定する
@@ -288,15 +308,49 @@ sudo parted -s "$TARGET_DISK" -- mkpart nixos btrfs 1025MiB 100%
 sudo mkfs.fat -F 32 -n NIXOS-ESP "${TARGET_DISK}p1"
 sudo mkfs.btrfs -f -L nixos "${TARGET_DISK}p2"
 
-# 3) マウント（Btrfs zstd 圧縮を有効化）
-sudo mount -o compress=zstd,noatime /dev/disk/by-label/nixos /mnt
-sudo mkdir -p /mnt/boot
+# 3) サブボリューム作成 (@, @home, @nix, @var-log) とマウント
+sudo mount /dev/disk/by-label/nixos /mnt
+sudo btrfs subvolume create /mnt/@
+sudo btrfs subvolume create /mnt/@home
+sudo btrfs subvolume create /mnt/@nix
+sudo btrfs subvolume create /mnt/@var-log
+sudo umount /mnt
+
+BTRFS_OPTS="compress=zstd:1,noatime,discard=async,space_cache=v2"
+sudo mount -o "subvol=@,${BTRFS_OPTS}" /dev/disk/by-label/nixos /mnt
+sudo mkdir -p /mnt/home /mnt/nix /mnt/var/log /mnt/boot
+sudo mount -o "subvol=@home,${BTRFS_OPTS}" /dev/disk/by-label/nixos /mnt/home
+sudo mount -o "subvol=@nix,${BTRFS_OPTS}" /dev/disk/by-label/nixos /mnt/nix
+sudo mount -o "subvol=@var-log,${BTRFS_OPTS}" /dev/disk/by-label/nixos /mnt/var/log
 sudo mount -o umask=0077 /dev/disk/by-label/NIXOS-ESP /mnt/boot
+
+# 4) Docker / libvirt イメージ領域は Btrfs NOCOW にして断片化・書き込み増幅を防ぐ
+sudo mkdir -p /mnt/var/lib/docker /mnt/var/lib/libvirt/images
+sudo chattr +C /mnt/var/lib/docker /mnt/var/lib/libvirt/images
 ```
 
-- そのまま Live USB 上で `git clone` して `sudo nixos-generate-config --root /mnt --show-hardware-config > hosts/galleria/hardware-configuration.nix` で差し替えたあと、`sudo nixos-install --flake .#galleria` を実行すれば一発で環境が完成します。
-- `hardware-configuration.nix` を再生成した直後に、`/` の `options` に `"compress=zstd"` と `"noatime"`、および `boot.initrd.availableKernelModules` に `"vmd"` が入っていることを確認してください。
-- Graphical ISO（README パターン A）で導入する場合も、パーティション構成（1 GiB ESP + 残り Btrfs）を同じにしておくと後々の運用が揃います。
+### 3.2.1 UEFI セキュアブートの鍵登録（Windows 11 / Vanguard 共存）
+
+NixOS の初回起動を確認したら、以下の 3 ステップで UEFI Secure Boot を有効化します（Disk 0 の Windows 11・Riot Vanguard・RTX 4070 SUPER Option ROM を壊さないよう、`--microsoft --firmware-builtin` が必須です）。
+
+1. **初回起動直後の鍵生成確認**:
+   ```bash
+   sudo sbctl status
+   sudo sbctl verify
+   ```
+   `/var/lib/sbctl/keys` が作成され、`/boot/EFI/BOOT/BOOTX64.EFI` 等が署名済みであることを確認します。
+2. **ASUS BIOS で Setup Mode へ移行**:
+   - 再起動して UEFI BIOS（`Del` / `F2`）を開く
+   - `Boot` → `Secure Boot` → `OS Type` を `Windows UEFI mode` に設定
+   - `Key Management` → `Clear Secure Boot Keys` を実行（UEFI が **Setup Mode** になる）
+   - 保存して再起動し、NixOS を起動する
+3. **鍵の登録と Secure Boot 有効化**:
+   ```bash
+   sudo sbctl enroll-keys --microsoft --firmware-builtin
+   rebuild galleria
+   sudo sbctl verify
+   ```
+   再起動して BIOS で Secure Boot が `Enabled / User Mode` になっていることを確認し、NixOS と Windows 11 の両方が起動することを確かめます。最後に NixOS 側で `sudo sbctl status` が `Secure Boot: Enabled` / `Setup Mode: Disabled` になっていれば完了です。
 
 ### 3.3 `hardware-configuration.nix` の差し替えと初回ビルド
 
@@ -507,11 +561,15 @@ nvidia-smi -L                             # RTX 4070 SUPER と VRAM 12GB を確�
 smartctl -a /dev/nvmeXn1                  # SMART（Disk 3 のデバイス名に読み替え）
 
 # モニタ（[1.3](#13-モニタ3画面)）
-hyprctl monitors                          # 出力名・desc:・144Hz が出ること
+hyprctl monitors -j                       # 出力名・desc:・144Hz・VRR を確認
 
-# ネットワーク / 電源
+# Secure Boot / センサー / ネットワーク / 電源
+sudo sbctl status                         # Secure Boot: Enabled, Setup Mode: Disabled
+sudo sbctl verify                         # すべての EFI バイナリが署名済みであること
+sensors                                   # nct6775 (B760M-AJ D4 ファン・温度) が出ること
 ip link                                   # Realtek 2.5GbE と AX201 の両方
-sudo ethtool enpXsY | grep Wake-on        # WoL が g になっていること（デバイス名は実機に合わせる）
+sudo ethtool enpXsY | grep -E 'Wake-on|EEE' # WoL が g、EEE が disabled であること
+backup audit 40                           # バックアップ対象に巨大キャッシュ/モデルが漏れていないこと
 
 # オーディオ / 周辺機器
 wpctl status                              # PipeWire の入力・出力（RNNoise 仮想マイク含む）
@@ -524,7 +582,9 @@ lsusb | grep -E '046d|2357|0b05|0853'      # Logitech / TP-Link / ASUS LED / REA
 - [ ] `nvidia-smi` でエラーなく認識し、CUDA のサンプル（または `galleria-ai-stack` の起動確認）が通る
 - [ ] 3 画面がすべて正しい解像度・リフレッシュレートで表示され、メインの 150% スケールが崩れていない
 - [ ] NTFS の D: / E: / F: が読み書きでき、Windows 側の高速スタートアップが無効であることを確認済み
-- [ ] Disk 3（SUNEAST SE800 128GB）が 1 GiB ESP + Btrfs (`compress=zstd,noatime`) で構成され、`compsize /nix/store` で圧縮が効いている
+- [ ] Disk 3（SUNEAST SE800 128GB）が 1 GiB ESP + Btrfs サブボリューム (`@`/`@home`/`@nix`/`@var-log`, `compress=zstd:1`) で構成され、`compsize /nix/store` で圧縮が効いている
+- [ ] Limine Secure Boot の鍵登録（`sudo sbctl enroll-keys --microsoft --firmware-builtin`）を完了し、`sudo sbctl status` で `Secure Boot: Enabled` かつ Windows 11 とのデュアルブートが両方起動する
+- [ ] `backup audit 40` で LLM モデル・ゲーム・VM・SDK キャッシュが Restic 対象外であることを確認済み
 - [ ] Disk 1（HDD）のスピンダウン（`hdparm -S 240` 相当）が効いている
 - [ ] VS Code 39 個 / Cursor 41 個の拡張が導入され、有効化されている
 - [ ] Vivaldi の拡張 24 件（`~/.config/galleria/vivaldi-extensions.txt`）が揃い、縦タブ幅 250px とワークスペースが再現されている

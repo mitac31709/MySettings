@@ -3,12 +3,11 @@
 { pkgs, ... }:
 
 {
-  # Brother MFC-J6583CDW: brlaser (laser-class PostScript) + the generic
-  # MFC-J6580CDW cupswrapper listed for this series; eSCL via sane-airscan.
-  services.printing.drivers = with pkgs; [
-    brlaser
-    brgenml1cupswrapper
-  ];
+  # Brother MFC-J6583CDW (A3 color inkjet): driverless IPP Everywhere / AirPrint
+  # over LAN (mDNS via Avahi in core/default.nix) + IPP-over-USB fallback;
+  # scanning via eSCL (sane-airscan). Monochrome laser drivers (brlaser) are
+  # intentionally omitted because this model is an inkjet.
+  services.ipp-usb.enable = true;
   hardware.sane = {
     enable = true;
     extraBackends = [ pkgs.sane-airscan ];
@@ -17,6 +16,12 @@
     "scanner"
     "lp"
   ];
+
+  # ASUS PRIME B760M-AJ D4 Super I/O fan/temperature/voltage sensors for lm_sensors.
+  boot.kernelModules = [ "nct6775" ];
+
+  # Unprivileged USB ADB / Fastboot access for Android devices.
+  services.udev.packages = [ pkgs.android-udev-rules ];
 
   # Logitech Wireless Receiver (046D:C542, Unifying/Bolt mice & keyboards).
   hardware.logitech.wireless = {
@@ -37,9 +42,12 @@
   boot.supportedFilesystems = [ "ntfs" ];
 
   services.udev.extraRules = ''
-
     # REALFORCE R4H (0853:031e): allow USB wakeup so the keyboard wakes the desktop.
     ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="0853", ATTR{idProduct}=="031e", ATTR{power/wakeup}="enabled"
+    # De-authorize the secondary TP-Link UB500 USB Bluetooth dongle (2357:0604)
+    # so BlueZ only binds the motherboard Intel AX201 Bluetooth (8087:0026) and
+    # avoids dual-HCI pairing/audio routing conflicts.
+    ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="2357", ATTR{idProduct}=="0604", ATTR{authorized}="0"
     # TOSHIBA DT02ABA400 4TB SATA HDD: 20-minute idle spindown (hdparm -S 240,
     # matching the Windows 1200 s disk-idle timeout).
     ACTION=="add", SUBSYSTEM=="block", KERNEL=="sd*", ENV{ID_MODEL}=="*DT02ABA400*", RUN+="${pkgs.hdparm}/bin/hdparm -S 240 /dev/%k"

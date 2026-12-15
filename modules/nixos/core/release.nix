@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "host-galleria" ];
+  system.nixos.tags = [ "galleria-secureboot" ];
 }

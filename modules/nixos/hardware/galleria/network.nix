@@ -36,13 +36,18 @@
   services.tailscale.extraUpFlags = [ "--advertise-exit-node" ];
   services.tailscale.extraSetFlags = [ "--advertise-exit-node" ];
 
-  # Wake-on-LAN for the Realtek Gaming 2.5GbE (10EC:8125).
+  # Wake-on-LAN + disable EEE (Energy-Efficient Ethernet) on the Realtek
+  # Gaming 2.5GbE (10EC:8125). Realtek r8169 EEE is notorious for intermittent
+  # link drops/resets on 2.5G switches; ACTION=="add|change" keeps it sticky
+  # across suspend/resume.
   services.udev.extraRules = ''
-
-    ACTION=="add", SUBSYSTEM=="net", ATTR{address}=="e8:9c:25:7c:8f:e6", RUN+="${pkgs.ethtool}/bin/ethtool -s %k wol g"
+    ACTION=="add|change", SUBSYSTEM=="net", ATTR{address}=="e8:9c:25:7c:8f:e6", RUN+="${pkgs.ethtool}/bin/ethtool -s %k wol g", RUN+="${pkgs.ethtool}/bin/ethtool --set-eee %k eee off"
   '';
 
   # Sunshine game streaming (Moonlight client); NVENC preset 3 (p3).
+  # Note: On a 3-monitor Wayland/KMS setup, pin `output_name` in ~/.config/sunshine/sunshine.conf
+  # (or Sunshine Web UI https://localhost:47990 -> Audio/Video) after verifying
+  # `journalctl --user -u sunshine` output indices so Moonlight captures the 4K primary display.
   services.sunshine = {
     enable = true;
     autoStart = true;

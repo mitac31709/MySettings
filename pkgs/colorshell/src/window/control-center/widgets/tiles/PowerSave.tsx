@@ -8,6 +8,7 @@ export const TilePowerSave = (pages: Pages) => {
 
     return (
         <Tile
+            visible={createBinding(ps, "available")}
             title="省電力モード"
             icon={createBinding(ps, "iconName")}
             description={createBinding(ps, "tileDescription")}

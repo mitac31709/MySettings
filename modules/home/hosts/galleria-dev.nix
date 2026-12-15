@@ -288,9 +288,11 @@ lib.mkIf (flakeTarget == "galleria") {
       bun
       deno
 
-      # .NET / Java.
-      dotnet-sdk_9
-      dotnet-sdk_10
+      # .NET / Java (combinePackages merges both SDKs under one /bin/dotnet).
+      (dotnetCorePackages.combinePackages [
+        dotnet-sdk_9
+        dotnet-sdk_10
+      ])
       jdk23
       maven
 
@@ -316,11 +318,13 @@ lib.mkIf (flakeTarget == "galleria") {
       sqlitestudio
       sqlite
 
-      # CLI utilities.
+      # CLI utilities (jq is already in programs.nix; poppler/tesseract power the imozuru skill).
       pandoc
       imagemagick
       streamlink
-      jq
+      poppler-utils
+      tesseract
+      openssl
       yq-go
       git-filter-repo
       fzf
@@ -341,10 +345,16 @@ lib.mkIf (flakeTarget == "galleria") {
   programs.ssh = {
     enable = true;
     # The pinned Home Manager defaults `enableDefaultConfig` to true and
-    # warns; disable it and declare no implicit "*" block, keeping only
-    # the explicit host aliases below.
+    # warns; disable it and declare an explicit "*" defaults block alongside
+    # the host aliases below.
     enableDefaultConfig = false;
     matchBlocks = {
+      "*" = {
+        addKeysToAgent = "yes";
+        serverAliveInterval = 60;
+        serverAliveCountMax = 3;
+        hashKnownHosts = true;
+      };
       MiraiServer = {
         hostname = "133.242.235.212";
         user = "shimesaba";
@@ -370,6 +380,10 @@ lib.mkIf (flakeTarget == "galleria") {
   home.sessionVariables = {
     JAVA_HOME = "${pkgs.jdk23}";
     MAVEN_HOME = "${pkgs.maven}";
+    RUSTUP_HOME = "${config.xdg.dataHome}/rustup";
+    CARGO_HOME = "${config.xdg.dataHome}/cargo";
+    UV_CACHE_DIR = "${config.xdg.cacheHome}/uv";
+    UV_PYTHON_PREFERENCE = "managed";
     TYPST_FONT_PATHS = "/run/current-system/sw/share/X11/fonts:/etc/profiles/per-user/mitac/share/fonts:${config.home.homeDirectory}/.local/share/fonts";
   };
 

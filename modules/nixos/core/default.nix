@@ -490,7 +490,8 @@ in
   # default route switches to a mobile link (built-in WWAN/LTE, Bluetooth PAN,
   # metered Wi-Fi hotspot, or Android/iPhone USB tethering), and disconnect on
   # return to non-mobile links only if this hook initiated the connection.
-  networking.networkmanager.dispatcherScripts = [
+  # Disabled on galleria (wired desktop + Tailscale exit node).
+  networking.networkmanager.dispatcherScripts = lib.optionals (flakeTarget != "galleria") [
     {
       source = pkgs.writeShellScript "90-warp-mobile" ''
         set -euo pipefail

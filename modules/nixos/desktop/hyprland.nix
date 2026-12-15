@@ -26,7 +26,7 @@
     GDK_BACKEND = "wayland,x11,*";
     QT_QPA_PLATFORM = "wayland;xcb";
     QT_WAYLAND_DISABLE_WINDOWDECORATION = "1";
-    SDL_VIDEODRIVER = "wayland";
+    SDL_VIDEODRIVER = "wayland,x11";
     CLUTTER_BACKEND = "wayland";
     XDG_SESSION_TYPE = "wayland";
     SUDO_ASKPASS = lib.getExe' pkgs.rofi-prompt "rofi-askpass";

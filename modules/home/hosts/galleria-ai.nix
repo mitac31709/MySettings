@@ -105,8 +105,15 @@ let
       pkgs.coreutils
       pkgs.gnugrep
       pkgs.procps
+      pkgs.systemd
     ];
     text = ''
+      force=0
+      if [[ "''${1:-}" == "--force" ]]; then
+        force=1
+        shift
+      fi
+
       warn_vram() {
         printf '%s\n' \
           'WARNING: galleria has an RTX 4070 SUPER with 12GB VRAM.' \
@@ -132,17 +139,50 @@ let
         if [[ -n "$running" ]]; then
           echo "Already running:$running" >&2
           warn_vram >&2
+          if [[ "$force" -ne 1 ]]; then
+            echo "Refusing to launch a second GPU stack (pass --force before the subcommand to override)." >&2
+            exit 1
+          fi
         fi
+      }
+
+      run_protected() {
+        if command -v systemd-run >/dev/null 2>&1; then
+          exec systemd-run --user --scope -p ManagedOOMPreference=avoid -- "$@"
+        fi
+        exec "$@"
       }
 
       exec_if_present() {
         local name="$1"
         shift
         if command -v "$name" >/dev/null 2>&1; then
-          exec "$name" "$@"
+          run_protected "$name" "$@"
         fi
         echo "galleria-ai-stack: '$name' is not on PATH." >&2
         echo "Install/start it manually, then re-run." >&2
+        exit 1
+      }
+
+      run_project_stack() {
+        local label="$1"
+        local env_dir="$2"
+        local default_dir="$3"
+        local entrypoint="$4"
+        shift 4
+        local dir="''${env_dir:-$default_dir}"
+        if [[ -f "$dir/$entrypoint" ]]; then
+          cd "$dir"
+          if [[ -x "$dir/.venv/bin/python" ]]; then
+            run_protected "$dir/.venv/bin/python" "$entrypoint" "$@"
+          elif command -v uv >/dev/null 2>&1; then
+            run_protected uv run python "$entrypoint" "$@"
+          else
+            run_protected python3 "$entrypoint" "$@"
+          fi
+        fi
+        echo "galleria-ai-stack: $label not found at '$dir/$entrypoint'." >&2
+        echo "Clone it to $default_dir or set the corresponding *_DIR environment variable." >&2
         exit 1
       }
 
@@ -156,7 +196,7 @@ let
             echo "nvidia-smi not found"
           fi
           echo "-- processes --"
-          pgrep -a -f 'lmstudio|tabby|comfyui|llama-server|local-sec-agent' || echo "(none)"
+          pgrep -a -f 'lmstudio|tabby|comfyui|llama-server|local-sec-agent|voicevox' || echo "(none)"
           warn_vram
           ;;
         lmstudio)
@@ -164,22 +204,39 @@ let
           check_conflicts
           exec_if_present lmstudio "$@"
           ;;
+        lms)
+          shift
+          exec_if_present lms "$@"
+          ;;
+        voicevox)
+          shift
+          exec_if_present voicevox "$@"
+          ;;
         tabby)
           shift
           check_conflicts
-          exec_if_present tabbyAPI "$@"
+          if command -v tabbyAPI >/dev/null 2>&1; then
+            run_protected tabbyAPI "$@"
+          fi
+          run_project_stack "TabbyAPI" "''${TABBY_DIR:-}" "$HOME/Projects/tabbyAPI" "main.py" "$@"
           ;;
         comfyui)
           shift
           check_conflicts
-          exec_if_present comfyui "$@"
+          if command -v comfyui >/dev/null 2>&1; then
+            run_protected comfyui "$@"
+          fi
+          run_project_stack "ComfyUI" "''${COMFYUI_DIR:-}" "$HOME/Projects/ComfyUI" "main.py" "$@"
           ;;
         local-sec-agent)
           shift
-          exec_if_present local-sec-agent "$@"
+          if command -v local-sec-agent >/dev/null 2>&1; then
+            run_protected local-sec-agent "$@"
+          fi
+          run_project_stack "local-sec-agent" "''${LOCAL_SEC_AGENT_DIR:-}" "$HOME/Projects/local-sec-agent" "main.py" "$@"
           ;;
         *)
-          echo "Usage: galleria-ai-stack [status|lmstudio|tabby|comfyui|local-sec-agent]" >&2
+          echo "Usage: galleria-ai-stack [--force] [status|lmstudio|lms|voicevox|tabby|comfyui|local-sec-agent]" >&2
           exit 2
           ;;
       esac
@@ -193,7 +250,9 @@ lib.mkIf (flakeTarget == "galleria") {
     aiStack
   ];
 
-  home.activation.syncGalleriaAiConfig = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-    ${syncScript}/bin/galleria-sync-ai-config || true
-  '';
+  home.activation.syncGalleriaAiConfig =
+    lib.hm.dag.entryAfter [ "writeBoundary" "syncAgentSkillsConfig" ]
+      ''
+        ${syncScript}/bin/galleria-sync-ai-config || true
+      '';
 }

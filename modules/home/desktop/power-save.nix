@@ -10,15 +10,16 @@
 
 let
   isChromebook = osConfig != null && (osConfig.networking.hostName or "") == "chromebook";
+  powerSaveEnabled = osConfig == null || osConfig.mitac.features.powerSave;
 
   powerSavePkg = pkgs.power-save;
 in
 {
   mitac.scripts.powerSave = powerSavePkg;
 
-  home.packages = [ powerSavePkg ];
+  home.packages = lib.mkIf powerSaveEnabled [ powerSavePkg ];
 
-  systemd.user.services.power-save-watcher = lib.mkIf (osConfig == null || osConfig.mitac.features.powerSave) {
+  systemd.user.services.power-save-watcher = lib.mkIf powerSaveEnabled {
     Unit = {
       Description = "Power-save mode battery/AC auto-switch watcher";
       PartOf = [ "graphical-session.target" ];

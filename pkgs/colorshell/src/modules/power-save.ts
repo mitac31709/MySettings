@@ -48,12 +48,16 @@ interface PowerSavePayload {
 class PowerSave extends GObject.Object {
     private static instance: PowerSave | null = null;
 
+    #cmd = "";
     #dir: string;
     #statusPath: string;
     #dirMonitor: Gio.FileMonitor | null = null;
     #runtimeMonitor: Gio.FileMonitor | null = null;
     #pollId: number | null = null;
     #busy = false;
+
+    @property(Boolean)
+    available = false;
 
     @property(Boolean)
     active = false;
@@ -117,9 +121,16 @@ class PowerSave extends GObject.Object {
 
     constructor() {
         super();
+        this.#cmd = GLib.getenv("COLORSHELL_POWER_SAVE_CMD") || "";
+        this.available = this.#cmd.length > 0;
         const runtimeRoot = GLib.get_user_runtime_dir() || "/tmp";
         this.#dir = `${runtimeRoot}/${DIRNAME}`;
         this.#statusPath = `${this.#dir}/${STATUS_FILENAME}`;
+
+        if (!this.available) {
+            this.tileDescription = "デスクトップ未対応";
+            return;
+        }
 
         this.refresh();
         this.#attachDirMonitor();
@@ -175,7 +186,7 @@ class PowerSave extends GObject.Object {
     }
 
     #cmdBin(): string {
-        return GLib.getenv("COLORSHELL_POWER_SAVE_CMD") || "power-save";
+        return this.#cmd;
     }
 
     #syncPresentation(payload?: PowerSavePayload): void {
@@ -281,7 +292,7 @@ class PowerSave extends GObject.Object {
     }
 
     #run(args: Array<string>): void {
-        if (this.#busy) {
+        if (!this.available || !this.#cmd || this.#busy) {
             return;
         }
         this.#busy = true;

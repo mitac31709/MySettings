@@ -18,7 +18,6 @@
 let
   hyprctlBin = "${pkgs.hyprland}/bin/hyprctl";
   hyprlockBin = "${pkgs.hyprlock}/bin/hyprlock";
-  brightnessctl = "${pkgs.brightnessctl}/bin/brightnessctl";
 
   # Same helper shape as modules/home/desktop/hyprland.nix (those are
   # local to that module, so they are reproduced here for galleria).
@@ -50,7 +49,6 @@ let
   '';
   idleDpmsOnCmd = pkgs.writeShellScript "galleria-hypr-idle-dpms-on" ''
     ${hyprctlBin} dispatch 'hl.dsp.dpms({ action = "on" })' >/dev/null 2>&1 || true
-    ${brightnessctl} -r >/dev/null 2>&1 || true
   '';
   idleSuspendCmd = pkgs.writeShellScript "galleria-hypr-idle-suspend" ''
     if [ -e "''${XDG_RUNTIME_DIR}/hypr-keep-screen-on" ] || [ -e "''${XDG_RUNTIME_DIR}/capsomnia/keep-display-awake" ]; then
@@ -127,6 +125,8 @@ lib.mkIf (flakeTarget == "galleria") {
       mode = "3840x2160@144";
       position = "0x0";
       scale = 1.5;
+      # Fullscreen-only Adaptive Sync / G-SYNC Compatible (avoids desktop flicker).
+      vrr = 2;
     }
     {
       output = "desc:ASUSTek COMPUTER INC VG258";

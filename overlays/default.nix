@@ -95,7 +95,25 @@ final: prev: {
   # Workaround for nixpkgs#593243: nixos/virtualbox-host.nix passes `virtualbox`
   # to `boot.kernelPackages.virtualbox.override`, while pkgs/os-specific/linux/virtualbox
   # expects `virtualboxHardened` (fixed on nixpkgs master, pending nixos-unstable).
+  # Apply to both `linuxPackages` (chromebook/vaio) and `linuxPackages_latest` (galleria).
   linuxPackages = prev.linuxPackages.extend (
+    _kfinal: kprev: {
+      virtualbox = kprev.virtualbox // {
+        override =
+          args:
+          kprev.virtualbox.override (
+            if args ? virtualbox && !(args ? virtualboxHardened) then
+              (builtins.removeAttrs args [ "virtualbox" ])
+              // {
+                virtualboxHardened = args.virtualbox;
+              }
+            else
+              args
+          );
+      };
+    }
+  );
+  linuxPackages_latest = prev.linuxPackages_latest.extend (
     _kfinal: kprev: {
       virtualbox = kprev.virtualbox // {
         override =
