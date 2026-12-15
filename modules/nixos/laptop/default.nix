@@ -6,6 +6,7 @@
     ./capsomnia.nix
     ./graphics.nix
     ./input.nix
+    ./power-loop.nix
     ./power.nix
   ];
 }

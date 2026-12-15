@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "fix-lock-and-perf" ];
+  system.nixos.tags = [ "power-improve-loop" ];
 }
