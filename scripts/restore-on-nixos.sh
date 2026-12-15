@@ -1202,6 +1202,9 @@ resolve_repository() {
   fi
   host=$(trim_ws "$host")
   host=${host,,}
+  case $host in
+    galleria-mitac) host="galleria" ;;
+  esac
   if [[ -z $host || $host == nixos || $host == localhost || ! $host =~ ^[a-z0-9._-]+$ ]]; then
     printf 'rclone:gdrive:restic/mitac-home'
   else

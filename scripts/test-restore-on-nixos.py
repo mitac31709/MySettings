@@ -645,6 +645,7 @@ class RestoreIntegrationTest(unittest.TestCase):
             'resolve_repository "" ""; echo "|"; '
             'RESTORE_HOST=NixOS resolve_repository "" ""; echo "|"; '
             'RESTORE_HOST=chromebook resolve_repository "" ""; echo "|"; '
+            'RESTORE_HOST=galleria-mitac resolve_repository "" ""; echo "|"; '
             'RESTORE_HOST=chromebook resolve_repository "vaio" ""'
         )
         shim_bin = self.case_directory / "uname-bin"
@@ -669,6 +670,7 @@ class RestoreIntegrationTest(unittest.TestCase):
                 "rclone:gdrive:restic/mitac-home",
                 "rclone:gdrive:restic/mitac-home",
                 "rclone:gdrive:restic/chromebook-home",
+                "rclone:gdrive:restic/galleria-home",
                 "rclone:gdrive:restic/vaio-home",
             ],
         )
