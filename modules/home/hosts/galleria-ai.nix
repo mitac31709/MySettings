@@ -53,7 +53,10 @@ let
   };
 
   lmStudioSettings = {
-    defaultContextLength = 8192;
+    defaultContextLength = {
+      type = "custom";
+      value = 8192;
+    };
     enableLocalService = true;
   };
 
