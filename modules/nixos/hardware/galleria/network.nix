@@ -16,6 +16,7 @@
       PasswordAuthentication = false;
       KbdInteractiveAuthentication = false;
       PermitRootLogin = "no";
+      AllowUsers = [ "mitac" ];
     };
   };
 
@@ -23,12 +24,9 @@
   users.users.mitac.openssh.authorizedKeys.keyFiles =
     lib.optional (builtins.pathExists ../../../../secrets/id-wsl-builder.pub) ../../../../secrets/id-wsl-builder.pub;
 
-  # Let vaio/chromebook remote builds via SSH as `mitac` use this daemon.
-  nix.settings.trusted-users = [
-    "root"
-    "@wheel"
-    "mitac"
-  ];
+  # Let vaio/chromebook remote builds via SSH as `mitac` (in @wheel) use this
+  # daemon; NixOS already adds "root" by default.
+  nix.settings.trusted-users = [ "@wheel" ];
 
   # Tailscale exit node + home LAN subnet router (matching live Windows
   # AdvertiseRoutes = 0.0.0.0/0, ::/0, 192.168.1.0/24 and shell.nix ts-home-routes).
