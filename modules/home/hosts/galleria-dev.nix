@@ -293,7 +293,7 @@ lib.mkIf (flakeTarget == "galleria") {
         dotnet-sdk_9
         dotnet-sdk_10
       ])
-      jdk23
+      jdk25
       maven
 
       # Native build/debug.
@@ -378,7 +378,7 @@ lib.mkIf (flakeTarget == "galleria") {
   };
 
   home.sessionVariables = {
-    JAVA_HOME = "${pkgs.jdk23}";
+    JAVA_HOME = "${pkgs.jdk25}";
     MAVEN_HOME = "${pkgs.maven}";
     RUSTUP_HOME = "${config.xdg.dataHome}/rustup";
     CARGO_HOME = "${config.xdg.dataHome}/cargo";
