@@ -57,17 +57,18 @@
   '';
 
   # Sunshine game streaming (Moonlight client); NVENC preset 3 (p3).
-  # Note: On a 3-monitor Wayland/KMS setup, pin `output_name` in ~/.config/sunshine/sunshine.conf
-  # (or Sunshine Web UI https://localhost:47990 -> Audio/Video) after verifying
-  # `journalctl --user -u sunshine` output indices so Moonlight captures the 4K primary display.
+  # Note: setting `services.sunshine.settings` makes Sunshine's config read-only
+  # from the web UI (see nixpkgs sunshine.nix). After verifying output indices
+  # with `journalctl --user -u sunshine`, add `output_name = "...";` below.
+  # Restrict ports to the home LAN (tailscale0 is already trusted in core).
   services.sunshine = {
     enable = true;
     autoStart = true;
     capSysAdmin = true;
-    openFirewall = true;
+    openFirewall = false;
     settings = {
       locale = "ja";
-      address_family = "both";
+      address_family = "ipv4";
       nvenc_preset = 3;
       origin_web_ui_allowed = "lan";
     };
@@ -88,6 +89,11 @@
       ];
     };
   };
+
+  networking.firewall.extraCommands = ''
+    iptables -A nixos-fw -p tcp -s 192.168.1.0/24 -m multiport --dports 47984,47989,47990,48010 -j nixos-fw-accept
+    iptables -A nixos-fw -p udp -s 192.168.1.0/24 -m multiport --dports 47998:48000,48002,48010 -j nixos-fw-accept
+  '';
 
   # Wireshark GUI + dumpcap; capture needs the wireshark group.
   programs.wireshark = {
