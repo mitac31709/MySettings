@@ -16,6 +16,7 @@ OpenAlex は1日 1,000 回まで無料の枠（x-ratelimit-limit-usd 0.1）。�
 """
 
 import json
+import re
 import sys
 import urllib.parse
 import urllib.request
@@ -52,11 +53,15 @@ def search_title(key: str) -> list[dict]:
     return []
 
 
+_OPENALEX_WORK_RE = re.compile(r"^W\d+$")
+_DOI_RE = re.compile(r"^10\.\d{4,9}/")
+
+
 def resolve(key: str) -> dict:
     """DOI・OpenAlex ID・題名のどれからでも論文を1本引く。題名なら被引用の最も多い1本。"""
-    if key.startswith("W") or "openalex.org/" in key:
+    if _OPENALEX_WORK_RE.match(key) or "openalex.org/" in key:
         return get(f"/works/{key.rsplit('/', 1)[-1]}", select=FIELDS)
-    if key.startswith("10.") or "doi.org/" in key:
+    if _DOI_RE.match(key) or "doi.org/" in key:
         doi = key.split("doi.org/")[-1]
         return get(f"/works/doi:{doi}", select=FIELDS)
     hits = search_title(key)
@@ -87,7 +92,8 @@ def main() -> int:
 
     if cmd == "find":
         # 題名のときは候補を全部見せる。どれが本体かを読み手が確かめられるように。
-        hits = [resolve(key)] if key.startswith(("W", "10.")) or "/" in key else search_title(key)
+        is_id = bool(_OPENALEX_WORK_RE.match(key) or _DOI_RE.match(key)) or "openalex.org/" in key or "doi.org/" in key
+        hits = [resolve(key)] if is_id else search_title(key)
         if not hits:
             print(f"候補なし: {key}（DOI で引き直すか、題名の語を減らす）")
         for w in hits:
