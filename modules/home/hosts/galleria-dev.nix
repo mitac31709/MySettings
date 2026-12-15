@@ -337,7 +337,10 @@ lib.mkIf (flakeTarget == "galleria") {
     ]
     ++ [ installEditorExtensions ];
 
-  programs.git.lfs.enable = true;
+  programs.git = {
+    lfs.enable = true;
+    settings.pull.rebase = true;
+  };
 
   # programs.nix already enables gh with git_protocol=https; this only
   # adds the `gh co` alias.
