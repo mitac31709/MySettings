@@ -8,7 +8,9 @@
 #   Disk 1  TOSHIBA DT02ABA400 4TB HDD   Windows `D:` (NTFS, data)
 #   Disk 2  WD_BLACK SN770 2TB NVMe      Windows `E:` (NTFS, games & AI models)
 #   Disk 3  SUNEAST SE800 NVME 128GB     NixOS install target
-#                                        (Serial: 2C3E_BFFF_F000_064F.)
+#                                        (NVMe Serial: HG202308201615,
+#                                         EUI/WWN: eui.2c3ebffff000064f,
+#                                         Windows iaStorVD: 2C3E_BFFF_F000_064F.)
 #                                        Recommended layout: 1 GiB FAT32 ESP
 #                                        (`NIXOS-ESP`) + ~118 GiB Btrfs (`nixos`)
 #   Disk 4  BUFFALO HD-LCU3 3TB USB HDD  Windows `F:` (NTFS, USB-attached)
@@ -99,24 +101,25 @@
     ];
   };
 
-  # Windows NTFS data drives (uncomment after `blkid` confirms UUIDs; always keep
-  # `nofail` + `windows_names` + `iocharset=utf8` so a dirty/unplugged drive never
-  # blocks boot or creates Windows-invalid filenames):
+  # Windows NTFS data drives (uncomment after `blkid` confirms NTFS UUIDs,
+  # which are 16-hex-digit strings without hyphens; disable Windows Fast Startup
+  # / hibernation first and always keep `nofail` + `windows_names` + `iocharset=utf8`
+  # so a dirty/unplugged drive never blocks boot or creates Windows-invalid names):
   #
-  # fileSystems."/mnt/d-data" = {
-  #   device = "/dev/disk/by-uuid/<D-UUID>"; # D: TOSHIBA DT02ABA400 4TB HDD
+  # fileSystems."/mnt/data-d" = {
+  #   device = "/dev/disk/by-uuid/<D-NTFS-UUID>"; # D: TOSHIBA DT02ABA400 4TB HDD
   #   fsType = "ntfs3";
   #   options = [ "nofail" "windows_names" "iocharset=utf8" "uid=1000" "gid=100" "umask=022" "noatime" "prealloc" ];
   # };
   #
-  # fileSystems."/mnt/e-data" = {
-  #   device = "/dev/disk/by-uuid/<E-UUID>"; # E: WD_BLACK SN770 2TB NVMe
+  # fileSystems."/mnt/games-ai" = {
+  #   device = "/dev/disk/by-uuid/<E-NTFS-UUID>"; # E: WD_BLACK SN770 2TB NVMe
   #   fsType = "ntfs3";
   #   options = [ "nofail" "windows_names" "iocharset=utf8" "uid=1000" "gid=100" "umask=022" "noatime" ];
   # };
   #
-  # fileSystems."/mnt/f-data" = {
-  #   device = "/dev/disk/by-uuid/<F-UUID>"; # F: BUFFALO HD-LCU3 3TB USB HDD
+  # fileSystems."/mnt/backup-f" = {
+  #   device = "/dev/disk/by-uuid/<F-NTFS-UUID>"; # F: BUFFALO HD-LCU3 3TB USB HDD
   #   fsType = "ntfs3";
   #   options = [
   #     "nofail" "windows_names" "iocharset=utf8" "uid=1000" "gid=100" "umask=022" "noatime"
