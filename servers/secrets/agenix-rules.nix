@@ -18,11 +18,6 @@ in
   "gh-hosts.yml.age".publicKeys = masterKeys;
   "ubuntu-win-credentials.age".publicKeys = masterKeys;
 
-  # gmktek: NDL sign-in relay for ndl-mcp (modules/gmktek/ndl-login-relay, docs/ndl-login-relay.md).
-  "ndl-relay-user-id.age".publicKeys = masterKeys;
-  "ndl-relay-password.age".publicKeys = masterKeys;
-  "ndl-relay-hmac-key.age".publicKeys = masterKeys;
-
   # Raspberry Pi 5 server secrets.
   "raspberrypi-nm-connections.age".publicKeys = masterKeys;
   "raspberrypi-freeap-hostapd.age".publicKeys = masterKeys;
