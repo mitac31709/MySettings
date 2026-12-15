@@ -32,6 +32,7 @@ import sys
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
+import xml.parsers.expat as expat
 from pathlib import Path
 
 UA = {"User-Agent": "Mozilla/5.0 imozuru-watch"}
@@ -158,6 +159,21 @@ def parse_date(s: str | None) -> dt.datetime | None:
     return d if d.tzinfo else d.replace(tzinfo=dt.timezone.utc)
 
 
+def _reject_doctype(feed_bytes: bytes) -> None:
+    """パーサレベルで DOCTYPE / ENTITY 宣言を拒否する（コメントや処理命令による迂回不可）。"""
+    parser = expat.ParserCreate()
+
+    def _on_doctype(*_args):
+        raise ValueError("DOCTYPE か ENTITY を含むフィードは読まない")
+
+    parser.StartDoctypeDeclHandler = _on_doctype
+    try:
+        parser.Parse(feed_bytes, True)
+    except expat.ExpatError:
+        # 構文エラー自体は後段の ET.fromstring に委ねる（DOCTYPE が先に発火する）。
+        pass
+
+
 def items(feed_bytes: bytes) -> list[dict]:
     """RSS 2.0 と Atom の記事を、題・URL・日付・冒頭の形にそろえる。
 
@@ -166,13 +182,7 @@ def items(feed_bytes: bytes) -> list[dict]:
     defusedxml を使うのが定石だが入っていない（新しく入れるのは確認が要る）。
     ふつうの RSS / Atom は DOCTYPE を使わないので、弾いて困ることはまず無い。
     """
-    # 宣言は根の要素より前にしか置けない。コメント内の偽 `<rss` で前段検査を
-    # 迂回されないよう、XML コメントを除いてから根の開始位置を探す。
-    no_comments = re.sub(rb"<!--.*?-->", b"", feed_bytes, flags=re.S)
-    root_at = re.search(rb"<(rss|feed|rdf:RDF)\b", no_comments)
-    prolog = no_comments[: root_at.start()] if root_at else no_comments
-    if re.search(rb"<!(DOCTYPE|ENTITY)", prolog, re.I):
-        raise ValueError("DOCTYPE か ENTITY を含むフィードは読まない")
+    _reject_doctype(feed_bytes)
     root = ET.fromstring(feed_bytes)
     out = []
     for it in root.iter("item"):
