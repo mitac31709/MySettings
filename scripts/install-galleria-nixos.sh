@@ -40,6 +40,7 @@ EXPECTED_MODEL_SUBSTR="SUNEAST"
 DRY_RUN=0
 DO_INSTALL=1
 MOUNTED_BY_SCRIPT=0
+COMPLETED_OK=0
 TARGET_DISK=""
 
 usage() {
@@ -52,6 +53,7 @@ for arg in "$@"; do
     --no-install) DO_INSTALL=0 ;;
     -h|--help)
       usage
+      COMPLETED_OK=1
       exit 0
       ;;
     *)
@@ -70,11 +72,13 @@ info() {
   printf '==> %s\n' "$*"
 }
 
-on_err() {
+on_exit() {
   local rc=$?
-  local line=$1
+  if [[ "$COMPLETED_OK" -eq 1 ]]; then
+    return 0
+  fi
   echo >&2
-  printf 'ERROR: Installer aborted at line %s (exit code %s).\n' "$line" "$rc" >&2
+  printf 'ERROR: Installer did not complete (exit code %s).\n' "$rc" >&2
   if [[ "$MOUNTED_BY_SCRIPT" -eq 1 ]]; then
     echo "Cleaning up /mnt mounts..." >&2
     umount -R /mnt 2>/dev/null || true
@@ -83,9 +87,8 @@ on_err() {
     echo "Current partition state of $TARGET_DISK:" >&2
     lsblk -f "$TARGET_DISK" >&2 || true
   fi
-  exit "$rc"
 }
-trap 'on_err $LINENO' ERR
+trap on_exit EXIT
 
 # Match Disk 3 safely from `lsblk --json -dpb -o NAME,SIZE,MODEL,SERIAL,WWN,TYPE`.
 find_target_disk_json() {
@@ -120,9 +123,9 @@ if [[ ! -d /sys/firmware/efi ]]; then
   die "/sys/firmware/efi not found. Boot the NixOS Live USB in UEFI mode (not Legacy/CSM)."
 fi
 
-for cmd in lsblk jq parted wipefs partprobe udevadm blkid mkfs.fat mkfs.btrfs btrfs mount umount chattr nixos-generate-config nixos-install git; do
+for cmd in lsblk jq awk parted wipefs partprobe udevadm blkid mkfs.fat mkfs.btrfs btrfs mount umount mountpoint chattr nixos-generate-config nixos-install git; do
   if ! command -v "$cmd" >/dev/null 2>&1; then
-    if [[ "$DRY_RUN" -eq 1 && "$cmd" != lsblk && "$cmd" != jq ]]; then
+    if [[ "$DRY_RUN" -eq 1 && "$cmd" != lsblk && "$cmd" != jq && "$cmd" != awk ]]; then
       continue
     fi
     die "Required command not found: $cmd"
@@ -200,6 +203,7 @@ echo
 
 if [[ "$DRY_RUN" -eq 1 ]]; then
   info "--dry-run complete. No disk changes were made."
+  COMPLETED_OK=1
   exit 0
 fi
 
@@ -378,6 +382,7 @@ ${INITRD_MODS_NIX}  ];
   hardware.cpu.intel.updateMicrocode = lib.mkDefault config.hardware.enableRedistributableFirmware;
 }
 EOF
+chmod 0644 "$HW_TMP"
 mv -f "$HW_TMP" "$HW_FILE"
 
 # 6) Install NixOS (also generates Limine Secure Boot keys under /mnt/var/lib/sbctl/keys).
@@ -406,6 +411,7 @@ if [[ "$DO_INSTALL" -eq 0 ]]; then
   Next step  : Run nixos-install --root /mnt --flake "${REPO_DIR}#galleria"
 ======================================================================
 EOF
+  COMPLETED_OK=1
   exit 0
 fi
 
@@ -455,3 +461,4 @@ cat <<EOF
         sudo sbctl status   # Secure Boot: Enabled, Setup Mode: Disabled
 ======================================================================
 EOF
+COMPLETED_OK=1
