@@ -91,7 +91,7 @@
     cloudflared
     ethtool
     wireguard-tools
-    protonvpn-gui
+    proton-vpn
     zerotierone
     sshfs
   ];

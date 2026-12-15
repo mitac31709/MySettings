@@ -78,7 +78,7 @@
 
   environment.systemPackages = with pkgs; [
     cudaPackages.cudatoolkit
-    nvtopPackages.nvidia
+    nvtop
     vulkan-tools
   ];
 

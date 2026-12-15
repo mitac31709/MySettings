@@ -310,12 +310,12 @@ lib.mkIf (flakeTarget == "galleria") {
 
       # Editors (Cursor, Zed, Neovim, Antigravity are in programs.nix).
       vscode
-      windsurf
+      devin-desktop
 
       # DB / security.
       burpsuite
       sqlitebrowser
-      sqlitestudio
+      letos
       sqlite
 
       # CLI utilities (jq is already in programs.nix; poppler/tesseract power the imozuru skill).

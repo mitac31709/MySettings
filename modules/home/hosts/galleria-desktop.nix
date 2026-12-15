@@ -231,7 +231,7 @@ lib.mkIf (flakeTarget == "galleria") {
     freetube
     spotify
     hydrus
-    youtube-music
+    pear-desktop
 
     # Productivity / communication / utilities.
     obsidian
