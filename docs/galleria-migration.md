@@ -6,9 +6,9 @@ Windows 11 デスクトップ **`GALLERIA_MITAC`** を、新しい NixOS ホス�
 
 > **最重要の警告（先に読む）**
 >
-> 1. **Disk 3（SUNEAST SE800 128GB NVMe）はフォーマット前に必ず中身を確認すること。** 200 MiB の ESP と 約119 GiB の非 Windows パーティションがあり、既存 Linux 構成が入っている可能性が高いです（詳細は [1.4](#14-ストレージ全-5-台の物理ディスク)）。
+> 1. **Disk 3（SUNEAST SE800 128GB NVMe）はフォーマット前に必ず中身を確認すること。** 実測では 200 MiB の空 ESP と約 119 GiB の Apple APFS 孤児パーティションがあり（UEFI OpenCore エントリはなし）、フォーマット時にすべて消去されます（詳細は [1.4](#14-ストレージ全-5-台の物理ディスク)）。
 > 2. **NTFS のデータディスク（D: / E: / F:）は、Windows の「高速スタートアップ」を無効にしてから Linux 側で読み書きすること。** 有効なままマウントすると、次回 Windows 起動時にファイルシステムの不整合を起こすおそれがあります。
-> 3. **Secure Boot は初回は OFF** にして導入し、署名まわり（Lanzaboote 等）は後から検討します。Windows 側が Secure Boot ON だったことと混同しないでください。
+> 3. **初回導入時は UEFI Secure Boot を Disabled（または Setup Mode）にすること。** 本構成は Limine ネイティブ Secure Boot（`sbctl`）を有効化済みですが、工場出荷の `Enabled + User Mode`（Microsoft PK のみ）では未登録の自署名 `BOOTX64.EFI` が拒否されます。初回起動後に [3.2.1](#321-uefi-セキュアブートの鍵登録windows-11--vanguard-共存) で鍵を登録して有効化します。
 
 ---
 
@@ -33,7 +33,7 @@ Windows 11 デスクトップ **`GALLERIA_MITAC`** を、新しい NixOS ホス�
 
 | 項目 | 内容 | Linux / NixOS 対応 |
 |------|------|-------------------|
-| マザーボード | ASUS `PRIME B760M-AJ D4`（SMBIOS 1836、UEFI、Secure Boot ON、TPM 2.0） | 標準ドライバで動作。Secure Boot は初回導入時は OFF にする（[3.1](#31-bios-設定)）。TPM 2.0 はこの flake では使わない |
+| マザーボード | ASUS `PRIME B760M-AJ D4`（SMBIOS 1836、UEFI、Secure Boot ON、TPM 2.0） | 標準ドライバで動作。初回導入時は Secure Boot を Disabled/Setup Mode にし、起動確認後に `sbctl` で登録する（[3.1](#31-bios-設定)・[3.2.1](#321-uefi-セキュアブートの鍵登録windows-11--vanguard-共存)）。NixOS 側では TPM 2.0 を使わないが、Windows 側で BitLocker が有効な場合は鍵変更が TPM PCR に影響する |
 | CPU | Intel Core i5-14400F（10C/16T、6P+4E ハイブリッド、**iGPU なし**） | `intel_pstate` 等で標準動作。**iGPU が無いため VA-API / Quick Sync のホスト側エンコードは使えない**。Parsec / Sunshine のホスト配信は NVIDIA GPU の NVENC を使うこと |
 | RAM | 32 GiB DDR4-3200（2×16 GiB Samsung） | 問題なし。ローカル LLM の KV キャッシュやコンテナに十分な容量 |
 
@@ -107,15 +107,15 @@ Windows 側の表示構成は次のとおりです。スケールは Windows の
 | Disk 0 | SOLIDIGM 1TB NVMe | Windows 11 の `C:` | **そのまま残す（デュアルブート用）**。NixOS 側は触れない |
 | Disk 1 | TOSHIBA DT02ABA400 4TB SATA HDD | `D:`（NTFS、データ用） | NTFS のままマウントしてデータ置き場に。20 分スピンダウン（`hdparm -S 240`）は Linux 側でも維持する |
 | Disk 2 | WD_BLACK SN770 2TB NVMe | `E:`（NTFS、ゲーム & AI モデル） | NTFS のままマウント。ゲームライブラリと AI モデル置き場（128 GB SSD を圧迫させない） |
-| **Disk 3** | **SUNEAST SE800 128GB NVMe**（シリアル `2C3E_BFFF_F000_064F.`） | **NixOS 専用に増設した SSD** | **NixOS インストール先**。**1 GiB ESP (`NIXOS-ESP`) + 残り約 118 GiB Btrfs (`compress=zstd,noatime`)** で構成（[3.2](#32-インストール先ディスクdisk-3-suneast-se800-128gbの作成)） |
+| **Disk 3** | **SUNEAST SE800 128GB NVMe**（NVMe シリアル `HG202308201615` / WWN `eui.2c3ebffff000064f` / Windows `iaStorVD`: `2C3E_BFFF_F000_064F.`） | **NixOS 専用に増設した SSD** | **NixOS インストール先**。**1 GiB ESP (`NIXOS-ESP`) + 残り約 118 GiB Btrfs (`compress=zstd:1,noatime`)** で構成（[3.2](#32-インストール先ディスクdisk-3-suneast-se800-128gbの作成)） |
 | Disk 4 | BUFFALO HD-LCU3 3TB USB HDD | `F:`（NTFS、バックアップ） | USB 接続の NTFS としてマウント。バックアップの受け渡し用。常時マウントではなく必要時マウントでも可 |
 
 #### Disk 3（SUNEAST SE800 128GB NVMe）への導入ポイント
 
 - **既存 200 MiB ESP は 1 GiB へ作り直す**: 初期状態の 200 MiB ESP では、NVIDIA ドライバ込みの initrd と Limine の複数世代（4 世代程度）で `/boot` が満杯になります。新規導入時に **1 GiB (`1024 MiB`) の FAT32 ESP** を切り直すのが安全です。
 - **ルートは Btrfs (`compress=zstd,noatime`) を推奨**: 128 GB SSD に対して CUDA / DaVinci Resolve / Blender / Android Studio 等を含む構成では、zstd 圧縮により `/nix/store` の実使用量を約 30〜40% 削減できます。`fileSystems` に `btrfs` が含まれると `modules/nixos/core/default.nix` が自動で `services.btrfs.autoScrub` と `compsize` を有効にします。
-- **128 GB 向けの世代・GC 上限**: `hosts/galleria/default.nix` で `boot.loader.limine.maxGenerations = 8`、`nix.gc.options = "--delete-older-than 3d"`、`min-free = 5 GiB` / `max-free = 15 GiB` を設定済みです。ゲームや AI モデル（`E:\lmstudio` / `E:\exl3-models` / `E:\ComfyUIRes`）は `D:` / `E:` 側に置いたままにしてください。
-- **Windows 11（Disk 0）との安全なデュアルブート**: Limine は `efiInstallAsRemovable = true` / `canTouchEfiVariables = false` で Disk 3 自身の ESP（`/EFI/BOOT/BOOTX64.EFI`）に入るため、Disk 0 の Windows Boot Manager を一切書き換えません。ASUS マザーボードの起動メニュー（`F8`）または UEFI のブート優先順位で切り替えられます。
+- **128 GB 向けの世代・GC 上限**: `hosts/galleria/default.nix` で `boot.loader.limine.maxGenerations = 8`、`nix.gc.options = "--delete-older-than 3d"`、`min-free = 16 GiB` / `max-free = 24 GiB` を設定済みです（NVIDIA 12 GiB VRAM の `/var/tmp` S3 ダンプ余白込み）。実測試算では 1 世代あたり Btrfs 圧縮後 約 36〜49 GiB のため、常用は 2〜3 世代想定とし、ゲーム・AI モデル（`E:\lmstudio` / `E:\exl3-models` / `E:\ComfyUIRes`）・Android SDK・17.5 GiB のモリサワフォント一式・大規模 Docker イメージは 128 GB SSD に丸ごと置かない運用が前提です。
+- **Windows 11（Disk 0）との安全なデュアルブート**: Limine は `efiInstallAsRemovable = true` / `canTouchEfiVariables = false` で Disk 3 自身の ESP（`/EFI/BOOT/BOOTX64.EFI`）に入り、Disk 0 の Windows Boot Manager を一切書き換えません。一方で NVRAM ブートエントリも自動作成しないため、インストール直後に `efibootmgr` で Disk 3 向けのエントリを 1 回作成し、ASUS の起動メニュー（`F8`）または UEFI ブート順序で Windows と切り替えます（Limine の `extraEntries` による Windows チェインロードは未設定）。
 
 #### Intel RST VMD について
 
@@ -263,18 +263,25 @@ Windows 側の表示構成は次のとおりです。スケールは Windows の
 
 インストール前に UEFI（BIOS）で次を確認・設定します。
 
-1. **Secure Boot は初回導入の間は OFF にし、NixOS 起動確認後に Limine ネイティブ Secure Boot（`sbctl`）で有効化する。** 本構成では `hosts/galleria/default.nix` 側で `boot.loader.limine.secureBoot`（`autoGenerateKeys = true` / `enrollConfig = true` / `panicOnChecksumMismatch = true`）を有効化済みです。初回インストール時に `/var/lib/sbctl/keys` が自動生成され Limine と `limine.conf` の BLAKE2B チェックサムが署名されます。初回起動を確認した後、[3.2.1](#321-uefi-セキュアブートの鍵登録windows-11--vanguard-共存) の手順で BIOS を Setup Mode にして `sudo sbctl enroll-keys --microsoft --firmware-builtin` を実行すれば、Disk 0 の Windows 11 / Riot Vanguard と共存したまま Secure Boot を ON にできます。
+1. **Secure Boot の状態を確認する（初回導入時は Disabled または Setup Mode にする）。** 本構成では `hosts/galleria/default.nix` で `boot.loader.limine.secureBoot = { enable = true; autoGenerateKeys = true; }` および `boot.loader.limine` 直下の `enrollConfig = true` / `panicOnChecksumMismatch = true` / `validateChecksums = true` を有効化済みです。初回インストール時に `/var/lib/sbctl/keys` が自動生成され Limine と `limine.conf` の BLAKE2B チェックサムが署名されますが、鍵の UEFI 登録（enroll）は自動で行いません。
+
+   | BIOS の Secure Boot 状態 | 自署名 Limine (`BOOTX64.EFI`) の起動 | 用途 |
+   |---|---|---|
+   | **Disabled**（一時 OFF） | 起動可 | 初回インストール・初回動作確認 |
+   | **Setup Mode**（Clear Secure Boot Keys 直後、PK なし） | 起動可 | `sbctl enroll-keys` の実行時 |
+   | **Enabled + User Mode**（工場出荷の Microsoft PK のみ） | **起動不可（Security Violation）** | `sbctl enroll-keys` 完了前には使えない |
+   | **Enabled + User Mode**（`sbctl` で鍵登録済み） | 起動可（Windows 11 も起動可） | 本番運用状態（[3.2.1](#321-uefi-セキュアブートの鍵登録windows-11--vanguard-共存) 完了後） |
 2. **VMD の状態を確認する。** NVMe が `vmd` モジュール込みで見えるかは Live USB の `lsblk` で確認します（[1.4](#14-ストレージ全-5-台の物理ディスク)）。見えない場合は BIOS で AHCI 切り替えを検討しますが、Windows を残す場合は影響を確認してください。
 3. **WoL（S5 でも起動）を維持する。** Realtek 2.5GbE の Wake-on-LAN を有効にしておき、シャットダウン状態から起動できることを導入後に確認します（[1.5](#15-ネットワーク--bluetooth--周辺機器)）。
 4. **起動順序**: インストール用 USB を最優先にし、完了後に NixOS の入ったディスクへ戻します。Windows を残す場合は Windows Boot Manager も起動順序に残しておきます。
 
 ### 3.2 インストール先ディスク（Disk 3: SUNEAST SE800 128GB）の作成
 
-NixOS は増設した **Disk 3（`SUNEAST SE800 NVME 128GB`、シリアル `2C3E_BFFF_F000_064F.`）** にインストールします。他ディスク（Disk 0 Windows / Disk 1 D: / Disk 2 E: / Disk 4 F:）を誤ってフォーマットしないよう、必ず **MODEL と SERIAL** で対象デバイスを特定してください。
+NixOS は増設した **Disk 3（`SUNEAST SE800 NVME 128GB`、NVMe シリアル `HG202308201615` / WWN `eui.2c3ebffff000064f` / Windows `iaStorVD` 表記 `2C3E_BFFF_F000_064F.`）** にインストールします。他ディスク（Disk 0 Windows / Disk 1 D: / Disk 2 E: / Disk 4 F:）を誤ってフォーマットしないよう、必ず **MODEL と SERIAL/WWN** で対象デバイスを特定してください。
 
 #### 推奨: 専用インストーラスクリプトを使う（`scripts/install-galleria-nixos.sh`）
 
-NixOS Live USB（UEFI 起動）からこのリポジトリを取得し、専用スクリプトを実行すると、シリアル番号 `2C3E_BFFF_F000_064F` + 容量 (~128 GiB) の厳密チェックを行ったうえで以下を一括実行します。
+NixOS Live USB（UEFI 起動）からこのリポジトリを取得し、専用スクリプトを実行すると、`lsblk --json` + `jq` でシリアル/WWN（`HG202308201615` / `eui.2c3ebffff000064f` / `2C3E_BFFF_F000_064F`）+ モデル (`SUNEAST`) + 容量 (100〜140 GiB) の厳密チェックを行ったうえで以下を一括実行します。
 
 - GPT 初期化: 1 GiB FAT32 ESP (`NIXOS-ESP`) + 残り Btrfs (`nixos`)
 - Btrfs サブボリューム作成: `@` (`/`)、`@home` (`/home`)、`@nix` (`/nix`)、`@var-log` (`/var/log`)、すべて `compress=zstd:1,noatime,discard=async,space_cache=v2`
@@ -329,45 +336,48 @@ sudo mkdir -p /mnt/var/lib/docker /mnt/var/lib/libvirt/images
 sudo chattr +C /mnt/var/lib/docker /mnt/var/lib/libvirt/images
 ```
 
-### 3.2.1 UEFI セキュアブートの鍵登録（Windows 11 / Vanguard 共存）
+### 3.2.1 UEFI ブート登録とセキュアブートの鍵登録（Windows 11 共存）
 
-NixOS の初回起動を確認したら、以下の 3 ステップで UEFI Secure Boot を有効化します（Disk 0 の Windows 11・Riot Vanguard・RTX 4070 SUPER Option ROM を壊さないよう、`--microsoft --firmware-builtin` が必須です）。
+NixOS インストール直後の UEFI エントリ登録と、初回起動後の Secure Boot 有効化手順です（Disk 0 の Windows 11 や RTX 4070 SUPER Option ROM を壊さないよう、`--microsoft --firmware-builtin` を指定します）。
 
-1. **初回起動直後の鍵生成確認**:
+0. **（事前必須・Windows 側確認）BitLocker 状態の確認**:
+   - Windows 管理者 PowerShell で `manage-bde -status` を実行します（2026-12-15 実測時点では全ドライブ無効 / 0% でした）。
+   - もし今後 BitLocker / デバイス暗号化が有効になっていた場合は、Secure Boot 鍵変更で TPM PCR[4]/PCR[7] が変化し回復キー入力を求められるため、事前に回復キーを控えたうえで `manage-bde -protectors -disable C:` で一時停止し、両 OS 起動確認後に再開してください。
+1. **（Live USB 上）UEFI NVRAM ブートエントリの作成**:
+   `efiInstallAsRemovable = true` は NVRAM にエントリを自動登録しないため、Disk 3 のデバイス名を確認して 1 回だけ登録します:
+   ```bash
+   sudo efibootmgr -c -d /dev/nvmeXn1 -p 1 -L "NixOS (Limine)" -l '\EFI\BOOT\BOOTX64.EFI'
+   ```
+2. **初回起動直後の鍵生成確認（Secure Boot = Disabled または Setup Mode で起動）**:
    ```bash
    sudo sbctl status
    sudo sbctl verify
    ```
    `/var/lib/sbctl/keys` が作成され、`/boot/EFI/BOOT/BOOTX64.EFI` 等が署名済みであることを確認します。
-2. **ASUS BIOS で Setup Mode へ移行**:
+3. **ASUS BIOS で Setup Mode へ移行**:
    - 再起動して UEFI BIOS（`Del` / `F2`）を開く
    - `Boot` → `Secure Boot` → `OS Type` を `Windows UEFI mode` に設定
    - `Key Management` → `Clear Secure Boot Keys` を実行（UEFI が **Setup Mode** になる）
    - 保存して再起動し、NixOS を起動する
-3. **鍵の登録と Secure Boot 有効化**:
+4. **鍵の登録と Secure Boot 有効化**:
    ```bash
    sudo sbctl enroll-keys --microsoft --firmware-builtin
    rebuild galleria
    sudo sbctl verify
    ```
    再起動して BIOS で Secure Boot が `Enabled / User Mode` になっていることを確認し、NixOS と Windows 11 の両方が起動することを確かめます。最後に NixOS 側で `sudo sbctl status` が `Secure Boot: Enabled` / `Setup Mode: Disabled` になっていれば完了です。
+5. **（復旧メモ）`panicOnChecksumMismatch` で Limine が停止した場合**:
+   カーネル更新の途中中断などで `limine.conf` と `BOOTX64.EFI` 内のチェックサムが食い違った場合は、NixOS Live USB（Secure Boot 一時 Disabled）から Disk 3 のサブボリュームと `/boot` を `/mnt` へマウントし、`nixos-enter --root /mnt` または再インストール手順で `nixos-rebuild boot --flake .#galleria` を実行して再署名・再 enroll してください。
 
-### 3.3 `hardware-configuration.nix` の差し替えと初回ビルド
+### 3.3 `hardware-configuration.nix` の反映と初回ビルド
 
-実機の UUID をこのリポジトリに取り込む手順は vaio / chromebook と同じです。対象は `galleria` に読み替えてください。
+- **専用インストーラ (`scripts/install-galleria-nixos.sh`) を使った場合**:
+  Btrfs サブボリュームオプション（`compress=zstd:1,noatime,discard=async,space_cache=v2`）・実 UUID・`vmd` をマージ済みの `hosts/galleria/hardware-configuration.nix` が生成され、`nixos-install` まで完了しています。**ここで `nixos-generate-config` を素で上書きしないでください。** 初回ログイン後、`~/MySettings` で生成済み `hosts/galleria/hardware-configuration.nix` の差分を確認して Git にコミットしておきます。
+- **手動パーティション作成（インストーラ未使用）時の代替手順**:
+  Live USB 上で `/mnt` にマウントした状態から `nixos-generate-config --root /mnt --show-hardware-config` を参照し、既存の `hosts/galleria/hardware-configuration.nix` の UUID と `boot.initrd.availableKernelModules`（`vmd` を必ず残す）だけを更新したうえで `nixos-install --root /mnt --flake .#galleria` を実行します。
 
 ```bash
-# 1) 実機のハードウェア設定を生成して差し替える
-sudo nixos-generate-config --show-hardware-config > hosts/galleria/hardware-configuration.nix
-
-#    生成時に boot.initrd.availableKernelModules へ vmd が入っているか確認する
-#    （Intel RST VMD 経由の NVMe を initrd で認識するために必要。なければ手で追加）
-
-# 2) flake を適用する（Hiragino OTF を既に配置済みなら --impure を付ける）
-sudo NIX_CONFIG='experimental-features = nix-command flakes' \
-  nixos-rebuild switch --flake .#galleria
-
-# または Home Manager 適用後なら、どのディレクトリからでも:
+# NixOS 初回起動後（通常運用時）の再適用コマンド:
 rebuild galleria
 ```
 
@@ -391,21 +401,25 @@ lsblk -f
 ```
 
 ```nix
-# hosts/galleria/default.nix またはホストモジュール側の宣言例（UUID は実機のものに差し替え）
+# hosts/galleria/hardware-configuration.nix の宣言例
+# （NTFS の UUID はハイフン無しの 16 桁 hex — 必ず `sudo blkid` の実測値に差し替え）
 fileSystems."/mnt/data-d" = {
-  device = "UUID=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx";  # D:（DT02ABA400 4TB）
+  device = "/dev/disk/by-uuid/<D-NTFS-UUID>"; # D:（DT02ABA400 4TB）
   fsType = "ntfs3";
-  options = [ "uid=1000" "gid=100" "umask=022" "noatime" ];
+  options = [ "uid=1000" "gid=100" "umask=022" "noatime" "nofail" "windows_names" "iocharset=utf8" "prealloc" ];
 };
 fileSystems."/mnt/games-ai" = {
-  device = "UUID=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx";  # E:（SN770 2TB）
+  device = "/dev/disk/by-uuid/<E-NTFS-UUID>"; # E:（SN770 2TB）
   fsType = "ntfs3";
-  options = [ "uid=1000" "gid=100" "umask=022" "noatime" ];
+  options = [ "uid=1000" "gid=100" "umask=022" "noatime" "nofail" "windows_names" "iocharset=utf8" ];
 };
 fileSystems."/mnt/backup-f" = {
-  device = "UUID=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx";  # F:（BUFFALO HD-LCU3 3TB USB）
+  device = "/dev/disk/by-uuid/<F-NTFS-UUID>"; # F:（BUFFALO HD-LCU3 3TB USB）
   fsType = "ntfs3";
-  options = [ "uid=1000" "gid=100" "umask=022" "noatime" "nofail" ];
+  options = [
+    "uid=1000" "gid=100" "umask=022" "noatime" "nofail" "windows_names" "iocharset=utf8"
+    "x-systemd.automount" "x-systemd.idle-timeout=5min" "x-systemd.device-timeout=10s"
+  ];
 };
 ```
 
@@ -448,7 +462,7 @@ AI モデルは容量が大きいため、配置場所を先に決めてから�
 
 - 実行系は `galleria-ai-stack` を使います（llama.cpp / TabbyAPI 系の Linux 版）。モデルパスの設定はマウント先（`/mnt/games-ai/...`）かコピー先に合わせて書き換えてください。
 - **VRAM 12 GiB の制約（重要）**: LM Studio 相当のランタイムと TabbyAPI は **同時に起動しないでください**。どちらか一方だけを起動し、切り替えるときは先に止める運用にします。ComfyUI をGPU で動かすときも、LLM 側を止めてからにしてください。VRAM が足りないまま無理に同時起動すると OOM で落ちます。
-- NTFS 経由は読み込みが遅めで、メモリマップの都合でコピー扱いになる場合もあります。常用モデルは Linux ディスク（Disk 0 または Disk 3 を流用する場合）へコピーするのが無難です。
+- NTFS 経由は読み込みがやや遅くなる場合がありますが、Disk 0 は Windows 専用、Disk 3（128 GB）は OS/Nix store で容量が限られるため、原則として `E:`（`/mnt/games-ai`）から直接参照し、常用する小型モデルだけ容量に余裕を見て Linux 側へコピーしてください。
 
 ### 3.8 商用フォントのローカル配置
 
@@ -457,7 +471,7 @@ AI モデルは容量が大きいため、配置場所を先に決めてから�
 | フォント | 配置先 | 備考 |
 |----------|--------|------|
 | ヒラギノ OTF（Hiragino） | `~/.local/share/fonts/hiragino-otf/` | ディレクトリが存在すると `rebuild` が自動で `--impure` を付ける（`lib/machine.nix` の `hiraginoDir`） |
-| モリサワ / LETS（合計 約 17.9GB） | `~/.local/share/fonts/` 配下へ手動コピー | Git 追跡禁止。`.gitignore` 対象になる位置に置かないこと |
+| モリサワ / LETS（実測 5,507 ファイル / 17.46 GiB、うち `_0` 重複 3.0 GiB） | ライセンス条件を確認のうえ必要書体のみ `~/.local/share/fonts/` へ配置（128 GB SSD の `@home` に丸ごとコピーすると容量を圧迫するため選別推奨） | Git 追跡禁止。`~/MySettings` 配下に置かないこと |
 
 ```bash
 # 配置後の確認
