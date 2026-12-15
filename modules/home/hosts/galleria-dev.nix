@@ -103,6 +103,7 @@ let
     {
       key = "ctrl+l";
       command = "expandLineSelection";
+      when = "editorTextFocus";
     }
   ];
 
