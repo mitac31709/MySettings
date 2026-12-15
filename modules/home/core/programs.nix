@@ -96,6 +96,8 @@ in
         name = "mitac";
         inherit email;
       };
+      # `git pull` で origin/main を取り込むとき、マージコミットを作らずにリベースする。
+      pull.rebase = true;
       # Origin CLI credential helper (also mirrored by `origin login` in ~/.gitconfig).
       credential = {
         "https://origin.cursor.com".helper = [
