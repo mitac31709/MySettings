@@ -36,6 +36,11 @@
   services.tailscale.extraUpFlags = [ "--advertise-exit-node" ];
   services.tailscale.extraSetFlags = [ "--advertise-exit-node" ];
 
+  # Disable Cloudflare WARP on this desktop exit node: on Windows GALLERIA_MITAC,
+  # always-on WARP hijacks DNS (127.0.2.2/3) and blocks Tailscale's controlplane
+  # sync (Self.Online=False).
+  services.cloudflare-warp.enable = lib.mkForce false;
+
   # Wake-on-LAN + disable EEE (Energy-Efficient Ethernet) on the Realtek
   # Gaming 2.5GbE (10EC:8125). Realtek r8169 EEE is notorious for intermittent
   # link drops/resets on 2.5G switches; ACTION=="add|change" keeps it sticky
