@@ -166,10 +166,11 @@ def items(feed_bytes: bytes) -> list[dict]:
     defusedxml を使うのが定石だが入っていない（新しく入れるのは確認が要る）。
     ふつうの RSS / Atom は DOCTYPE を使わないので、弾いて困ることはまず無い。
     """
-    # 宣言は根の要素より前にしか置けない。本文（HTML の記事を CDATA で含むもの）に
-    # 「<!DOCTYPE html>」が書かれていても弾かないよう、根の前だけを見る。
-    root_at = re.search(rb"<(rss|feed|rdf:RDF)\b", feed_bytes)
-    prolog = feed_bytes[: root_at.start()] if root_at else feed_bytes
+    # 宣言は根の要素より前にしか置けない。コメント内の偽 `<rss` で前段検査を
+    # 迂回されないよう、XML コメントを除いてから根の開始位置を探す。
+    no_comments = re.sub(rb"<!--.*?-->", b"", feed_bytes, flags=re.S)
+    root_at = re.search(rb"<(rss|feed|rdf:RDF)\b", no_comments)
+    prolog = no_comments[: root_at.start()] if root_at else no_comments
     if re.search(rb"<!(DOCTYPE|ENTITY)", prolog, re.I):
         raise ValueError("DOCTYPE か ENTITY を含むフィードは読まない")
     root = ET.fromstring(feed_bytes)
