@@ -20,12 +20,13 @@
   };
 
   # core/default.nix enables systemd-oomd aggressively for the 8 GiB Chromebook.
-  # On a 32 GiB desktop running local LLMs / CUDA builds, keep root/system slices
-  # off and protect nix-daemon from premature oomd kills (keyd SysRq-f remains
-  # available as manual escape hatch).
+  # On a 32 GiB desktop running local LLMs / CUDA builds, disable oomd across
+  # root, system, and user slices and protect nix-daemon from premature kills
+  # (keyd SysRq-f remains available as manual escape hatch).
   systemd.oomd = {
     enableRootSlice = lib.mkForce false;
     enableSystemSlice = lib.mkForce false;
+    enableUserSlices = lib.mkForce false;
   };
   systemd.services.nix-daemon.serviceConfig.ManagedOOMPreference = "avoid";
 
