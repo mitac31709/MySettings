@@ -30,11 +30,18 @@
     "mitac"
   ];
 
-  # Tailscale exit node: the list-typed flags merge with core/default.nix's
-  # "--operator=mitac" (both extraUpFlags and extraSetFlags concatenate).
+  # Tailscale exit node + home LAN subnet router (matching live Windows
+  # AdvertiseRoutes = 0.0.0.0/0, ::/0, 192.168.1.0/24 and shell.nix ts-home-routes).
+  # List-typed flags merge with core/default.nix's "--operator=mitac".
   services.tailscale.useRoutingFeatures = "both";
-  services.tailscale.extraUpFlags = [ "--advertise-exit-node" ];
-  services.tailscale.extraSetFlags = [ "--advertise-exit-node" ];
+  services.tailscale.extraUpFlags = [
+    "--advertise-exit-node"
+    "--advertise-routes=192.168.1.0/24"
+  ];
+  services.tailscale.extraSetFlags = [
+    "--advertise-exit-node"
+    "--advertise-routes=192.168.1.0/24"
+  ];
 
   # Disable Cloudflare WARP on this desktop exit node: on Windows GALLERIA_MITAC,
   # always-on WARP hijacks DNS (127.0.2.2/3) and blocks Tailscale's controlplane
