@@ -122,3 +122,28 @@ func TestSyncFileSkipsSymlink(t *testing.T) {
 		t.Fatalf("symlink target was modified: %s", raw)
 	}
 }
+
+func TestRunContinuesAfterFileError(t *testing.T) {
+	dir := t.TempDir()
+	broken := filepath.Join(dir, "broken.json")
+	if err := os.WriteFile(broken, []byte(`{not valid json`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	good := filepath.Join(dir, "good.json")
+
+	err := run([]string{broken, `{"a":1}`, good, `{"b":2}`})
+	if err == nil {
+		t.Fatal("expected error for broken file, got nil")
+	}
+	raw, readErr := os.ReadFile(good)
+	if readErr != nil {
+		t.Fatalf("expected subsequent file to be synced despite earlier error: %v", readErr)
+	}
+	obj, decErr := decodeObject(raw)
+	if decErr != nil {
+		t.Fatal(decErr)
+	}
+	if obj["b"].(interface{ String() string }).String() != "2" {
+		t.Fatalf("unexpected good.json content: %#v", obj)
+	}
+}

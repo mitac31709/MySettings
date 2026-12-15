@@ -221,16 +221,18 @@ func run(args []string) error {
 	if len(args) == 0 || len(args)%2 != 0 {
 		return errors.New("usage: jsonc-merge <path> <overlay-json> [...]")
 	}
+	var errs []error
 	for i := 0; i < len(args); i += 2 {
 		overlay, err := decodeObject([]byte(args[i+1]))
 		if err != nil {
-			return fmt.Errorf("parse overlay for %s: %w", args[i], err)
+			errs = append(errs, fmt.Errorf("parse overlay for %s: %w", args[i], err))
+			continue
 		}
 		if err := syncFile(args[i], overlay); err != nil {
-			return err
+			errs = append(errs, err)
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 func main() {
