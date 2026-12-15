@@ -64,6 +64,7 @@ let
     name = "galleria-sync-ai-config";
     runtimeInputs = [
       pkgs.coreutils
+      pkgs.gawk
       pkgs.gnugrep
       pkgs.jsonc-merge
     ];
@@ -82,11 +83,12 @@ let
       if [[ ! -L "$codex_config" ]]; then
         mkdir -p "$(dirname "$codex_config")"
         touch "$codex_config"
+        root_toml="$(awk '/^[[:space:]]*\[/{exit} {print}' "$codex_config")"
         header=""
-        if ! grep -qE '^[[:space:]]*model[[:space:]]*=' "$codex_config"; then
+        if ! printf '%s\n' "$root_toml" | grep -qE '^[[:space:]]*model[[:space:]]*='; then
           header+=$'model = "gpt-6.1-sol"\n'
         fi
-        if ! grep -qE '^[[:space:]]*model_reasoning_effort[[:space:]]*=' "$codex_config"; then
+        if ! printf '%s\n' "$root_toml" | grep -qE '^[[:space:]]*model_reasoning_effort[[:space:]]*='; then
           header+=$'model_reasoning_effort = "high"\n'
         fi
         if [[ -n "$header" ]]; then
