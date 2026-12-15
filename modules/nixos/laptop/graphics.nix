@@ -6,10 +6,13 @@
   # Keep redistributable firmware from modules/nixos/core/default.nix and add SOF here.
   hardware.firmware = [ pkgs.sof-firmware ];
 
-  # Ice Lake eDP (VAIO) previously hit `i915_flip` GPU hangs with PSR/DC enabled.
-  # Testing kernel 6.18+ defaults (both PSR and DC5/DC6 enabled) so the SoC can
-  # enter DC6 and Package C6-C10 at idle. If flip hangs / fake iowait return,
-  # re-add `boot.kernelParams = [ "i915.enable_psr=0" ];` (and `enable_dc=0` if needed).
+  # Ice Lake eDP (VAIO): PSR and display DC states (DC5/DC6) cause `i915_flip`
+  # stalls / page-flip delays (lock screen input/render stall after resume and
+  # overall UI lag) even on kernel 6.18+. Keep both disabled.
+  boot.kernelParams = [
+    "i915.enable_psr=0"
+    "i915.enable_dc=0"
+  ];
 
   # Intel iGPU (8th+ gen / Iris Xe / Core Ultra): VA-API for Parsec's
   # FFMPEG hardware encode/decode. Without intel-media-driver there is no

@@ -96,14 +96,11 @@ in
     "vm.dirty_writeback_centisecs" = 1500;
   };
 
-  # Enable PCIe ASPM powersave system-wide (devices with link quirks, e.g. VAIO
-  # AX200, override their own link ASPM via udev).
-  boot.kernelParams = [ "pcie_aspm.policy=powersave" ];
-
-  # Allow Intel Wi-Fi radio to sleep between beacons (paired with iwlmvm power_scheme=2)
-  # and power down the HDA audio codec 1s after playback stops.
+  # Power down the HDA audio codec 1s after playback stops.
+  # Note: avoid `pcie_aspm.policy=powersave` and `iwlwifi power_save=1` —
+  # on VAIO (AX200 / Ice Lake) they trigger missed beacons / auth timeouts and
+  # wake latency regressions.
   boot.extraModprobeConfig = ''
-    options iwlwifi power_save=1
     options snd_hda_intel power_save=1
   '';
 

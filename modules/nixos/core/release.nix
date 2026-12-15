@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "capsomnia-fast-build" ];
+  system.nixos.tags = [ "fix-lock-and-perf" ];
 }

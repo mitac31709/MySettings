@@ -346,13 +346,14 @@ let
     printf '%s %s%%' "$icon" "$cap"
   '';
   lockMediaCmd = pkgs.writeShellScript "hyprlock-media" ''
-    status="$(${pkgs.playerctl}/bin/playerctl status 2>/dev/null || true)"
+    line="$(${pkgs.coreutils}/bin/timeout 1s ${pkgs.playerctl}/bin/playerctl metadata --format '{{status}}	{{artist}} - {{title}}' 2>/dev/null || true)"
+    [ -n "$line" ] || exit 0
+    IFS=$'\t' read -r status meta <<< "$line"
     case "$status" in
       Playing) icon="󰎈" ;;
       Paused) icon="󰏤" ;;
       *) exit 0 ;;
     esac
-    meta="$(${pkgs.playerctl}/bin/playerctl metadata --format '{{artist}} - {{title}}' 2>/dev/null || true)"
     meta="''${meta# - }"
     meta="''${meta% - }"
     [ -n "$meta" ] || exit 0
@@ -362,7 +363,7 @@ let
     printf '%s %s' "$icon" "$meta"
   '';
   lockStatusCmd = pkgs.writeShellScript "hyprlock-status" ''
-    ssid="$(${pkgs.networkmanager}/bin/nmcli -t -f TYPE,NAME connection show --active 2>/dev/null | ${pkgs.gnugrep}/bin/grep '^802-11-wireless:' | ${pkgs.coreutils}/bin/head -n1 | ${pkgs.coreutils}/bin/cut -d: -f2- || true)"
+    ssid="$(${pkgs.coreutils}/bin/timeout 1s ${pkgs.networkmanager}/bin/nmcli -t -f TYPE,NAME connection show --active 2>/dev/null | ${pkgs.gnugrep}/bin/grep '^802-11-wireless:' | ${pkgs.coreutils}/bin/head -n1 | ${pkgs.coreutils}/bin/cut -d: -f2- || true)"
     if [ -n "$ssid" ]; then
       printf '%s · %s  󰖩 %s' "${config.home.username}" "${flakeTarget}" "$ssid"
     else

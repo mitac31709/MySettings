@@ -51,20 +51,19 @@ in
     fi
   '';
 
-  # Intel Wi-Fi 6 AX200 [8086:2723] hits PCIe AER BadTLP correctable errors
-  # with L1 sub-states / ClkPM enabled on this Ice Lake root port. Keep L1.1/L1.2
-  # and ClkPM disabled, while allowing base L1 ASPM so the link can sleep enough
-  # for Package C6+ (re-add `ATTR{link/l1_aspm}="0"` if AER BadTLP returns).
+  # Intel Wi-Fi 6 AX200 [8086:2723] hits PCIe AER BadTLP errors and Wi-Fi
+  # beacon/auth instability with L1 ASPM / ClkPM enabled on this Ice Lake root
+  # port. Keep L1/L1.1/L1.2 and ClkPM disabled for this device.
   # Also enable Runtime PM for idle-hungry onboard devices that default to `on`:
   # - Realtek RTL8111/8168 Ethernet [10ec:8168] (suspends when unplugged)
-  # - Intel Ice Lake xHCI controller [8086:34ed] (suspends when USB devices sleep)
-  # - ELAN Fingerprint sensor [04f3:0c46] (wakes on touch/auth)
+  # - ELAN Fingerprint sensor [04f3:0c46] (unused, safe to suspend)
+  # Leave Ice Lake xHCI [8086:34ed] at default `on` to avoid USB/Bluetooth wake lag.
   services.udev.extraRules = ''
     ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x8086", ATTR{device}=="0x2723", TEST=="link/l1_2_aspm", ATTR{link/l1_2_aspm}="0"
     ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x8086", ATTR{device}=="0x2723", TEST=="link/l1_1_aspm", ATTR{link/l1_1_aspm}="0"
+    ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x8086", ATTR{device}=="0x2723", TEST=="link/l1_aspm", ATTR{link/l1_aspm}="0"
     ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x8086", ATTR{device}=="0x2723", TEST=="link/clkpm", ATTR{link/clkpm}="0"
     ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x10ec", ATTR{device}=="0x8168", TEST=="power/control", ATTR{power/control}="auto"
-    ACTION=="add", SUBSYSTEM=="pci", ATTR{vendor}=="0x8086", ATTR{device}=="0x34ed", TEST=="power/control", ATTR{power/control}="auto"
     ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="04f3", ATTR{idProduct}=="0c46", TEST=="power/control", ATTR{power/control}="auto"
   '';
 }
