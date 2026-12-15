@@ -16,6 +16,9 @@
     gamescope
     mangohud
     protontricks
+    winetricks
+    umu-launcher
+    protonplus
     heroic
     lutris
     modrinth-app

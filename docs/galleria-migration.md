@@ -216,10 +216,11 @@ Windows 側の表示構成は次のとおりです。スケールは Windows の
 
 | Windows 側 | NixOS 側 | 分類 | 備考 |
 |------------|----------|------|------|
-| Steam | Steam（`programs.steam.enable`） | ◎ | `E:` のライブラリをそのまま参照できる場合がある（[3.4](#34-ntfs-データディスク-dmef-のマウント)） |
+| Steam | Steam（`programs.steam.enable` + `proton-ge-bin`） | ◎ | `E:` のライブラリをそのまま参照できる場合がある（[3.4](#34-ntfs-データディスク-dmef-のマウント)）。ただし Wine Prefix（`compatdata`）は Linux 側（Btrfs）に置くこと |
 | Heroic Games Launcher（Epic / GOG） | Heroic（Linux 版） | ◎ | |
 | Modrinth（Minecraft ランチャー） | Modrinth App（Linux 版） | ◎ | |
-| Riot Vanguard 系（LoL 等）、HoYoverse / Yostar / DMM / Wargaming のランチャー | **動かない** | ✕ | アンチチート（Vanguard 等）が Linux / Proton をブロックする。遊ぶタイトルがあれば Windows デュアルブートを残す |
+| 原神 / ゼンゼロ / エンドフィールド / ブルアカ JP PC 版 / Wargaming | Lutris / Heroic + `umu-launcher` + `protonplus`（GE-Proton / DW-Proton）+ `winetricks` | ○ | 公式サポート外だが動作報告あり（本体データは `E:` 参照可、Wine Prefix は必ず Linux 側へ配置）。アプデで一時的に起動不可になる場合やスタレ等は Disk 0 Windows 11 または `phone game` を併用 |
+| Riot Vanguard 系（LoL 等）、EAC v2 採用作（Fortnite 等）、DMM ランチャー | **標準 NixOS では非対応** | ✕ | カーネル AC / EAC v2（Epic 信頼 CA 署名必須）のため Disk 0 の Windows 11 デュアルブートで運用する |
 | iTunes / AltServer | 代替なし | ✕ | iOS 機器の管理は別手段（ファイル転送等） |
 | Parsec / Sunshine（ゲーム配信） | Sunshine（ホスト）+ Parsec（ゲスト） | ○ | [2.2](#22-リモート--vpn--同期) を参照 |
 
@@ -249,7 +250,7 @@ Windows 側の表示構成は次のとおりです。スケールは Windows の
 - **Cakewalk / Sonar**（DAW）
 - **Adobe Acrobat / Creative Cloud**
 - **Brother PC-Fax**（FAX 送信機能のみ。印刷・スキャンは可）
-- **アンチチート系ゲーム／ランチャー**: Riot Vanguard（League of Legends 等）、HoYoverse、Yostar、DMM、Wargaming の各ランチャー
+- **カーネル AC / EAC v2 系ゲーム**: Riot Vanguard（League of Legends 等）、EAC v2 必須タイトル（Fortnite 等）、DMM ランチャー（原神・ゼンゼロ・エンドフィールド・ブルアカ JP PC 版は `umu-launcher` + `protonplus` 経由で Linux 側起動も可だが公式サポート外）
 - **iTunes / AltServer**
 - **YukkuriMovieMaker v4**
 - **Lively Wallpaper**
