@@ -14,9 +14,10 @@ for i in range(2):
         'win = filter_period_intersect(win, filter_keyvals(afk, "status", ["not-afk"]));', 'RETURN = win;']}
     try:
         req = urllib.request.Request(API + "/query/", data=json.dumps(q).encode(), headers={"Content-Type": "application/json"})
-        res = json.load(urllib.request.urlopen(req, timeout=20))[0]
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            res = json.load(resp)[0]
     except Exception:
-        raise SystemExit(0)
+        continue
     evs = []
     for e in res:
         t = e["data"].get("title", "") or ""
@@ -28,5 +29,12 @@ for i in range(2):
                     "kind": kind, "app": e["data"].get("app", "")})
     name = day.strftime("%Y-%m-%d") + ".json"
     tmp = os.path.join(OUT, "." + name + ".tmp")
-    json.dump({"device": socket.gethostname(), "date": day.strftime("%Y-%m-%d"), "events": evs}, open(tmp, "w"), ensure_ascii=False)
+    payload = {
+        "device": socket.gethostname(),
+        "date": day.strftime("%Y-%m-%d"),
+        "exported_at": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
+        "events": evs,
+    }
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(payload, f, ensure_ascii=False)
     os.replace(tmp, os.path.join(OUT, name))
