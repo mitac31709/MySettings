@@ -122,18 +122,31 @@ let
           'or thrash. Stop one stack before starting another.'
       }
 
+      has_other_proc() {
+        local pattern="$1"
+        local line pid cmd
+        while IFS= read -r line; do
+          pid="''${line%% *}"
+          cmd="''${line#* }"
+          [[ -z "$pid" || "$pid" == "$$" || "$pid" == "$PPID" ]] && continue
+          [[ "$cmd" == *galleria-ai-stack* ]] && continue
+          return 0
+        done < <(pgrep -af "$pattern" 2>/dev/null || true)
+        return 1
+      }
+
       check_conflicts() {
         local running=""
-        if pgrep -f 'lmstudio|LM Studio' >/dev/null 2>&1; then
+        if has_other_proc 'lmstudio|LM Studio'; then
           running="$running lmstudio"
         fi
-        if pgrep -f 'tabby|TabbyAPI' >/dev/null 2>&1; then
+        if has_other_proc 'tabby|TabbyAPI'; then
           running="$running tabby"
         fi
-        if pgrep -f 'comfyui|ComfyUI' >/dev/null 2>&1; then
+        if has_other_proc 'comfyui|ComfyUI'; then
           running="$running comfyui"
         fi
-        if pgrep -f 'llama-server' >/dev/null 2>&1; then
+        if has_other_proc 'llama-server'; then
           running="$running llama-server"
         fi
         if [[ -n "$running" ]]; then
