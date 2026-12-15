@@ -11,6 +11,11 @@
     algorithm = "zstd";
   };
 
+  # Guard against NVMe APST power-state timeouts under Intel VMD: on
+  # GALLERIA_MITAC (2026-12-06), Disk 3 (SUNEAST SE800) triggered iaStorVD
+  # RaidPort0 reset (ID 129) -> surprise removal (disk 157) -> BugCheck 0xA.
+  boot.kernelParams = [ "nvme_core.default_ps_max_latency_us=0" ];
+
   # zram-friendly VM knobs: swap earlier into cheap compressed RAM, avoid
   # reading ahead multiple pages from zram (page-cluster=0).
   boot.kernel.sysctl = {
