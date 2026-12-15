@@ -12,5 +12,6 @@
     ./galleria-desktop.nix
     ./galleria-dev.nix
     ./galleria-ai.nix
+    ./galleria-webmirror.nix
   ];
 }
