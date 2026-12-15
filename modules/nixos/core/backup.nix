@@ -229,7 +229,11 @@ let
     "/home/${user}/.cursor/plugins/cache"
     "/home/${user}/.config/Cursor/agent-harness/versions"
 
-    # Additional browsers / editors / chat apps (galleria & shared desktop).
+    # Temporary staging directory created by restore-on-nixos.sh / `backup full-restore`.
+    "/home/${user}/.restore-mitac-*"
+  ]
+  ++ lib.optionals (flakeTarget == "galleria") [
+    # Additional browsers / editors / chat apps (galleria desktop).
     "/home/${user}/.config/Code/CachedData"
     "/home/${user}/.config/Code/CachedExtensionVSIXs"
     "/home/${user}/.config/Code/CachedProfilesData"
@@ -268,11 +272,11 @@ let
     "/home/${user}/.config/Slack/logs"
     "/home/${user}/.tor-browser"
 
-    # Local LLM weights, Python virtualenvs & heavy dev SDK caches (re-downloadable).
+    # Re-downloadable local LLM weights, Python virtualenvs & heavy dev SDK caches.
+    # (Leave ~/models unexcluded so custom datasets/checkpoints are never silently skipped.)
     "/home/${user}/.lmstudio/models"
     "/home/${user}/.lmstudio/extensions"
     "/home/${user}/.lmstudio/.internal"
-    "/home/${user}/models"
     "/home/${user}/**/.venv"
     "/home/${user}/.rustup"
     "/home/${user}/.local/share/rustup"
@@ -297,9 +301,6 @@ let
     "/home/${user}/.local/share/ModrinthApp"
     "/home/${user}/Games"
     "/home/${user}/VirtualBox VMs"
-
-    # Temporary staging directory created by restore-on-nixos.sh / `backup full-restore`.
-    "/home/${user}/.restore-mitac-*"
   ];
 
   # GNU du treats `**` as single-segment glob; expand `/**/` so top-level matches also exclude.
