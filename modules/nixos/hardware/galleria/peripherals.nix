@@ -20,8 +20,8 @@
   # ASUS PRIME B760M-AJ D4 Super I/O fan/temperature/voltage sensors for lm_sensors.
   boot.kernelModules = [ "nct6775" ];
 
-  # Unprivileged USB ADB / Fastboot access for Android devices.
-  services.udev.packages = [ pkgs.android-udev-rules ];
+  # Unprivileged USB ADB / Fastboot access is handled by built-in systemd
+  # uaccess rules (pkgs.android-udev-rules was removed upstream).
 
   # Logitech Wireless Receiver (046D:C542, Unifying/Bolt mice & keyboards).
   hardware.logitech.wireless = {
