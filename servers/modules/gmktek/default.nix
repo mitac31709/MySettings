@@ -50,7 +50,6 @@ in
     ./containers.nix
     ./hermes.nix
     ./backup.nix
-    ./ndl-login-relay
     ./release.nix
   ];
 
