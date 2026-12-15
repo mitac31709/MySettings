@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """dosei: ActivityWatch から YouTube / X の利用区間だけを JSON に書く（タイトルは書かない）。
 ~/dosei-aw/out/YYYY-MM-DD.json（当日と前日）。15分ごとに systemd user timer で実行。"""
-import datetime as dt, json, os, re, socket, urllib.request
+import datetime as dt, json, os, re, socket, sys, urllib.request
 API = "http://127.0.0.1:5600/api/0"
 OUT = os.path.expanduser("~/dosei-aw/out")
 XRE = re.compile(r"( / X$|X上の|on X: |^X$|x\.com|Twitter)")
@@ -16,7 +16,8 @@ for i in range(2):
         req = urllib.request.Request(API + "/query/", data=json.dumps(q).encode(), headers={"Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=20) as resp:
             res = json.load(resp)[0]
-    except Exception:
+    except Exception as exc:
+        sys.stderr.write(f"dosei-aw-export: failed for {day.strftime('%Y-%m-%d')}: {exc}\n")
         continue
     evs = []
     for e in res:
