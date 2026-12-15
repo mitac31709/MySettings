@@ -54,16 +54,49 @@ def search_title(key: str) -> list[dict]:
 
 
 _OPENALEX_WORK_RE = re.compile(r"^W\d+$")
-_DOI_RE = re.compile(r"^10\.\d{4,9}/")
+_DOI_RE = re.compile(r"^10\.\d{4,9}/[^\s?#]+$")
+
+
+def _extract_work_id(key: str) -> str | None:
+    if _OPENALEX_WORK_RE.match(key):
+        return key
+    parsed = urllib.parse.urlparse(key)
+    if (
+        parsed.scheme in ("http", "https")
+        and parsed.netloc.lower() in ("openalex.org", "www.openalex.org", "api.openalex.org")
+        and not parsed.query
+        and not parsed.fragment
+    ):
+        parts = [p for p in parsed.path.split("/") if p]
+        if parts in ([parts[-1]], ["works", parts[-1]]) and _OPENALEX_WORK_RE.match(parts[-1]):
+            return parts[-1]
+    return None
+
+
+def _extract_doi(key: str) -> str | None:
+    if _DOI_RE.match(key):
+        return key
+    parsed = urllib.parse.urlparse(key)
+    if (
+        parsed.scheme in ("http", "https")
+        and parsed.netloc.lower() in ("doi.org", "dx.doi.org")
+        and not parsed.query
+        and not parsed.fragment
+    ):
+        doi = parsed.path.lstrip("/")
+        if ".." not in doi.split("/") and _DOI_RE.match(doi):
+            return doi
+    return None
 
 
 def resolve(key: str) -> dict:
     """DOI・OpenAlex ID・題名のどれからでも論文を1本引く。題名なら被引用の最も多い1本。"""
-    if _OPENALEX_WORK_RE.match(key) or "openalex.org/" in key:
-        return get(f"/works/{key.rsplit('/', 1)[-1]}", select=FIELDS)
-    if _DOI_RE.match(key) or "doi.org/" in key:
-        doi = key.split("doi.org/")[-1]
-        return get(f"/works/doi:{doi}", select=FIELDS)
+    wid = _extract_work_id(key)
+    if wid:
+        return get(f"/works/{wid}", select=FIELDS)
+    doi = _extract_doi(key)
+    if doi:
+        return get(f"/works/doi:{urllib.parse.quote(doi, safe='/')}", select=FIELDS)
     hits = search_title(key)
     if not hits:
         raise SystemExit(f"見つからない: {key}")
@@ -92,7 +125,7 @@ def main() -> int:
 
     if cmd == "find":
         # 題名のときは候補を全部見せる。どれが本体かを読み手が確かめられるように。
-        is_id = bool(_OPENALEX_WORK_RE.match(key) or _DOI_RE.match(key)) or "openalex.org/" in key or "doi.org/" in key
+        is_id = bool(_extract_work_id(key) or _extract_doi(key))
         hits = [resolve(key)] if is_id else search_title(key)
         if not hits:
             print(f"候補なし: {key}（DOI で引き直すか、題名の語を減らす）")
