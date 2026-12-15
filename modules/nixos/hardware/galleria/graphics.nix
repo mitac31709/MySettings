@@ -28,9 +28,10 @@
   ];
 
   # Keep S3 VRAM preservation on disk-backed `/var/tmp` (safe even with `/tmp`
-  # mounted on tmpfs in hosts/galleria/default.nix).
+  # mounted on tmpfs in hosts/galleria/default.nix). `hardware.nvidia.powerManagement.enable`
+  # already emits `NVreg_PreserveVideoMemoryAllocations=1`.
   boot.extraModprobeConfig = ''
-    options nvidia NVreg_PreserveVideoMemoryAllocations=1 NVreg_TemporaryFilePath=/var/tmp
+    options nvidia NVreg_TemporaryFilePath=/var/tmp
   '';
 
   # Software rendering for kmscon TTY2-6 avoids nvidia_drm GBM/libliftoff
