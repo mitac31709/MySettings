@@ -30,13 +30,37 @@ let
   };
 
   cursorCliConfig = {
+    version = 1;
+    editor = {
+      vimMode = false;
+    };
+    display = {
+      showLineNumbers = false;
+      showThinkingBlocks = false;
+      showStatusIndicators = false;
+      showStatusLineRunningTime = false;
+    };
+    notifications = true;
+    hints = true;
+    modelSlashCommands = true;
+    rewind = true;
+    hasChangedDefaultModel = false;
+    permissions = {
+      allow = [ "Shell(ls)" ];
+      deny = [ ];
+    };
     approvalMode = "allowlist";
     sandbox = {
       mode = "disabled";
+      networkAccess = "user_config_with_defaults";
     };
     attribution = {
       attributeCommitsToAgent = true;
       attributePRsToAgent = true;
+    };
+    runEverythingSettingsPromptStreak = 0;
+    network = {
+      useHttp1ForAgent = false;
     };
   };
 
@@ -52,12 +76,53 @@ let
     };
   };
 
+  # Non-secret LM Studio defaults matching live Windows `~/.lmstudio/settings.json`
+  # (never declares hfSearchToken / hfDownloadToken).
   lmStudioSettings = {
+    language = "en";
     defaultContextLength = {
       type = "custom";
       value = 8192;
     };
     enableLocalService = true;
+    autoLoadBundledLLM = true;
+    useLlamaCppEngineProtocolRuntime3 = true;
+    useHFProxy = true;
+    modelLoadingGuardrails = {
+      mode = "high";
+      customThresholdBytes = 4294967296;
+      alwaysAllowLoadAnyway = false;
+    };
+    sidebar = {
+      showButtonNames = false;
+      monochromeSidebarIcons = true;
+    };
+    chat = {
+      unloadPreviousModelOnSelect = true;
+      aiNamingMode = "auto";
+      autoExpandReasoningBlocks = false;
+      reasoningBlocksVignette = true;
+      scrollLastMessageToTop = "scrollToTopNoLatch";
+    };
+    developer = {
+      allowDevelopmentPlugins = true;
+      unloadPreviousJITModelOnLoad = true;
+      jitModelTTL = {
+        enabled = true;
+        ttlSeconds = 3600;
+      };
+      autoUpdateExtensionPacks = true;
+      autoDeleteExtensionPacks = true;
+      separateReasoningContentInAPI = true;
+      apiPredictionHistoryEviction = {
+        type = "time";
+        ttlDays = 30;
+      };
+    };
+    ui = {
+      contextDisplayMode = "percentage";
+      appNavigationBarPosition = "left";
+    };
   };
 
   syncScript = pkgs.writeShellApplication {
@@ -77,8 +142,14 @@ let
         "$HOME/.gemini/config/mcp_config.json" '${builtins.toJSON geminiMcpConfig}' \
         "$HOME/.lmstudio/settings.json" '${builtins.toJSON lmStudioSettings}'
 
+      # When Disk 2 (E:) is mounted at /mnt/games-ai, point LM Studio's
+      # downloadsFolder at the existing 29.6 GiB model library automatically.
+      if [[ -d /mnt/games-ai/lmstudio ]]; then
+        jsonc-merge "$HOME/.lmstudio/settings.json" '{"downloadsFolder":"/mnt/games-ai/lmstudio"}'
+      fi
+
       # Codex TOML: prepend missing root-level defaults before any [table]
-      # header so they remain at the top-level TOML scope (never touching auth.json).
+      # header and append missing [features]/[memories] sections (never touching auth.json).
       codex_config="$xdg_config/codex/config.toml"
       if [[ ! -L "$codex_config" ]]; then
         mkdir -p "$(dirname "$codex_config")"
@@ -91,11 +162,22 @@ let
         if ! printf '%s\n' "$root_toml" | grep -qE '^[[:space:]]*model_reasoning_effort[[:space:]]*='; then
           header+=$'model_reasoning_effort = "high"\n'
         fi
-        if [[ -n "$header" ]]; then
+        if ! printf '%s\n' "$root_toml" | grep -qE '^[[:space:]]*service_tier[[:space:]]*='; then
+          header+=$'service_tier = "default"\n'
+        fi
+        footer=""
+        if ! grep -qE '^[[:space:]]*\[features\][[:space:]]*$' "$codex_config"; then
+          footer+=$'\n[features]\nmemories = true\n'
+        fi
+        if ! grep -qE '^[[:space:]]*\[memories\][[:space:]]*$' "$codex_config"; then
+          footer+=$'\n[memories]\ngenerate_memories = true\nuse_memories = true\n'
+        fi
+        if [[ -n "$header" || -n "$footer" ]]; then
           tmp="$(mktemp "$(dirname "$codex_config")/.config.toml.XXXXXX")"
           {
             printf '%s' "$header"
             cat "$codex_config"
+            printf '%s' "$footer"
           } >"$tmp"
           chmod 0600 "$tmp"
           mv -f "$tmp" "$codex_config"
@@ -244,14 +326,83 @@ let
           if command -v comfyui >/dev/null 2>&1; then
             run_protected comfyui "$@"
           fi
-          run_project_stack "ComfyUI" "''${COMFYUI_DIR:-}" "$HOME/Projects/ComfyUI" "main.py" "$@"
+          default_comfy="$HOME/Projects/ComfyUI"
+          if [[ ! -f "$default_comfy/main.py" && -f /mnt/games-ai/ComfyUI/main.py ]]; then
+            default_comfy="/mnt/games-ai/ComfyUI"
+          fi
+          run_project_stack "ComfyUI" "''${COMFYUI_DIR:-}" "$default_comfy" "main.py" "$@"
           ;;
         local-sec-agent)
           shift
-          if command -v local-sec-agent >/dev/null 2>&1; then
-            run_protected local-sec-agent "$@"
+          # Linux port of D:\Prog\local-sec-agent\scripts\start-dsh.ps1:
+          # runs DeepSeek Harness (dsh) with the cursor_agent plugin on localhost.
+          host="127.0.0.1"
+          port="3080"
+          trusted_hosts=()
+          while [[ $# -gt 0 ]]; do
+            case "$1" in
+              --host)
+                host="''${2:?--host requires a value}"
+                shift 2
+                ;;
+              --port)
+                port="''${2:?--port requires a value}"
+                shift 2
+                ;;
+              --trusted-host)
+                trusted_hosts+=("''${2:?--trusted-host requires a value}")
+                shift 2
+                ;;
+              --local-only)
+                host="127.0.0.1"
+                shift
+                ;;
+              *)
+                echo "Usage: galleria-ai-stack local-sec-agent [--host 127.0.0.1] [--port 3080] [--trusted-host host:port]" >&2
+                exit 2
+                ;;
+            esac
+          done
+          if [[ "$host" == "0.0.0.0" || "$host" == "*" ]]; then
+            echo "Refusing --host $host (dsh exposes local tools; keep on 127.0.0.1 and use a reverse proxy + --trusted-host)." >&2
+            exit 1
           fi
-          run_project_stack "local-sec-agent" "''${LOCAL_SEC_AGENT_DIR:-}" "$HOME/Projects/local-sec-agent" "main.py" "$@"
+          repo_root="''${LOCAL_SEC_AGENT_DIR:-}"
+          if [[ -z "$repo_root" ]]; then
+            for cand in "$HOME/Projects/local-sec-agent" "/mnt/data-d/Prog/local-sec-agent"; do
+              if [[ -f "$cand/dsh-plugins/cursor-agent/cordis.yml" ]]; then
+                repo_root="$cand"
+                break
+              fi
+            done
+          fi
+          patch="$repo_root/dsh-plugins/cursor-agent/cordis.yml"
+          plugin_dir="$repo_root/dsh-plugins/cursor-agent"
+          if [[ -z "$repo_root" || ! -f "$patch" ]]; then
+            echo "galleria-ai-stack: local-sec-agent plugin not found (checked ~/Projects/local-sec-agent and /mnt/data-d/Prog/local-sec-agent)." >&2
+            echo "Set LOCAL_SEC_AGENT_DIR to your local-sec-agent checkout." >&2
+            exit 1
+          fi
+          if ! command -v npx >/dev/null 2>&1 || ! command -v npm >/dev/null 2>&1; then
+            echo "galleria-ai-stack: Node.js (npm/npx) is required for local-sec-agent." >&2
+            exit 1
+          fi
+          if [[ ! -d "$plugin_dir/node_modules" ]]; then
+            echo "Installing dsh-plugins/cursor-agent dependencies..."
+            (cd "$plugin_dir" && npm install)
+          fi
+          dsh_args=(
+            --yes '@deepseek-ai/dsh@0.2.0-rc.2' web
+            --patch "$patch"
+            --host "$host"
+            --port "$port"
+            --no-open
+          )
+          for th in "''${trusted_hosts[@]}"; do
+            dsh_args+=(--trusted-host "$th")
+          done
+          cd "$repo_root"
+          run_protected npx "''${dsh_args[@]}"
           ;;
         *)
           echo "Usage: galleria-ai-stack [--force] [status|lmstudio|lms|voicevox|tabby|comfyui|local-sec-agent]" >&2

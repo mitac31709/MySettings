@@ -23,17 +23,55 @@ let
     "files.autoSaveDelay" = 3000;
     "files.autoGuessEncoding" = true;
     "editor.renderWhitespace" = "boundary";
+    "editor.multiCursorLimit" = 100000;
+    "diffEditor.ignoreTrimWhitespace" = false;
+    "emmet.useInlineCompletions" = true;
     "files.associations" = {
       "*.json" = "jsonc";
+    };
+    "workbench.editorAssociations" = {
+      "*.copilotmd" = "vscode.markdown.preview.editor";
+      "{hexdiff}:/**/*.*" = "hexEditor.hexedit";
+      "{git,gitlens}:/**/*.{md,csv}" = "default";
     };
     "git.autofetch" = true;
     "git.enableSmartCommit" = true;
     "git.confirmSync" = false;
     "git.openRepositoryInParentFolders" = "never";
+    "gitlens.defaultDateLocale" = null;
+    "gitlens.defaultDateFormat" = null;
+    "gitlens.defaultTimeFormat" = null;
+    "C_Cpp.default.compilerPath" = "";
     "cmake.configureOnOpen" = true;
+    "cmake.pinnedCommands" = [
+      "workbench.action.tasks.configureTaskRunner"
+      "workbench.action.tasks.runTask"
+    ];
+    "cmake.showConfigureWithDebuggerNotification" = false;
+    "cmake.showOptionsMovedNotification" = false;
+    "chat.agent.enabled" = true;
+    "chat.agent.maxRequests" = 50;
+    "github.copilot.chat.agent.thinkingTool" = true;
+    "github.copilot.chat.codesearch.enabled" = true;
+    "github.copilot.nextEditSuggestions.enabled" = true;
+    "github.copilot.chat.scopeSelection" = true;
+    "github.copilot.chat.localeOverride" = "ja";
+    "github.copilot.chat.commitMessageGeneration.instructions" = [
+      "日本語で書いてください。"
+    ];
+    "githubCopilotApi.server.enabled" = true;
+    "githubCopilotApi.server.defaultModel" = "gpt-5.2-codex";
+    "remote.SSH.experimental.chat" = false;
     "remote.SSH.remotePlatform" = {
       MiraiServer = "linux";
     };
+    "terminal.integrated.commandsToSkipShell" = [
+      "psl.stepIn"
+      "psl.stepOut"
+      "psl.stepOver"
+      "psl.sendToHostTerminal"
+    ];
+    "security.allowedUNCHosts" = [ "sshfs" ];
   };
 
   # Galleria-only Cursor keys, deep-merged into the same live
@@ -43,13 +81,39 @@ let
   cursorSettings = {
     "workbench.colorTheme" = "Default Dark Modern";
     "window.commandCenter" = true;
+    "workbench.editorAssociations" = {
+      "{hexdiff}:/**/*.*" = "hexEditor.hexedit";
+      "*.md" = "default";
+      "*.csv" = "default";
+    };
+    "git.autofetch" = true;
+    "git.confirmSync" = false;
+    "git.enableSmartCommit" = true;
+    "git.openRepositoryInParentFolders" = "never";
+    "explorer.confirmDelete" = false;
+    "explorer.confirmDragAndDrop" = false;
+    "editor.unicodeHighlight.invisibleCharacters" = false;
+    "editor.accessibilitySupport" = "off";
+    "[json]" = {
+      "editor.defaultFormatter" = "vscode.json-language-features";
+    };
     "cursor.composer.textSizeScale" = 1.15;
     "cursor.composer.conversationDensity" = "detailed";
+    "cursor.cpp.disabledLanguages" = [ "plaintext" ];
+    "cursor.cpp.enablePartialAccepts" = true;
+    "cursor.general.glassShowWarningNotifications" = true;
     "githubPullRequests.defaultMergeMethod" = "rebase";
     "python.createEnvironment.trigger" = "off";
     "claudeCode.preferredLocation" = "panel";
     "githubCopilotApi.server.enabled" = false;
     "cursorStats.currency" = "JPY";
+    "terminal.integrated.commandsToSkipShell" = [
+      "psl.stepIn"
+      "psl.stepOut"
+      "psl.stepOver"
+      "psl.sendToHostTerminal"
+    ];
+    "tinymist.fontPaths" = [ ];
     "remote.SSH.remotePlatform" = {
       "153.126.151.179" = "linux";
       "192.168.1.50" = "linux";
@@ -63,6 +127,11 @@ let
       mode = "system";
       light = "One Light";
       dark = "One Dark";
+    };
+    icon_theme = {
+      mode = "system";
+      light = "Zed (Default)";
+      dark = "Zed (Default)";
     };
     ui_font_size = 16;
     buffer_font_size = 15;
@@ -79,6 +148,63 @@ let
     };
     edit_predictions = {
       provider = "copilot";
+      codestral = {
+        model = "codestral-latest";
+      };
+    };
+    agent = {
+      default_profile = "ask";
+      default_model = {
+        provider = "zed.dev";
+        model = "gemini-4-argon";
+        enable_thinking = true;
+        effort = "MEDIUM";
+      };
+      favorite_models = [
+        {
+          provider = "zed.dev";
+          model = "claude-sonnet-5-5";
+          enable_thinking = true;
+          effort = "high";
+        }
+        {
+          provider = "zed.dev";
+          model = "gpt-6.1-sol";
+          enable_thinking = true;
+          effort = "medium";
+        }
+        {
+          provider = "zed.dev";
+          model = "claude-haiku-5-5";
+          enable_thinking = true;
+          effort = "medium";
+        }
+        {
+          provider = "zed.dev";
+          model = "gpt-6-luna";
+          enable_thinking = true;
+          effort = "medium";
+        }
+        {
+          provider = "zed.dev";
+          model = "gemini-4-argon";
+          enable_thinking = true;
+          effort = "MEDIUM";
+        }
+      ];
+      model_parameters = [ ];
+    };
+    agent_servers = {
+      gemini = {
+        type = "registry";
+      };
+      "github-copilot-cli" = {
+        type = "registry";
+        default_config_options = {
+          allow_all = "on";
+          model = "auto";
+        };
+      };
     };
   };
 
@@ -104,6 +230,10 @@ let
       key = "ctrl+l";
       command = "expandLineSelection";
       when = "editorTextFocus";
+    }
+    {
+      key = "ctrl+l";
+      command = "-aichat.newchataction";
     }
   ];
 
@@ -324,7 +454,12 @@ lib.mkIf (flakeTarget == "galleria") {
       imagemagick
       streamlink
       poppler-utils
-      tesseract
+      (tesseract.override {
+        enableLanguages = [
+          "eng"
+          "jpn"
+        ];
+      })
       openssl
       yq-go
       git-filter-repo
@@ -390,6 +525,29 @@ lib.mkIf (flakeTarget == "galleria") {
     UV_PYTHON_PREFERENCE = "managed";
     TYPST_FONT_PATHS = "/run/current-system/sw/share/X11/fonts:/etc/profiles/per-user/mitac/share/fonts:${config.home.homeDirectory}/.local/share/fonts";
   };
+
+  # Ported verbatim from Windows `%APPDATA%\Zed\AGENTS.md`.
+  xdg.configFile."zed/AGENTS.md".text = ''
+    ## Commit message
+
+    You are an expert at writing Git commits. Your job is to write a short clear commit message that summarizes the changes.
+
+    If you can accurately express the change in just the subject line, don't include anything in the message body. Only use the body when it is providing *useful* information.
+
+    Don't repeat information from the subject line in the message body.
+
+    Only return the commit message in your response. Do not include any additional meta-commentary about the task. Do not include the raw diff output in the commit message.
+
+    Follow good Git style:
+
+    - Separate the subject from the body with a blank line
+    - Try to limit the subject line to 50 characters
+    - Capitalize the subject line
+    - Do not end the subject line with any punctuation
+    - Use the imperative mood in the subject line
+    - Wrap the body at 72 characters
+    - Keep the body short and concise (omit it entirely if not useful)
+  '';
 
   home.activation.syncGalleriaEditorConfig = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
     ${syncScript}/bin/galleria-sync-editor-config || true
