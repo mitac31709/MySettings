@@ -11,7 +11,7 @@
 }:
 
 let
-  repoPath = config.mitac.repoPath;
+  inherit (import ../../../lib/machine.nix) repoPath hiraginoDir lolifoxArchive;
   defaultHost = config.networking.hostName;
 
   # Read-only root telemetry probe: samples battery, Intel RAPL, pmc_core
@@ -516,15 +516,14 @@ let
     text = ''
       set -euo pipefail
 
-      repo="${repoPath}"
-      host="${defaultHost}"
+      repo=${lib.escapeShellArg repoPath}
+      host=${lib.escapeShellArg defaultHost}
       cmd="''${1:-}"
       shift || true
 
-      git_head="$(git -C "$repo" rev-parse --short HEAD 2>/dev/null || echo unknown)"
-
       case "$cmd" in
         snapshot)
+          git_head="$(git -C "$repo" rev-parse --short HEAD 2>/dev/null || echo unknown)"
           exec /run/wrappers/bin/sudo -n ${powerLoopApplyRoot}/bin/power-loop-apply-root snapshot "$git_head"
           ;;
         status)
@@ -541,8 +540,9 @@ let
               *) echo "unknown arg: $1" >&2; exit 2 ;;
             esac
           done
+          git_head="$(git -C "$repo" rev-parse --short HEAD 2>/dev/null || echo unknown)"
           nix_args=(build "$repo#nixosConfigurations.$host.config.system.build.toplevel" --no-link --print-out-paths)
-          if [ -d "/home/mitac/.local/share/fonts/hiragino" ] || [ -d "/var/lib/hiragino-fonts" ]; then
+          if [ -d ${lib.escapeShellArg hiraginoDir} ] || [ -f ${lib.escapeShellArg lolifoxArchive} ]; then
             nix_args+=(--impure)
           fi
           new_sys="$(nix "''${nix_args[@]}" | tail -n1)"
