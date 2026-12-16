@@ -127,6 +127,11 @@ lib.mkIf config.mitac.server.features.lecture {
     ];
     wants = [ "network-online.target" ];
     wantedBy = [ "multi-user.target" ];
+    path = with pkgs; [
+      alsa-utils
+      coreutils
+      ffmpeg
+    ];
     serviceConfig = {
       Type = "simple";
       User = "lecrec";
