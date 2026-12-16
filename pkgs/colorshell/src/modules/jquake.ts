@@ -46,7 +46,7 @@ class JQuakeMonitor extends GObject.Object {
 
         this.refreshUnits();
 
-        this.#pollId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 10, () => {
+        this.#pollId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 30, () => {
             this.#updateOpenFromCompositor();
             this.refreshUnits();
             return GLib.SOURCE_CONTINUE;

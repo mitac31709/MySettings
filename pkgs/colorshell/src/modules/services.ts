@@ -40,6 +40,7 @@ class ServicesMonitor extends GObject.Object {
 
     #pollId: number | null = null;
     #refreshing = false;
+    #lastSignature = "";
 
     @property(Array)
     items: Array<ServiceItem> = [];
@@ -48,7 +49,7 @@ class ServicesMonitor extends GObject.Object {
         super();
         this.refreshNow();
 
-        this.#pollId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 10, () => {
+        this.#pollId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, 30, () => {
             this.refreshNow();
             return GLib.SOURCE_CONTINUE;
         });
@@ -74,19 +75,32 @@ class ServicesMonitor extends GObject.Object {
         }
     }
 
-    async #queryResticResult(): Promise<string> {
+    async #querySystemUnits(): Promise<{ tsS: string; rbS: string; rbRes: string; rtS: string }> {
         try {
             const out = await execAsync([
                 "systemctl",
                 "show",
                 "-p",
+                "ActiveState",
+                "-p",
                 "Result",
                 "--value",
+                "tailscaled.service",
                 "restic-backups-home.service",
+                "restic-backups-home.timer",
             ]);
-            return out.trim();
+            // Each unit emits 2 lines (ActiveState, Result) separated by a blank line.
+            const blocks = out.trim().split(/\n\s*\n/);
+            const parseBlock = (b?: string) => {
+                const lines = (b || "").split("\n").map((s) => s.trim());
+                return { active: lines[0] || "unknown", result: lines[1] || "" };
+            };
+            const ts = parseBlock(blocks[0]);
+            const rb = parseBlock(blocks[1]);
+            const rt = parseBlock(blocks[2]);
+            return { tsS: ts.active, rbS: rb.active, rbRes: rb.result, rtS: rt.active };
         } catch {
-            return "";
+            return { tsS: "unknown", rbS: "unknown", rbRes: "", rtS: "unknown" };
         }
     }
 
@@ -133,24 +147,17 @@ class ServicesMonitor extends GObject.Object {
                 "cliphist-text.service",
                 "cliphist-image.service",
             ]),
-            this.#queryStates("system", [
-                "tailscaled.service",
-                "restic-backups-home.service",
-                "restic-backups-home.timer",
-            ]),
-            this.#queryResticResult(),
+            this.#querySystemUnits(),
             this.#queryTailscaleState(),
         ])
-            .then(([ust, sst, rbRes, tsInfo]) => {
+            .then(([ust, sys, tsInfo]) => {
                 const ucS = ust[0] || "unknown";
                 const lmS = ust[1] || "unknown";
                 const tdS = ust[2] || "unknown";
                 const ctS = ust[3] || "unknown";
                 const ciS = ust[4] || "unknown";
 
-                const tsS = sst[0] || "unknown";
-                const rbS = sst[1] || "unknown";
-                const rtS = sst[2] || "unknown";
+                const { tsS, rbS, rbRes, rtS } = sys;
 
                 const nemo = GLib.getenv("COLORSHELL_NEMO_CMD") || "nemo";
 
@@ -284,7 +291,11 @@ class ServicesMonitor extends GObject.Object {
                     },
                 ];
 
-                this.items = items;
+                const sig = items.map((it) => `${it.id}:${it.level}:${it.statusText}:${it.isActive}:${it.canToggle}`).join("|");
+                if (sig !== this.#lastSignature) {
+                    this.#lastSignature = sig;
+                    this.items = items;
+                }
             })
             .catch((err) => {
                 console.warn("ServicesMonitor poll failed:", err);

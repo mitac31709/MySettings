@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "power-improve-loop" ];
+  system.nixos.tags = [ "colorshell-poll-tuning" ];
 }
