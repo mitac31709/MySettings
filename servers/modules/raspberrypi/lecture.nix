@@ -27,9 +27,24 @@ let
     100.124.196.22 ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBOy8Dq6p16YoLs701NKMCp3p9vWeWyn+t97uJMTOdcH+K/qIRPxlY5mjCgDJK4Vxt3Fgap6tZZldbRCGECDGfTA=
   '';
 
-  recorderScript = "/opt/lecture-recorder/lecrec.py";
+  # Recorder script is deployed declaratively from this repo
+  # (`files/lecture-recorder/lecrec.py` -> `/etc/lecture-recorder/lecrec.py`),
+  # including the optional live-stream sidecar (`stream.conf`, see
+  # `load_stream_conf` in lecrec.py: PCM is tee'd to the ubuntu relay
+  # while recording; the file recording stays primary).
+  recorderScript = "/etc/lecture-recorder/lecrec.py";
 in
 lib.mkIf config.mitac.server.features.lecture {
+  # Recorder script + live-stream sidecar config, deployed from this repo.
+  environment.etc."lecture-recorder/lecrec.py" = {
+    source = ./files/lecture-recorder/lecrec.py;
+    mode = "0755";
+  };
+  environment.etc."lecture-recorder/stream.conf" = {
+    source = ./files/lecture-recorder/stream.conf;
+    mode = "0644";
+  };
+
   # Live /etc/lecture-recorder/upload.conf uses:
   #   KEY=/var/lib/lecrec/.ssh/id_ed25519
   #   KNOWN_HOSTS=/var/lib/lecrec/.ssh/known_hosts
