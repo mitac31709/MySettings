@@ -44,6 +44,10 @@ lib.mkIf config.mitac.server.features.lecture {
     source = ./files/lecture-recorder/stream.conf;
     mode = "0644";
   };
+  environment.etc."lecture-recorder/streamer.py" = {
+    source = ./files/lecture-recorder/streamer.py;
+    mode = "0755";
+  };
 
   # Live /etc/lecture-recorder/upload.conf uses:
   #   KEY=/var/lib/lecrec/.ssh/id_ed25519
@@ -107,6 +111,33 @@ lib.mkIf config.mitac.server.features.lecture {
       OnCalendar = "*-*-* *:*:05";
       AccuracySec = "1s";
       Persistent = false;
+    };
+  };
+
+  # Always-on ambient streamer (`files/lecture-recorder/streamer.py`):
+  # streams the mic to the ubuntu relay around the clock, except while
+  # the recorder is capturing a class (the recorder's own tee streams
+  # then; handover is via the `recording.active` lockfile in lecrec.py).
+  systemd.services.lecture-stream = {
+    description = "Lecture ambient live streamer (24/7 mic to ubuntu relay)";
+    after = [
+      "sound.target"
+      "network-online.target"
+      "tailscaled.service"
+    ];
+    wants = [ "network-online.target" ];
+    wantedBy = [ "multi-user.target" ];
+    serviceConfig = {
+      Type = "simple";
+      User = "lecrec";
+      Group = "lecrec";
+      SupplementaryGroups = [ "audio" ];
+      ExecStart = "${lecturePython}/bin/python3 /etc/lecture-recorder/streamer.py";
+      Restart = "always";
+      RestartSec = 5;
+      Nice = 10;
+      IOSchedulingClass = "best-effort";
+      PrivateTmp = true;
     };
   };
 

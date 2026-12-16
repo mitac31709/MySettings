@@ -448,7 +448,7 @@ def once_flag(key):
     return True
 
 
-def record(basename, seconds):
+def _record_once(basename, seconds):
     """Record `seconds` (after discarding the first DISCARD_SEC) to QUEUE/basename.opus. Returns path or None."""
     os.makedirs(QUEUE, exist_ok=True)
     os.makedirs(WORK, exist_ok=True)
@@ -598,6 +598,32 @@ def record(basename, seconds):
     os.replace(tmp, final)
     log(f"[rec] done {final} ({size // 1024} KB)")
     return final
+
+
+def record(basename, seconds):
+    """Record with lockfile + busy-retry (handover from the ambient streamer)."""
+    lock_path = os.path.join(STATE, "recording.active")
+    try:
+        with open(lock_path, "w") as f:
+            f.write(str(os.getpid()))
+    except OSError:
+        pass
+    try:
+        for _attempt in range(4):
+            _start = time.time()
+            result = _record_once(basename, seconds)
+            if result:
+                return result
+            if time.time() - _start > 20 or not camera_present():
+                break
+            log("[rec] retrying after short failure (device handover?)")
+            time.sleep(3)
+        return None
+    finally:
+        try:
+            os.unlink(lock_path)
+        except OSError:
+            pass
 
 
 def cmd_tick():
