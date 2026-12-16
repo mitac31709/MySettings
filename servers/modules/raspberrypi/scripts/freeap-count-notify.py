@@ -523,7 +523,9 @@ def main():
     update_online(s, sta)
     bump_devs(s, sta, hm)
     flush_pending(s, wh)
-    changed = force or n!=s.get("last_n") or now.minute%5==0 or not s["msg"] or s["tun_warp"]!=s.get("last_warp")
+    # Timer runs every 1 min and sampling already happens per run; edit the
+    # Discord message on every run (was: only on client/warp change or every 5 min).
+    changed = True
     if changed:
         c=render(s)
         if s["msg"]:
