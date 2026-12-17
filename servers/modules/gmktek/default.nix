@@ -73,6 +73,7 @@ in
 
   # Dynamic linker for prebuilt Python wheels (ctranslate2/onnxruntime/av/numpy) & Hermes.
   # nixpkgs defaults already include stdenv.cc.cc, zlib, openssl, curl, libxml2, xz, bzip2.
+  # libX11/libXi/libxkbcommon: Hermes cua-driver (computer-use) prebuilt binary.
   programs.nix-ld = {
     enable = true;
     libraries = with pkgs; [
@@ -81,6 +82,9 @@ in
       libxcrypt
       glib
       icu
+      xorg.libX11
+      xorg.libXi
+      libxkbcommon
     ];
   };
 
@@ -279,5 +283,22 @@ in
     tilionFortress # Hermes browser_exec stealth Chromium engine (`fortress-browser` / `tilion`)
     bitwarden-cli # Hermes browser_vault (Bitwarden EU)
     lectureAsr
+
+    # Hermes Bot Screen (hermes computer-use screen): TigerVNC Xvnc + minimal Xfce.
+    # Deliberately NOT the xfce4 metapackage (screensaver/power/polkit lock a headless desktop).
+    tigervnc # Xvnc
+    xfce4-panel
+    xfwm4
+    xfdesktop
+    xfce4-settings
+    xfce4-terminal
+    dbus # dbus-run-session
+    xorg.xsetroot
+    xorg.xset
+    xorg.xdpyinfo
+    xorg.xprop
+    xorg.xauth
+    xorg.setxkbmap
+    dejavu_fonts
   ];
 }

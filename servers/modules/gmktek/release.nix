@@ -2,5 +2,5 @@
 _:
 
 {
-  system.nixos.tags = [ "hermes-declarative-merged" ];
+  system.nixos.tags = [ "bot-screen" ];
 }
