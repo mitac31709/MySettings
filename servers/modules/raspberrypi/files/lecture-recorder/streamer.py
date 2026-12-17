@@ -119,6 +119,9 @@ def main():
         if recorder_active():
             time.sleep(3)
             continue
+        if not lecrec.relay_has_listeners(host, port):
+            time.sleep(3)
+            continue
         stream_once(host, port)
         time.sleep(2)
     lecrec.log("[streamer] stopped")

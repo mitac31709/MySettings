@@ -68,6 +68,17 @@ def load_stream_conf():
     return enabled, cfg.get("HOST", "100.124.196.22"), port
 
 
+def relay_has_listeners(host, port, timeout=2.0):
+    """Query relay status port (port + 1); True iff at least one non-bot user is in the VC."""
+    try:
+        with socket.create_connection((host, port + 1), timeout=timeout) as s:
+            s.settimeout(timeout)
+            resp = s.recv(32)
+        return resp.strip() == b"ACTIVE"
+    except OSError:
+        return False
+
+
 def log(msg):
     print(msg, flush=True)
 
@@ -448,6 +459,121 @@ def once_flag(key):
     return True
 
 
+class _OnDemandStreamTee:
+    """Best-effort live stream tee that only encodes/sends while the VC has listeners.
+
+    feed() is non-blocking (drops audio if busy) so it can never stall file recording.
+    """
+
+    def __init__(self, host, port):
+        self.host = host
+        self.port = port
+        self._stop = threading.Event()
+        self._active = threading.Event()
+        self._pcm_q = queue.Queue(maxsize=32)
+        self._thread = threading.Thread(target=self._run, daemon=True)
+        self._thread.start()
+
+    def feed(self, chunk):
+        if not self._active.is_set():
+            return
+        try:
+            self._pcm_q.put_nowait(chunk)
+        except queue.Full:
+            pass
+
+    def close(self):
+        self._stop.set()
+        self._active.clear()
+        try:
+            self._pcm_q.put_nowait(None)
+        except queue.Full:
+            pass
+        self._thread.join(timeout=8)
+
+    def _drain_q(self):
+        while True:
+            try:
+                self._pcm_q.get_nowait()
+            except queue.Empty:
+                break
+
+    def _stream_session(self):
+        try:
+            sock = socket.create_connection((self.host, self.port), timeout=5)
+        except OSError as e:
+            log(f"[stream] relay connect failed ({e})")
+            return
+        log(f"[stream] listeners detected -> {self.host}:{self.port}")
+        ff_proc = subprocess.Popen(
+            ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+             "-f", "s16le", "-ar", str(RATE), "-ac", "1", "-i", "pipe:0",
+             "-c:a", "libopus", "-b:a", BITRATE, "-application", "voip",
+             "-f", "ogg", "pipe:1"],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        )
+        assert ff_proc.stdin is not None and ff_proc.stdout is not None
+        ff_in, ff_out = ff_proc.stdin, ff_proc.stdout
+        dead = threading.Event()
+
+        def _sender():
+            try:
+                while not dead.is_set():
+                    data = ff_out.read(16384)
+                    if not data:
+                        break
+                    sock.sendall(data)
+            except (OSError, ValueError):
+                pass
+            finally:
+                dead.set()
+                try:
+                    sock.close()
+                except OSError:
+                    pass
+
+        st = threading.Thread(target=_sender, daemon=True)
+        st.start()
+        self._drain_q()
+        self._active.set()
+        try:
+            while not self._stop.is_set() and not dead.is_set():
+                try:
+                    chunk = self._pcm_q.get(timeout=0.5)
+                except queue.Empty:
+                    continue
+                if chunk is None:
+                    break
+                try:
+                    ff_in.write(chunk)
+                    ff_in.flush()
+                except (BrokenPipeError, OSError, ValueError):
+                    break
+        finally:
+            self._active.clear()
+            dead.set()
+            try:
+                ff_in.close()
+            except Exception:
+                pass
+            try:
+                sock.close()
+            except OSError:
+                pass
+            try:
+                ff_proc.wait(timeout=5)
+            except Exception:
+                ff_proc.terminate()
+            st.join(timeout=3)
+            log("[stream] session ended (file recording continues)")
+
+    def _run(self):
+        while not self._stop.is_set():
+            if relay_has_listeners(self.host, self.port):
+                self._stream_session()
+            self._stop.wait(3.0)
+
+
 def _record_once(basename, seconds):
     """Record `seconds` (after discarding the first DISCARD_SEC) to QUEUE/basename.opus. Returns path or None."""
     os.makedirs(QUEUE, exist_ok=True)
@@ -474,64 +600,9 @@ def _record_once(basename, seconds):
                "-af", f"atrim=start={DISCARD_SEC}:duration={seconds}",
                "-c:a", "libopus", "-b:a", BITRATE, "-application", "voip"]
     stream_on, stream_host, stream_port = load_stream_conf()
-    ff_stream_proc = None
-    sock = None
-    stop_event = threading.Event()
-    drain_t = send_t = None
-    if stream_on:
-        try:
-            sock = socket.create_connection((stream_host, stream_port), timeout=5)
-            log(f"[stream] enabled -> {stream_host}:{stream_port}")
-        except OSError as e:
-            log(f"[stream] relay connect failed ({e}); recording to file only")
-            sock = None
-    if sock is not None:
+    tee = _OnDemandStreamTee(stream_host, stream_port) if stream_on else None
+    if tee is not None:
         ff = subprocess.Popen(ff_args + ["-f", "ogg", tmp], stdin=subprocess.PIPE)
-        ff_stream_proc = subprocess.Popen(ff_args + ["-f", "ogg", "pipe:1"],
-                                          stdin=subprocess.PIPE, stdout=subprocess.PIPE)
-        sq = queue.Queue(maxsize=64)
-
-        def _drain():
-            try:
-                while True:
-                    data = ff_stream_proc.stdout.read(16384)
-                    if not data:
-                        break
-                    try:
-                        sq.put_nowait(data)
-                    except queue.Full:
-                        pass  # drop: live relay must never stall the recording
-            except (OSError, ValueError):
-                pass
-            finally:
-                try:
-                    sq.put_nowait(None)
-                except queue.Full:
-                    pass
-
-        def _send():
-            while True:
-                try:
-                    data = sq.get(timeout=0.5)
-                except queue.Empty:
-                    if stop_event.is_set():
-                        break
-                    continue
-                if data is None:
-                    break
-                try:
-                    sock.sendall(data)
-                except OSError:
-                    break
-            try:
-                sock.close()
-            except OSError:
-                pass
-
-        drain_t = threading.Thread(target=_drain, daemon=True)
-        send_t = threading.Thread(target=_send, daemon=True)
-        drain_t.start()
-        send_t.start()
     else:
         ff = subprocess.Popen(ff_args + ["-f", "ogg", tmp], stdin=arec.stdout)
         arec.stdout.close()
@@ -541,9 +612,8 @@ def _record_once(basename, seconds):
         arec.terminate()
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
-    if ff_stream_proc is not None:
-        # Splitter mode: file encoder is primary; stream branch is best-effort.
-        stream_write = True
+    if tee is not None:
+        # Splitter mode: file encoder is primary; on-demand stream tee is best-effort.
         try:
             while True:
                 chunk = arec.stdout.read(16384)
@@ -551,17 +621,7 @@ def _record_once(basename, seconds):
                     break
                 ff.stdin.write(chunk)
                 ff.stdin.flush()
-                if stream_write:
-                    try:
-                        ff_stream_proc.stdin.write(chunk)
-                        ff_stream_proc.stdin.flush()
-                    except (BrokenPipeError, OSError, ValueError):
-                        log("[stream] encoder died; continuing file-only")
-                        try:
-                            ff_stream_proc.stdin.close()
-                        except Exception:
-                            pass
-                        stream_write = False
+                tee.feed(chunk)
         except (BrokenPipeError, OSError) as e:
             log(f"[warn] splitter loop error: {e}")
         finally:
@@ -569,23 +629,10 @@ def _record_once(basename, seconds):
                 ff.stdin.close()
             except Exception:
                 pass
-            if stream_write:
-                try:
-                    ff_stream_proc.stdin.close()
-                except Exception:
-                    pass
     rc_a = arec.wait()
     rc_f = ff.wait()
-    if ff_stream_proc is not None:
-        try:
-            ff_stream_proc.wait(timeout=10)
-        except Exception:
-            ff_stream_proc.terminate()
-        stop_event.set()
-        if drain_t:
-            drain_t.join(timeout=5)
-        if send_t:
-            send_t.join(timeout=5)
+    if tee is not None:
+        tee.close()
     signal.signal(signal.SIGTERM, signal.SIG_DFL)
     size = os.path.getsize(tmp) if os.path.exists(tmp) else 0
     if rc_a not in (0, -13, -15):  # -13 = SIGPIPE after ffmpeg reached the duration
