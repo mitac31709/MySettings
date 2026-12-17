@@ -2,5 +2,5 @@
 _:
 
 {
-  system.nixos.tags = [ "bot-screen" ];
+  system.nixos.tags = [ "hermes-native-cleanup" ];
 }

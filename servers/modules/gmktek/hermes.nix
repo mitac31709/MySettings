@@ -3,13 +3,14 @@
 # Manages:
 #   - hermes-gateway.service (single owner profile `default` + public `siesta-safe`)
 #   - CLI / ACP wrapper commands (`hermes`, `hermes-acp`, `hermes-agent`,
-#     `hermes-acp-t3`, `grokbot` compatibility alias -> default, `siesta-safe`)
+#     `hermes-acp-t3`, `siesta-safe`)
 #     exposed both in system PATH and via ~/.local/bin/* symlinks
-#   - Generic custom skills symlinked into ~/.hermes/skills/ from the Nix store
+#   - Generic custom skills synced into ~/.hermes/skills/ as real files (avoiding
+#     Hermes's outside-trusted-dir symlink warning)
 #
 # Personal/dynamic state (SOUL.md, memories/, state.db, secrets/, mitac-context,
-# dosei-style, grokbot-memory) remains mutable under ~/.hermes and is backed up
-# daily by restic (`backup.nix`).
+# dosei-style) remains mutable under ~/.hermes and is backed up daily by restic
+# (`backup.nix`).
 {
   lib,
   pkgs,
@@ -33,12 +34,6 @@ let
 
   hermesAgentWrapper = pkgs.writeShellScriptBin "hermes-agent" ''
     exec ${hermesBin} --run-module run_agent "$@"
-  '';
-
-  # Compatibility alias after merging `grokbot` into `default`
-  # (used by ~/dosei/bin/generate.sh and manual runs).
-  grokbotWrapper = pkgs.writeShellScriptBin "grokbot" ''
-    exec ${hermesBin} "$@"
   '';
 
   siestaSafeWrapper = pkgs.writeShellScriptBin "siesta-safe" ''
@@ -105,17 +100,15 @@ let
     "hermes-acp" = "${hermesAcpWrapper}/bin/hermes-acp";
     "hermes-agent" = "${hermesAgentWrapper}/bin/hermes-agent";
     "hermes-acp-t3" = "${hermesAcpT3Wrapper}/bin/hermes-acp-t3";
-    "grokbot" = "${grokbotWrapper}/bin/grokbot";
     "siesta-safe" = "${siestaSafeWrapper}/bin/siesta-safe";
   };
 
-  # Generic custom skills managed declaratively in Nix store and linked into
-  # ~/.hermes/skills/<relpath>.
+  # Generic custom skills managed declaratively and copied into
+  # ~/.hermes/skills/<relpath> so Hermes sees them inside its trusted dir.
   declaredSkills = {
-    "grokbot/interrupt-resume" = ./hermes-skills/interrupt-resume;
-    "grokbot/nix-config-refactor" = ./hermes-skills/nix-config-refactor;
-    "grokbot/pick-tools-from-stars" = ./hermes-skills/pick-tools-from-stars;
-    "grokbot/teiki-test-materials" = ./hermes-skills/teiki-test-materials;
+    "custom/nix-config-refactor" = ./hermes-skills/nix-config-refactor;
+    "custom/pick-tools-from-stars" = ./hermes-skills/pick-tools-from-stars;
+    "custom/teiki-test-materials" = ./hermes-skills/teiki-test-materials;
     "creative/math-explainer-video" = ./hermes-skills/math-explainer-video;
   };
 
@@ -130,16 +123,15 @@ let
     '') wrappers
   );
 
-  linkSkillCmds = lib.concatStringsSep "\n" (
+  syncSkillCmds = lib.concatStringsSep "\n" (
     lib.mapAttrsToList (rel: src: ''
-      link="${hermesHome}/skills/${rel}"
-      parent="$(dirname "$link")"
+      dest="${hermesHome}/skills/${rel}"
+      parent="$(dirname "$dest")"
       install -d -m 0755 -o ${user} -g ${group} "$parent"
-      if [ -d "$link" ] && [ ! -L "$link" ]; then
-        rm -rf "$link"
-      fi
-      ln -sfn ${lib.escapeShellArg "${src}"} "$link"
-      chown -h ${user}:${group} "$link"
+      rm -rf "$dest"
+      cp -a --no-preserve=mode ${lib.escapeShellArg "${src}"} "$dest"
+      chmod -R u+rwX,go+rX,go-w "$dest"
+      chown -R ${user}:${group} "$dest"
     '') declaredSkills
   );
 in
@@ -149,7 +141,6 @@ in
     hermesAcpWrapper
     hermesAgentWrapper
     hermesAcpT3Wrapper
-    grokbotWrapper
     siestaSafeWrapper
   ];
 
@@ -158,9 +149,11 @@ in
     if [ -d ${lib.escapeShellArg homeDir} ]; then
       install -d -m 0755 -o ${user} -g ${group} ${lib.escapeShellArg "${homeDir}/.local/bin"}
       ${linkWrapperCmds}
+      rm -f ${lib.escapeShellArg "${homeDir}/.local/bin/grokbot"}
     fi
     if [ -d ${lib.escapeShellArg "${hermesHome}/skills"} ]; then
-      ${linkSkillCmds}
+      rm -rf ${lib.escapeShellArg "${hermesHome}/skills/grokbot"}
+      ${syncSkillCmds}
     fi
   '';
 
