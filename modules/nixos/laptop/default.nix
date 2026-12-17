@@ -4,6 +4,7 @@
 {
   imports = [
     ./capsomnia.nix
+    ./gaming.nix
     ./graphics.nix
     ./input.nix
     ./power-loop.nix

@@ -249,3 +249,99 @@ func TestPerformanceModeTransitions(t *testing.T) {
 		t.Fatalf("expected power-save-cpu-off.service on exit, got %v", startedUnits)
 	}
 }
+
+func TestPerformanceModeAppliesAndRestoresHyprlandAndServices(t *testing.T) {
+	var hyprBatches []string
+	var stoppedServices []string
+	var startedServices []string
+	c := newTestController(t, func(argv []string, _ time.Duration) (int, string, string) {
+		switch {
+		case len(argv) >= 3 && argv[0] == "hyprctl" && argv[1] == "-j" && argv[2] == "getoption":
+			switch argv[3] {
+			case "animations:enabled", "decoration:blur:enabled", "decoration:shadow:enabled":
+				return 0, `{"bool": true}`, ""
+			case "decoration:inactive_opacity":
+				return 0, `{"float": 0.96}`, ""
+			case "render:direct_scanout":
+				return 0, `{"int": 0}`, ""
+			case "general:allow_tearing":
+				return 0, `{"bool": false}`, ""
+			}
+			return 0, "", ""
+		case len(argv) >= 3 && argv[0] == "hyprctl" && argv[1] == "--batch":
+			hyprBatches = append(hyprBatches, argv[2])
+			return 0, "ok", ""
+		case len(argv) >= 3 && argv[0] == "systemctl" && argv[1] == "--user" && argv[2] == "show":
+			return 0, strings.Join([]string{
+				"active", "inactive", "inactive", "inactive", "inactive",
+				"inactive", "inactive", "active", "inactive", "active", "inactive",
+			}, "\n\n"), ""
+		case len(argv) >= 4 && argv[0] == "systemctl" && argv[1] == "--user" && argv[2] == "stop":
+			stoppedServices = append(stoppedServices, argv[4:]...)
+			return 0, "", ""
+		case len(argv) >= 4 && argv[0] == "systemctl" && argv[1] == "--user" && argv[2] == "start":
+			startedServices = append(startedServices, argv[4:]...)
+			return 0, "", ""
+		default:
+			return 0, "", ""
+		}
+	})
+	t.Setenv("HYPRLAND_INSTANCE_SIGNATURE", "test-sig")
+
+	p := c.turnPerfOn(false)
+	if !p.Performance || !p.Applied.CPU || !p.Applied.Hyprland || !p.Applied.Services {
+		t.Fatalf("expected cpu+hyprland+services applied in perf mode, got %+v", p)
+	}
+	if len(p.PausedServices) != 3 {
+		t.Fatalf("expected 3 paused services in perf mode, got %v", p.PausedServices)
+	}
+	if len(hyprBatches) != 1 || !strings.Contains(hyprBatches[0], "keyword render:direct_scanout 1") ||
+		!strings.Contains(hyprBatches[0], "keyword general:allow_tearing 1") ||
+		!strings.Contains(hyprBatches[0], "keyword decoration:blur:enabled 0") {
+		t.Fatalf("unexpected perf hypr batch: %v", hyprBatches)
+	}
+
+	off := c.turnOff("manual", false)
+	if off.Performance || len(off.PausedServices) != 0 {
+		t.Fatalf("expected clean restore from perf mode, got %+v", off)
+	}
+	if len(hyprBatches) != 2 || !strings.Contains(hyprBatches[1], "keyword render:direct_scanout 0") ||
+		!strings.Contains(hyprBatches[1], "keyword general:allow_tearing 0") ||
+		!strings.Contains(hyprBatches[1], "keyword decoration:blur:enabled 1") {
+		t.Fatalf("unexpected restore hypr batch: %v", hyprBatches)
+	}
+	if len(stoppedServices) != 3 || len(startedServices) != 3 || startedServices[0] != "jquake.service" {
+		t.Fatalf("expected reverse service restore, stopped=%v started=%v", stoppedServices, startedServices)
+	}
+}
+
+func TestRunGameCommandAndEnvBuilder(t *testing.T) {
+	c := newTestController(t, func([]string, time.Duration) (int, string, string) {
+		return 0, "", ""
+	})
+	opts, err := parseRunOptions([]string{"--fsr", "720p", "--fps", "45", "--mangohud", "--", "heroic", "--foo"})
+	if err != nil {
+		t.Fatalf("parseRunOptions failed: %v", err)
+	}
+	argv, err := c.buildRunCommand(opts)
+	if err != nil {
+		t.Fatalf("buildRunCommand failed: %v", err)
+	}
+	joined := strings.Join(argv, " ")
+	for _, want := range []string{"/bin/gamescope -w 1280 -h 720 -W 1920 -H 1080 -F fsr --fsr-sharpness 2 -f -r 45 --", "/bin/gamemoderun", "/bin/mangohud", "heroic --foo"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("expected %q in %q", want, joined)
+		}
+	}
+
+	env := buildGamingEnv([]string{"DXVK_ASYNC=0", "PATH=/usr/bin"})
+	if !strings.Contains(strings.Join(env, "\n"), "DXVK_ASYNC=0") {
+		t.Fatalf("existing env var should be preserved")
+	}
+	if strings.Contains(strings.Join(env, "\n"), "DXVK_ASYNC=1") {
+		t.Fatalf("existing env var must not be duplicated")
+	}
+	if !strings.Contains(strings.Join(env, "\n"), "MESA_SHADER_CACHE_MAX_SIZE=12G") {
+		t.Fatalf("missing default gaming env var in %v", env)
+	}
+}

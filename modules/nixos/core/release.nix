@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "heroic" ];
+  system.nixos.tags = [ "perf-gaming" ];
 }

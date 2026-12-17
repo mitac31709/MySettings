@@ -47,6 +47,15 @@ var hyprOptions = []hyprOption{
 	{"decoration:inactive_opacity", "0.96", "1.0"},
 }
 
+var perfHyprOptions = []hyprOption{
+	{"animations:enabled", "1", "0"},
+	{"decoration:blur:enabled", "1", "0"},
+	{"decoration:shadow:enabled", "1", "0"},
+	{"decoration:inactive_opacity", "0.96", "1.0"},
+	{"render:direct_scanout", "0", "1"},
+	{"general:allow_tearing", "0", "1"},
+}
+
 type Config struct {
 	CPU                 bool `json:"cpu"`
 	Hyprland            bool `json:"hyprland"`
@@ -54,6 +63,8 @@ type Config struct {
 	BrightnessCap       int  `json:"brightness_cap"`
 	Bluetooth           bool `json:"bluetooth"`
 	Services            bool `json:"services"`
+	PerfHyprland        bool `json:"perf_hyprland"`
+	PerfServices        bool `json:"perf_services"`
 	AutoOnLowBattery    bool `json:"auto_on_low_battery"`
 	LowBatteryThreshold int  `json:"low_battery_threshold"`
 	AutoOffOnAC         bool `json:"auto_off_on_ac"`
@@ -68,6 +79,8 @@ func defaultConfig() Config {
 		BrightnessCap:       35,
 		Bluetooth:           true,
 		Services:            true,
+		PerfHyprland:        true,
+		PerfServices:        true,
 		AutoOnLowBattery:    true,
 		LowBatteryThreshold: 20,
 		AutoOffOnAC:         true,
@@ -283,6 +296,12 @@ func (c *controller) loadConfig() Config {
 	if v, ok := m["services"].(bool); ok {
 		cfg.Services = v
 	}
+	if v, ok := m["perf_hyprland"].(bool); ok {
+		cfg.PerfHyprland = v
+	}
+	if v, ok := m["perf_services"].(bool); ok {
+		cfg.PerfServices = v
+	}
 	if v, ok := m["auto_on_low_battery"].(bool); ok {
 		cfg.AutoOnLowBattery = v
 	}
@@ -445,6 +464,12 @@ func (c *controller) hyprGetOption(opt string) (string, bool) {
 	if err := json.Unmarshal([]byte(out), &data); err != nil {
 		return "", false
 	}
+	if bv, ok := data["bool"].(bool); ok {
+		if bv {
+			return "1", true
+		}
+		return "0", true
+	}
 	if iv, ok := data["int"].(float64); ok {
 		return strconv.Itoa(int(iv)), true
 	}
@@ -455,13 +480,17 @@ func (c *controller) hyprGetOption(opt string) (string, bool) {
 }
 
 func (c *controller) applyHyprland(enable bool, st *State) (bool, string) {
+	return c.applyHyprlandOptions(enable, hyprOptions, st)
+}
+
+func (c *controller) applyHyprlandOptions(enable bool, opts []hyprOption, st *State) (bool, string) {
 	if c.lookPath("hyprctl") == "" || os.Getenv("HYPRLAND_INSTANCE_SIGNATURE") == "" {
 		return false, ""
 	}
 	var cmds []string
 	if enable {
-		saved := make(map[string]string, len(hyprOptions))
-		for _, opt := range hyprOptions {
+		saved := make(map[string]string, len(opts))
+		for _, opt := range opts {
 			if cur, ok := c.hyprGetOption(opt.key); ok {
 				saved[opt.key] = cur
 			} else {
@@ -471,12 +500,27 @@ func (c *controller) applyHyprland(enable bool, st *State) (bool, string) {
 		}
 		st.SavedHypr = saved
 	} else {
-		for _, opt := range hyprOptions {
+		seen := make(map[string]bool, len(opts))
+		for _, opt := range opts {
+			seen[opt.key] = true
 			val := opt.restoreVal
 			if sv := st.SavedHypr[opt.key]; sv != "" {
 				val = sv
 			}
 			cmds = append(cmds, fmt.Sprintf("keyword %s %s", opt.key, val))
+		}
+		// Restore any extra keys saved under a different profile (e.g. perfHyprOptions).
+		extraKeys := make([]string, 0, len(st.SavedHypr))
+		for k := range st.SavedHypr {
+			if !seen[k] {
+				extraKeys = append(extraKeys, k)
+			}
+		}
+		sort.Strings(extraKeys)
+		for _, k := range extraKeys {
+			if sv := st.SavedHypr[k]; sv != "" {
+				cmds = append(cmds, fmt.Sprintf("keyword %s %s", k, sv))
+			}
 		}
 		st.SavedHypr = map[string]string{}
 	}
@@ -735,6 +779,10 @@ func (c *controller) turnOn(reason string, notify bool) StatusPayload {
 	if st.Active {
 		return c.writeStatus(cfg, st)
 	}
+	if st.Performance {
+		c.turnOff("manual", false)
+		st = c.loadState()
+	}
 
 	var errs []string
 	var applied Applied
@@ -757,10 +805,6 @@ func (c *controller) turnOn(reason string, notify bool) StatusPayload {
 		ok, errStr := c.applyCPU(true)
 		applied.CPU = ok
 		if errStr != "" {
-			errs = append(errs, errStr)
-		}
-	} else if st.Performance {
-		if _, errStr := c.applyPerformance(false); errStr != "" {
 			errs = append(errs, errStr)
 		}
 	}
@@ -868,8 +912,18 @@ func (c *controller) turnOff(reason string, notify bool) StatusPayload {
 			}
 		}
 	} else if st.Performance {
+		if applied.Hyprland {
+			if _, errStr := c.applyHyprlandOptions(false, perfHyprOptions, &st); errStr != "" {
+				errs = append(errs, errStr)
+			}
+		}
 		if _, errStr := c.applyPerformance(false); errStr != "" {
 			errs = append(errs, errStr)
+		}
+		if applied.Services {
+			if _, errStr := c.applyServices(false, &st); errStr != "" {
+				errs = append(errs, errStr)
+			}
 		}
 	}
 
@@ -921,26 +975,64 @@ func (c *controller) turnPerfOn(notify bool) StatusPayload {
 		st = c.loadState()
 	}
 
-	ok, errStr := c.applyPerformance(true)
+	var errs []string
+	var applied Applied
+
+	okCPU, errCPU := c.applyPerformance(true)
+	applied.CPU = okCPU
+	if errCPU != "" {
+		errs = append(errs, errCPU)
+	}
+	if cfg.PerfHyprland {
+		okH, errH := c.applyHyprlandOptions(true, perfHyprOptions, &st)
+		applied.Hyprland = okH
+		if errH != "" {
+			errs = append(errs, errH)
+		}
+	}
+	if cfg.PerfServices {
+		okS, errS := c.applyServices(true, &st)
+		applied.Services = okS
+		if errS != "" {
+			errs = append(errs, errS)
+		}
+	}
+
+	perfActive := applied.CPU || applied.Hyprland || applied.Services
 	st.Active = false
-	st.Performance = ok
-	if ok {
+	st.Performance = perfActive
+	if perfActive {
 		st.Reason = "performance"
 	} else {
 		st.Reason = "off"
 	}
 	st.AppliedAt = c.now().Unix()
-	st.Applied = Applied{}
-	if errStr != "" {
-		st.Error = &errStr
+	st.Applied = applied
+	if len(errs) > 0 {
+		joined := strings.Join(errs, " / ")
+		st.Error = &joined
 	} else {
 		st.Error = nil
 	}
 	c.saveState(st)
 	payload := c.writeStatus(cfg, st)
 
-	if notify && ok {
-		c.notify("パフォーマンスモード ON", "CPU・iGPU・PCIe を最大性能に設定しました")
+	if notify && perfActive {
+		var parts []string
+		if applied.CPU {
+			parts = append(parts, "CPU/iGPU/カーネル最大性能")
+		}
+		if applied.Hyprland {
+			parts = append(parts, "描画軽量化+DirectScanout")
+		}
+		if applied.Services && len(st.PausedServices) > 0 {
+			parts = append(parts, fmt.Sprintf("裏方%d件停止", len(st.PausedServices)))
+		}
+		detail := "最大性能に設定しました"
+		if len(parts) > 0 {
+			detail = strings.Join(parts, "・")
+		}
+		c.notify("パフォーマンスモード ON", detail)
 	}
 	return payload
 }
@@ -963,6 +1055,7 @@ func (c *controller) setConfigKey(key, rawValue string) (StatusPayload, error) {
 
 	switch norm {
 	case "cpu", "hyprland", "brightness", "bluetooth", "services",
+		"perf_hyprland", "perf_services",
 		"auto_on_low_battery", "auto_off_on_ac", "show_bar_icon":
 		val, err := parseBool(rawValue)
 		if err != nil {
@@ -980,6 +1073,10 @@ func (c *controller) setConfigKey(key, rawValue string) (StatusPayload, error) {
 			oldVal, cfg.Bluetooth = cfg.Bluetooth, val
 		case "services":
 			oldVal, cfg.Services = cfg.Services, val
+		case "perf_hyprland":
+			oldVal, cfg.PerfHyprland = cfg.PerfHyprland, val
+		case "perf_services":
+			oldVal, cfg.PerfServices = cfg.PerfServices, val
 		case "auto_on_low_battery":
 			oldVal, cfg.AutoOnLowBattery = cfg.AutoOnLowBattery, val
 		case "auto_off_on_ac":
@@ -1011,6 +1108,24 @@ func (c *controller) setConfigKey(key, rawValue string) (StatusPayload, error) {
 				errStr = e
 				st.Applied.Bluetooth = val && ok
 			case "services":
+				ok, e := c.applyServices(val, &st)
+				errStr = e
+				st.Applied.Services = val && ok
+			}
+			if errStr != "" {
+				st.Error = &errStr
+			} else {
+				st.Error = nil
+			}
+			c.saveState(st)
+		} else if st.Performance && val != oldVal {
+			var errStr string
+			switch norm {
+			case "perf_hyprland":
+				ok, e := c.applyHyprlandOptions(val, perfHyprOptions, &st)
+				errStr = e
+				st.Applied.Hyprland = val && ok
+			case "perf_services":
 				ok, e := c.applyServices(val, &st)
 				errStr = e
 				st.Applied.Services = val && ok
@@ -1109,7 +1224,7 @@ func (c *controller) watchTick(prevAC *bool) {
 		return
 	}
 
-	if st.Active && st.Applied.Services && st.AppliedAt > 0 && c.now().Unix()-st.AppliedAt <= 30 {
+	if (st.Active || st.Performance) && st.Applied.Services && st.AppliedAt > 0 && c.now().Unix()-st.AppliedAt <= 30 {
 		if c.reapStragglerServices(&st) {
 			c.saveState(st)
 		}
@@ -1161,7 +1276,7 @@ func formatHuman(p StatusPayload) string {
 		batStr = fmt.Sprintf("%d%% (%s)", *p.Battery.Capacity, p.Battery.Status)
 	}
 	lines := []string{fmt.Sprintf("power-save: %s (mode=%s, reason=%s, battery=%s)", state, p.Mode, p.Reason, batStr)}
-	if p.Active {
+	if p.Active || p.Performance {
 		var parts []string
 		if p.Applied.CPU {
 			parts = append(parts, "cpu")
@@ -1193,16 +1308,262 @@ func formatHuman(p StatusPayload) string {
 	return strings.Join(lines, "\n")
 }
 
+var gamingDefaultEnv = [][2]string{
+	{"MESA_SHADER_CACHE_MAX_SIZE", "12G"},
+	{"DXVK_STATE_CACHE", "1"},
+	{"DXVK_ASYNC", "1"},
+	{"DXVK_GPLASYNCCACHE", "1"},
+	{"PROTON_ENABLE_NVAPI", "0"},
+	{"STAGING_SHARED_MEMORY", "1"},
+	{"WINE_FULLSCREEN_FSR", "1"},
+	{"WINE_FULLSCREEN_FSR_STRENGTH", "2"},
+	{"vblank_mode", "0"},
+}
+
+type runOptions struct {
+	fsr        string // "", "off", "720p", "540p", or "WxH"
+	fps        int
+	mangohud   bool
+	noGameMode bool
+	noPerf     bool
+	notify     bool
+	cmd        []string
+}
+
+func parseRunOptions(args []string) (runOptions, error) {
+	opts := runOptions{notify: true}
+	i := 0
+	for i < len(args) {
+		a := args[i]
+		if a == "--" {
+			i++
+			break
+		}
+		if !strings.HasPrefix(a, "-") {
+			break
+		}
+		switch {
+		case a == "--no-notify":
+			opts.notify = false
+		case a == "--no-gamemode":
+			opts.noGameMode = true
+		case a == "--no-perf":
+			opts.noPerf = true
+		case a == "--mangohud":
+			opts.mangohud = true
+		case a == "--fsr" && i+1 < len(args):
+			i++
+			opts.fsr = strings.ToLower(strings.TrimSpace(args[i]))
+		case strings.HasPrefix(a, "--fsr="):
+			opts.fsr = strings.ToLower(strings.TrimSpace(strings.TrimPrefix(a, "--fsr=")))
+		case a == "--fps" && i+1 < len(args):
+			i++
+			n, err := strconv.Atoi(strings.TrimSpace(args[i]))
+			if err != nil || n <= 0 {
+				return opts, fmt.Errorf("invalid --fps value: %s", args[i])
+			}
+			opts.fps = n
+		case strings.HasPrefix(a, "--fps="):
+			raw := strings.TrimSpace(strings.TrimPrefix(a, "--fps="))
+			n, err := strconv.Atoi(raw)
+			if err != nil || n <= 0 {
+				return opts, fmt.Errorf("invalid --fps value: %s", raw)
+			}
+			opts.fps = n
+		default:
+			return opts, fmt.Errorf("unknown run flag: %s", a)
+		}
+		i++
+	}
+	opts.cmd = args[i:]
+	if len(opts.cmd) == 0 {
+		return opts, errors.New("usage: power-save run [--fsr 720p|540p|WxH|off] [--fps N] [--mangohud] [--no-gamemode] [--no-perf] [--] <command> [args...]")
+	}
+	return opts, nil
+}
+
+func resolveFSRDims(spec string) (int, int, bool, error) {
+	switch spec {
+	case "", "off", "none", "0":
+		return 0, 0, false, nil
+	case "720p", "720":
+		return 1280, 720, true, nil
+	case "540p", "540":
+		return 960, 540, true, nil
+	case "600p", "600":
+		return 1066, 600, true, nil
+	case "480p", "480":
+		return 854, 480, true, nil
+	default:
+		parts := strings.Split(spec, "x")
+		if len(parts) != 2 {
+			return 0, 0, false, fmt.Errorf("invalid --fsr preset (use 720p, 540p, off, or WxH): %s", spec)
+		}
+		w, err1 := strconv.Atoi(parts[0])
+		h, err2 := strconv.Atoi(parts[1])
+		if err1 != nil || err2 != nil || w < 320 || h < 200 {
+			return 0, 0, false, fmt.Errorf("invalid --fsr dimensions: %s", spec)
+		}
+		return w, h, true, nil
+	}
+}
+
+func (c *controller) buildRunCommand(opts runOptions) ([]string, error) {
+	w, h, useFSR, err := resolveFSRDims(opts.fsr)
+	if err != nil {
+		return nil, err
+	}
+
+	var prefix []string
+	if useFSR {
+		if gs := c.lookPath("gamescope"); gs != "" {
+			prefix = append(prefix, gs,
+				"-w", strconv.Itoa(w),
+				"-h", strconv.Itoa(h),
+				"-W", "1920",
+				"-H", "1080",
+				"-F", "fsr",
+				"--fsr-sharpness", "2",
+				"-f",
+			)
+			if opts.fps > 0 {
+				prefix = append(prefix, "-r", strconv.Itoa(opts.fps))
+			}
+			prefix = append(prefix, "--")
+		}
+	}
+	if !opts.noGameMode {
+		if gm := c.lookPath("gamemoderun"); gm != "" {
+			prefix = append(prefix, gm)
+		}
+	}
+	if opts.mangohud {
+		if mh := c.lookPath("mangohud"); mh != "" {
+			prefix = append(prefix, mh)
+		}
+	}
+	return append(prefix, opts.cmd...), nil
+}
+
+func buildGamingEnv(base []string) []string {
+	existing := make(map[string]bool, len(base))
+	for _, kv := range base {
+		if idx := strings.IndexByte(kv, '='); idx > 0 {
+			existing[kv[:idx]] = true
+		}
+	}
+	out := slices.Clone(base)
+	for _, pair := range gamingDefaultEnv {
+		if !existing[pair[0]] {
+			out = append(out, pair[0]+"="+pair[1])
+		}
+	}
+	return out
+}
+
+func (c *controller) runGame(args []string) int {
+	opts, err := parseRunOptions(args)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "power-save: %v\n", err)
+		return 2
+	}
+	argv, err := c.buildRunCommand(opts)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "power-save: %v\n", err)
+		return 2
+	}
+
+	prevMode := "normal"
+	switchedPerf := false
+	if !opts.noPerf {
+		if err := c.withLock(func() error {
+			st := c.loadState()
+			if st.Active {
+				prevMode = "power-save"
+			} else if st.Performance {
+				prevMode = "performance"
+			}
+			if !st.Performance {
+				c.turnPerfOn(opts.notify)
+				switchedPerf = true
+			}
+			return nil
+		}); err != nil {
+			fmt.Fprintf(os.Stderr, "power-save: failed to enable performance mode: %v\n", err)
+		}
+	}
+
+	restoreMode := func() {
+		if !switchedPerf {
+			return
+		}
+		_ = c.withLock(func() error {
+			switch prevMode {
+			case "power-save":
+				c.turnOn("manual", opts.notify)
+			default:
+				c.turnOff("manual", opts.notify)
+			}
+			return nil
+		})
+	}
+	defer restoreMode()
+
+	cmd := exec.Command(argv[0], argv[1:]...)
+	cmd.Stdin = os.Stdin
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	cmd.Env = buildGamingEnv(os.Environ())
+
+	sigCh := make(chan os.Signal, 2)
+	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+	defer signal.Stop(sigCh)
+
+	if err := cmd.Start(); err != nil {
+		fmt.Fprintf(os.Stderr, "power-save: failed to start %s: %v\n", argv[0], err)
+		return 127
+	}
+
+	doneCh := make(chan error, 1)
+	go func() {
+		doneCh <- cmd.Wait()
+	}()
+
+	var waitErr error
+	select {
+	case waitErr = <-doneCh:
+	case sig := <-sigCh:
+		if cmd.Process != nil {
+			_ = cmd.Process.Signal(sig)
+		}
+		waitErr = <-doneCh
+	}
+
+	if waitErr == nil {
+		return 0
+	}
+	var exitErr *exec.ExitError
+	if errors.As(waitErr, &exitErr) {
+		return exitErr.ExitCode()
+	}
+	return 1
+}
+
 func main() {
 	args := os.Args[1:]
 	jsonOut := false
 	var rest []string
-	for _, a := range args {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
 		if a == "--json" {
 			jsonOut = true
-		} else {
-			rest = append(rest, a)
+			continue
 		}
+		if a == "run" && len(rest) == 0 {
+			rest = append(rest, args[i:]...)
+			break
+		}
+		rest = append(rest, a)
 	}
 
 	cmd := "status"
@@ -1215,8 +1576,10 @@ func main() {
 
 	switch cmd {
 	case "-h", "--help", "help":
-		fmt.Println("Usage: power-save [--json] {on|off|toggle|perf [on|off|toggle]|mode <normal|power-save|performance>|status|config set <k> <v>|watch}")
+		fmt.Println("Usage: power-save [--json] {on|off|toggle|perf [on|off|toggle]|mode <normal|power-save|performance>|run [--fsr 720p|540p|WxH|off] [--fps N] [--mangohud] [--] <cmd...>|status|config set <k> <v>|watch}")
 		return
+	case "run":
+		os.Exit(c.runGame(rest))
 	case "watch":
 		interval := 15 * time.Second
 		for i := 0; i < len(rest); i++ {

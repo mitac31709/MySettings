@@ -59,7 +59,7 @@ export const PagePowerSave = () => {
         ],
         (on, perf, summary, err) => {
             const base = perf
-                ? "CPU performance/EPP/HWP Boost/最低100% · iGPU RP0固定 · PCIe ASPM performance"
+                ? (summary || "CPU/iGPU RP0/カーネル最適化 · PCIe ASPM performance")
                 : on
                     ? (summary || "省電力設定を適用中")
                     : "省電力 (ECO) / 通常 / パフォーマンス (PERF) を一括切替できます";
@@ -179,6 +179,30 @@ export const PagePowerSave = () => {
                     onToggle={(next) => {
                         if (next !== ps.cfgServices) {
                             ps.setConfig("services", next ? "true" : "false");
+                        }
+                    }}
+                />
+            </Gtk.Box>
+
+            <Gtk.Label class="sub-header" label="パフォーマンスの内容" xalign={0} />
+            <Gtk.Box class="ps-section" orientation={Gtk.Orientation.VERTICAL} spacing={6} hexpand>
+                <ToggleRow
+                    title="描画軽量化・Direct Scanout"
+                    subtitle="ぼかし・影・アニメーション停止 + Direct Scanout / Tearing 許可で iGPU をゲームに集中"
+                    active={createBinding(ps, "cfgPerfHyprland")}
+                    onToggle={(next) => {
+                        if (next !== ps.cfgPerfHyprland) {
+                            ps.setConfig("perf_hyprland", next ? "true" : "false");
+                        }
+                    }}
+                />
+                <ToggleRow
+                    title="裏方サービスを一時停止"
+                    subtitle="JQuake / WARP / ActivityWatch / Syncthing 等を止めて RAM・CPU を確保"
+                    active={createBinding(ps, "cfgPerfServices")}
+                    onToggle={(next) => {
+                        if (next !== ps.cfgPerfServices) {
+                            ps.setConfig("perf_services", next ? "true" : "false");
                         }
                     }}
                 />

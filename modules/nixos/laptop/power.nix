@@ -4,6 +4,26 @@
 let
   powerprofilesctlBin = "${pkgs.power-profiles-daemon}/bin/powerprofilesctl";
 
+  # Helper to read the currently selected `[bracketed]` token from sysfs files
+  # such as `/sys/kernel/mm/transparent_hugepage/defrag`.
+  readBracketed = ''
+    read_bracketed() {
+      local path="$1" fallback="$2" raw=""
+      if [ -r "$path" ]; then
+        raw="$(cat "$path" 2>/dev/null || true)"
+        case "$raw" in
+          *"["*"]"*)
+            raw="''${raw#*\[}"
+            raw="''${raw%%\]*}"
+            printf '%s\n' "$raw"
+            return 0
+            ;;
+        esac
+      fi
+      printf '%s\n' "$fallback"
+    }
+  '';
+
   # Shared snippet to undo extreme performance-mode overrides when returning to
   # normal or power-save mode.
   restorePerfOverrides = ''
@@ -28,6 +48,21 @@ let
     if [ -w /sys/module/pcie_aspm/parameters/policy ]; then
       printf 'default\n' > /sys/module/pcie_aspm/parameters/policy 2>/dev/null || true
     fi
+
+    # Restore gaming kernel/VM sysctls and THP defrag policy.
+    restore_knob() {
+      local target="$1" save_file="$2" fallback="$3" val="$3"
+      if [ -r "$save_file" ]; then
+        val="$(cat "$save_file" 2>/dev/null || printf '%s' "$fallback")"
+      fi
+      [ -w "$target" ] && printf '%s\n' "$val" > "$target" 2>/dev/null || true
+    }
+    restore_knob /proc/sys/kernel/split_lock_mitigate /run/power-perf-saved-split-lock 1
+    restore_knob /proc/sys/vm/swappiness /run/power-perf-saved-swappiness 180
+    restore_knob /proc/sys/vm/compaction_proactiveness /run/power-perf-saved-compaction 20
+    restore_knob /proc/sys/vm/watermark_boost_factor /run/power-perf-saved-watermark-boost 15000
+    restore_knob /proc/sys/vm/watermark_scale_factor /run/power-perf-saved-watermark-scale 10
+    restore_knob /sys/kernel/mm/transparent_hugepage/defrag /run/power-perf-saved-thp-defrag madvise
   '';
 
   powerSaveCpuOn = pkgs.writeShellScript "power-save-cpu-on" ''
@@ -90,24 +125,38 @@ let
       printf '500\n' > /proc/sys/vm/dirty_writeback_centisecs 2>/dev/null || true
     fi
 
-    state_file=/run/power-save-paused-system-units
-    if [ -f "$state_file" ]; then
-      while IFS= read -r unit; do
-        [ -n "$unit" ] || continue
-        ${pkgs.systemd}/bin/systemctl start --no-block "$unit" 2>/dev/null || true
-      done < "$state_file"
-      rm -f "$state_file"
-    fi
+    for state_file in /run/power-save-paused-system-units /run/power-perf-paused-system-units; do
+      if [ -f "$state_file" ]; then
+        while IFS= read -r unit; do
+          [ -n "$unit" ] || continue
+          ${pkgs.systemd}/bin/systemctl start --no-block "$unit" 2>/dev/null || true
+        done < "$state_file"
+        rm -f "$state_file"
+      fi
+    done
   '';
 
   powerPerfCpuOn = pkgs.writeShellScript "power-perf-cpu-on" ''
     set -euo pipefail
     exec 9>/run/power-save-cpu.lock
     ${pkgs.util-linux}/bin/flock 9
+    ${readBracketed}
 
-    # Snapshot default min_perf_pct once before raising it to 100%.
-    if [ ! -f /run/power-perf-saved-min-perf-pct ] && [ -r /sys/devices/system/cpu/intel_pstate/min_perf_pct ]; then
-      cat /sys/devices/system/cpu/intel_pstate/min_perf_pct > /run/power-perf-saved-min-perf-pct 2>/dev/null || true
+    # Snapshot default kernel/pstate knobs once before overriding for extreme gaming performance.
+    snapshot_knob() {
+      local src="$1" dst="$2"
+      if [ ! -f "$dst" ] && [ -r "$src" ]; then
+        cat "$src" > "$dst" 2>/dev/null || true
+      fi
+    }
+    snapshot_knob /sys/devices/system/cpu/intel_pstate/min_perf_pct /run/power-perf-saved-min-perf-pct
+    snapshot_knob /proc/sys/kernel/split_lock_mitigate /run/power-perf-saved-split-lock
+    snapshot_knob /proc/sys/vm/swappiness /run/power-perf-saved-swappiness
+    snapshot_knob /proc/sys/vm/compaction_proactiveness /run/power-perf-saved-compaction
+    snapshot_knob /proc/sys/vm/watermark_boost_factor /run/power-perf-saved-watermark-boost
+    snapshot_knob /proc/sys/vm/watermark_scale_factor /run/power-perf-saved-watermark-scale
+    if [ ! -f /run/power-perf-saved-thp-defrag ] && [ -r /sys/kernel/mm/transparent_hugepage/defrag ]; then
+      read_bracketed /sys/kernel/mm/transparent_hugepage/defrag madvise > /run/power-perf-saved-thp-defrag 2>/dev/null || true
     fi
 
     ${powerprofilesctlBin} set performance 2>/dev/null || true
@@ -123,8 +172,11 @@ let
     for f in /sys/devices/system/cpu/cpu*/cpufreq/energy_performance_preference; do
       [ -w "$f" ] && printf 'performance\n' > "$f" 2>/dev/null || true
     done
+    # Keep min_perf_pct at 50% (not 100%) on shared-TDP Intel laptops so idle/light
+    # CPU threads do not burn the shared 25W package power/thermal budget and starve
+    # the iGPU (UHD G1), while HWP dynamic boost + EPP=performance deliver instant turbo.
     if [ -w /sys/devices/system/cpu/intel_pstate/min_perf_pct ]; then
-      printf '100\n' > /sys/devices/system/cpu/intel_pstate/min_perf_pct 2>/dev/null || true
+      printf '50\n' > /sys/devices/system/cpu/intel_pstate/min_perf_pct 2>/dev/null || true
     fi
 
     # Lock Intel iGPU min/max/boost clocks to RP0 to eliminate ramp-up latency.
@@ -139,6 +191,20 @@ let
       fi
     done
 
+    # Gaming kernel/VM latency & frametime-stability tuning:
+    # - split_lock_mitigate=0: avoid multi-ms forced sleeps on Unity/Wine/Proton split locks
+    # - swappiness=60: keep hot game textures/heaps in RAM instead of thrashing zram
+    # - compaction_proactiveness=0 & watermark_boost_factor=0: eliminate background reclaim spikes
+    # - watermark_scale_factor=125: keep headroom to prevent direct-reclaim stalls
+    # - THP defrag=never: prevent synchronous compaction hitches during frame rendering
+    [ -w /proc/sys/kernel/split_lock_mitigate ] && printf '0\n' > /proc/sys/kernel/split_lock_mitigate 2>/dev/null || true
+    [ -w /proc/sys/kernel/sched_autogroup_enabled ] && printf '0\n' > /proc/sys/kernel/sched_autogroup_enabled 2>/dev/null || true
+    [ -w /proc/sys/vm/swappiness ] && printf '60\n' > /proc/sys/vm/swappiness 2>/dev/null || true
+    [ -w /proc/sys/vm/compaction_proactiveness ] && printf '0\n' > /proc/sys/vm/compaction_proactiveness 2>/dev/null || true
+    [ -w /proc/sys/vm/watermark_boost_factor ] && printf '0\n' > /proc/sys/vm/watermark_boost_factor 2>/dev/null || true
+    [ -w /proc/sys/vm/watermark_scale_factor ] && printf '125\n' > /proc/sys/vm/watermark_scale_factor 2>/dev/null || true
+    [ -w /sys/kernel/mm/transparent_hugepage/defrag ] && printf 'never\n' > /sys/kernel/mm/transparent_hugepage/defrag 2>/dev/null || true
+
     # Eliminate PCIe ASPM link wake latency and keep audio/writeback responsive.
     if [ -w /sys/module/pcie_aspm/parameters/policy ]; then
       printf 'performance\n' > /sys/module/pcie_aspm/parameters/policy 2>/dev/null || true
@@ -150,7 +216,8 @@ let
       printf '500\n' > /proc/sys/vm/dirty_writeback_centisecs 2>/dev/null || true
     fi
 
-    # Ensure foreground priority scheduler and any paused system units are running.
+    # Restore units paused by power-save mode, ensure foreground scheduler is active,
+    # and pause disconnected cloudflare-warp.service to free RAM/wakeups for games.
     state_file=/run/power-save-paused-system-units
     if [ -f "$state_file" ]; then
       while IFS= read -r unit; do
@@ -160,6 +227,20 @@ let
       rm -f "$state_file"
     fi
     ${pkgs.systemd}/bin/systemctl start --no-block system76-scheduler.service 2>/dev/null || true
+
+    perf_state_file=/run/power-perf-paused-system-units
+    touch "$perf_state_file"
+    if ${pkgs.systemd}/bin/systemctl is-active --quiet cloudflare-warp.service; then
+      warp_status="$(${pkgs.cloudflare-warp}/bin/warp-cli --accept-tos --no-ansi --json status 2>/dev/null | ${pkgs.jq}/bin/jq -r '.status // empty' 2>/dev/null || true)"
+      case "$warp_status" in
+        Disconnected | "")
+          if ${pkgs.systemd}/bin/systemctl stop cloudflare-warp.service 2>/dev/null; then
+            ${pkgs.gnugrep}/bin/grep -qxF cloudflare-warp.service "$perf_state_file" \
+              || printf 'cloudflare-warp.service\n' >> "$perf_state_file"
+          fi
+          ;;
+      esac
+    fi
   '';
 
   powerNormalModeDefaults = pkgs.writeShellScript "power-normal-mode-defaults" ''

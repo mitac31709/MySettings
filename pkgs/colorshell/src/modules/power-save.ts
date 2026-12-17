@@ -33,6 +33,8 @@ interface PowerSavePayload {
         brightness_cap?: number;
         bluetooth?: boolean;
         services?: boolean;
+        perf_hyprland?: boolean;
+        perf_services?: boolean;
         auto_on_low_battery?: boolean;
         low_battery_threshold?: number;
         auto_off_on_ac?: boolean;
@@ -89,6 +91,12 @@ class PowerSave extends GObject.Object {
 
     @property(Boolean)
     cfgServices = true;
+
+    @property(Boolean)
+    cfgPerfHyprland = true;
+
+    @property(Boolean)
+    cfgPerfServices = true;
 
     @property(Boolean)
     cfgAutoOnLowBattery = true;
@@ -198,6 +206,12 @@ class PowerSave extends GObject.Object {
             if (ap?.bluetooth && payload?.bt_powered_off) parts.push("BTオフ");
             const paused = payload?.paused_services?.length ?? 0;
             if (ap?.services && paused > 0) parts.push(`裏方${paused}件停止`);
+        } else if (this.performance) {
+            const ap = payload?.applied;
+            if (ap?.cpu) parts.push("CPU/iGPU RP0/カーネル最適化");
+            if (ap?.hyprland) parts.push("描画軽量化+DirectScanout");
+            const paused = payload?.paused_services?.length ?? 0;
+            if (ap?.services && paused > 0) parts.push(`裏方${paused}件停止`);
         }
         this.appliedSummary = parts.length > 0 ? parts.join(" · ") : "";
 
@@ -243,7 +257,9 @@ class PowerSave extends GObject.Object {
             : `省電力モード: ${this.active ? activeReasonLabel : "OFF (通常モード)"}`;
         const lines: Array<string> = [modeHeadline];
         if (this.performance) {
-            lines.push("適用中: CPU performance/EPP/HWP Boost/最低100% · iGPU RP0 · PCIe ASPM performance");
+            lines.push(
+                `適用中: ${this.appliedSummary || "CPU/iGPU RP0/カーネル最適化 · PCIe ASPM performance"}`,
+            );
         } else if (this.active && this.appliedSummary) {
             lines.push(`適用中: ${this.appliedSummary}`);
         }
@@ -292,6 +308,8 @@ class PowerSave extends GObject.Object {
                 if (typeof c.brightness_cap === "number") this.cfgBrightnessCap = c.brightness_cap;
                 if (typeof c.bluetooth === "boolean") this.cfgBluetooth = c.bluetooth;
                 if (typeof c.services === "boolean") this.cfgServices = c.services;
+                if (typeof c.perf_hyprland === "boolean") this.cfgPerfHyprland = c.perf_hyprland;
+                if (typeof c.perf_services === "boolean") this.cfgPerfServices = c.perf_services;
                 if (typeof c.auto_on_low_battery === "boolean") {
                     this.cfgAutoOnLowBattery = c.auto_on_low_battery;
                 }

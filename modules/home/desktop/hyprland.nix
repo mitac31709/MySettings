@@ -2276,9 +2276,15 @@ let
     }
     {
       section = powerSection;
-      label = "パフォーマンスモード ON/OFF 切替（CPU/iGPU/PCIe 最大性能）";
+      label = "パフォーマンスモード ON/OFF 切替（CPU/iGPU RP0/カーネル最適化・描画軽量化・裏方停止）";
       run = "${lib.getExe config.mitac.scripts.powerSave} perf toggle";
       mode = "exec";
+    }
+    {
+      section = powerSection;
+      label = "ゲーム最適起動ラッパー（FSR 720p→1080p + GameMode + 自動PERF切替）";
+      run = "power-save run --fsr 720p --fps 45 -- <command>";
+      mode = "show";
     }
     {
       section = powerSection;
