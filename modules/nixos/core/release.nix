@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "scope-perf-to-power-save" ];
+  system.nixos.tags = [ "performance-mode" ];
 }

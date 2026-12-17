@@ -12,6 +12,8 @@ export const LOW_BATTERY_PRESETS: ReadonlyArray<number> = [15, 20, 25, 30];
 
 interface PowerSavePayload {
     active?: boolean;
+    performance?: boolean;
+    mode?: string;
     reason?: string;
     applied?: {
         cpu?: boolean;
@@ -57,6 +59,12 @@ class PowerSave extends GObject.Object {
 
     @property(Boolean)
     active = false;
+
+    @property(Boolean)
+    performance = false;
+
+    @property(String)
+    mode = "normal";
 
     @property(String)
     reason = "off";
@@ -194,11 +202,23 @@ class PowerSave extends GObject.Object {
         this.appliedSummary = parts.length > 0 ? parts.join(" · ") : "";
 
         if (this.errorMessage) {
-            this.cssClass = this.active ? "power-save on error" : "power-save error";
+            this.iconName = this.performance
+                ? "power-profile-performance-symbolic"
+                : "power-profile-power-saver-symbolic";
+            this.cssClass = this.active
+                ? "power-save on error"
+                : (this.performance ? "power-save perf error" : "power-save error");
             this.dotClass = "ps-dot error";
-            this.barLabel = this.active ? "ECO" : "ERR";
-            this.tileDescription = this.active ? "有効 (一部エラー)" : "エラー";
+            this.barLabel = this.active ? "ECO" : (this.performance ? "PERF" : "ERR");
+            this.tileDescription = (this.active || this.performance) ? "有効 (一部エラー)" : "エラー";
+        } else if (this.performance) {
+            this.iconName = "power-profile-performance-symbolic";
+            this.cssClass = "power-save perf";
+            this.dotClass = "ps-dot perf";
+            this.barLabel = "PERF";
+            this.tileDescription = "パフォーマンス稼働中";
         } else if (this.active) {
+            this.iconName = "power-profile-power-saver-symbolic";
             this.cssClass = "power-save on";
             this.dotClass = "ps-dot on";
             this.barLabel = "ECO";
@@ -206,21 +226,25 @@ class PowerSave extends GObject.Object {
                 ? "有効 · 自動"
                 : (this.reason === "lid-closed" ? "有効 · 蓋閉じ" : "有効");
         } else {
+            this.iconName = "power-profile-power-saver-symbolic";
             this.cssClass = "power-save off";
             this.dotClass = "ps-dot off";
             this.barLabel = "";
             this.tileDescription = this.cfgAutoOnLowBattery
-                ? `無効 · ≤${this.cfgLowBatteryThreshold}%で自動`
-                : "無効";
+                ? `通常 · ≤${this.cfgLowBatteryThreshold}%で省電力`
+                : "通常モード";
         }
 
         const activeReasonLabel = this.reason === "low-battery"
             ? "ON (バッテリー低下で自動)"
             : (this.reason === "lid-closed" ? "ON (蓋閉じで自動)" : "ON");
-        const lines: Array<string> = [
-            `省電力モード: ${this.active ? activeReasonLabel : "OFF"}`,
-        ];
-        if (this.active && this.appliedSummary) {
+        const modeHeadline = this.performance
+            ? "電源モード: パフォーマンス (最大性能)"
+            : `省電力モード: ${this.active ? activeReasonLabel : "OFF (通常モード)"}`;
+        const lines: Array<string> = [modeHeadline];
+        if (this.performance) {
+            lines.push("適用中: CPU performance/EPP/HWP Boost/最低100% · iGPU RP0 · PCIe ASPM performance");
+        } else if (this.active && this.appliedSummary) {
             lines.push(`適用中: ${this.appliedSummary}`);
         }
         lines.push(
@@ -229,13 +253,15 @@ class PowerSave extends GObject.Object {
         if (this.errorMessage) {
             lines.push(`エラー: ${this.errorMessage}`);
         }
-        lines.push("", "左クリック: ON/OFF 切替 / 右クリック: コントロールセンター");
+        lines.push("", "左クリック: 省電力/通常 切替 / 中クリック: パフォーマンス切替 / 右クリック: コントロールセンター");
         this.tooltip = lines.join("\n");
     }
 
     public refresh(): void {
         if (!GLib.file_test(this.#statusPath, GLib.FileTest.EXISTS)) {
             this.active = false;
+            this.performance = false;
+            this.mode = "normal";
             this.reason = "off";
             this.errorMessage = "";
             this.#syncPresentation();
@@ -253,7 +279,9 @@ class PowerSave extends GObject.Object {
             }
             const parsed = JSON.parse(raw) as PowerSavePayload;
             this.active = Boolean(parsed.active);
-            this.reason = parsed.reason || (this.active ? "manual" : "off");
+            this.performance = Boolean(parsed.performance) && !this.active;
+            this.mode = parsed.mode || (this.active ? "power-save" : (this.performance ? "performance" : "normal"));
+            this.reason = parsed.reason || (this.active ? "manual" : (this.performance ? "performance" : "off"));
             this.errorMessage = parsed.error || "";
 
             const c = parsed.config;
@@ -305,6 +333,18 @@ class PowerSave extends GObject.Object {
 
     public turnOff(): void {
         this.#run(["off"]);
+    }
+
+    public perfOn(): void {
+        this.#run(["perf", "on"]);
+    }
+
+    public perfOff(): void {
+        this.#run(["perf", "off"]);
+    }
+
+    public perfToggle(): void {
+        this.#run(["perf", "toggle"]);
     }
 
     public setConfig(key: string, value: string): void {

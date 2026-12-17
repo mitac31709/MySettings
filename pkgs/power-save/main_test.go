@@ -208,3 +208,44 @@ func TestWatchReapsLateStartingServicesWithinGraceWindow(t *testing.T) {
 		t.Fatalf("unexpected paused service order: %v", st.PausedServices)
 	}
 }
+
+func TestPerformanceModeTransitions(t *testing.T) {
+	var startedUnits []string
+	c := newTestController(t, func(argv []string, _ time.Duration) (int, string, string) {
+		if len(argv) >= 4 && argv[0] == "systemctl" && argv[1] == "start" {
+			startedUnits = append(startedUnits, argv[len(argv)-1])
+		}
+		return 0, "", ""
+	})
+	t.Setenv("HYPRLAND_INSTANCE_SIGNATURE", "")
+
+	// Enable performance mode from normal
+	p := c.turnPerfOn(false)
+	if !p.Performance || p.Active || p.Mode != "performance" {
+		t.Fatalf("expected performance mode, got %+v", p)
+	}
+	if len(startedUnits) == 0 || startedUnits[len(startedUnits)-1] != "power-perf-cpu-on.service" {
+		t.Fatalf("expected power-perf-cpu-on.service to start, got %v", startedUnits)
+	}
+
+	// Switching to power-save clears performance
+	eco := c.turnOn("manual", false)
+	if !eco.Active || eco.Performance || eco.Mode != "power-save" {
+		t.Fatalf("expected power-save mode, got %+v", eco)
+	}
+
+	// Switching from power-save directly to performance turns off power-save then starts perf
+	p2 := c.turnPerfOn(false)
+	if !p2.Performance || p2.Active || p2.Mode != "performance" {
+		t.Fatalf("expected performance mode after eco, got %+v", p2)
+	}
+
+	// Returning to normal turns off performance via power-save-cpu-off.service
+	off := c.turnOff("manual", false)
+	if off.Active || off.Performance || off.Mode != "normal" {
+		t.Fatalf("expected normal mode, got %+v", off)
+	}
+	if startedUnits[len(startedUnits)-1] != "power-save-cpu-off.service" {
+		t.Fatalf("expected power-save-cpu-off.service on exit, got %v", startedUnits)
+	}
+}

@@ -2276,6 +2276,12 @@ let
     }
     {
       section = powerSection;
+      label = "パフォーマンスモード ON/OFF 切替（CPU/iGPU/PCIe 最大性能）";
+      run = "${lib.getExe config.mitac.scripts.powerSave} perf toggle";
+      mode = "exec";
+    }
+    {
+      section = powerSection;
       label = "省電力モード状態確認";
       run = "${lib.getExe config.mitac.scripts.powerSave} status";
       mode = "term";

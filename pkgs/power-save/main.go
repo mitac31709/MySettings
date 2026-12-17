@@ -85,6 +85,7 @@ type Applied struct {
 
 type State struct {
 	Active                  bool              `json:"active"`
+	Performance             bool              `json:"performance"`
 	Reason                  string            `json:"reason"`
 	AppliedAt               int64             `json:"applied_at,omitempty"`
 	Applied                 Applied           `json:"applied"`
@@ -114,6 +115,8 @@ type BatteryInfo struct {
 
 type StatusPayload struct {
 	Active          bool        `json:"active"`
+	Performance     bool        `json:"performance"`
+	Mode            string      `json:"mode"`
 	Reason          string      `json:"reason"`
 	Applied         Applied     `json:"applied"`
 	PausedServices  []string    `json:"paused_services"`
@@ -415,6 +418,21 @@ func (c *controller) applyCPU(enable bool) (bool, string) {
 	return true, ""
 }
 
+func (c *controller) applyPerformance(enable bool) (bool, string) {
+	unit := "power-save-cpu-off.service"
+	if enable {
+		unit = "power-perf-cpu-on.service"
+	}
+	rc, _, errOut := c.runCmd([]string{"systemctl", "start", "--no-block", unit}, 5*time.Second)
+	if rc != 0 {
+		if errOut == "" {
+			errOut = fmt.Sprintf("rc=%d", rc)
+		}
+		return false, fmt.Sprintf("パフォーマンス切替失敗 (%s): %s", unit, errOut)
+	}
+	return true, ""
+}
+
 func (c *controller) hyprGetOption(opt string) (string, bool) {
 	if c.lookPath("hyprctl") == "" || os.Getenv("HYPRLAND_INSTANCE_SIGNATURE") == "" {
 		return "", false
@@ -669,10 +687,18 @@ func (c *controller) reapStragglerServices(st *State) bool {
 }
 
 func (c *controller) buildStatus(cfg Config, st State) StatusPayload {
+	mode := "normal"
+	if st.Active {
+		mode = "power-save"
+	} else if st.Performance {
+		mode = "performance"
+	}
 	reason := st.Reason
 	if reason == "" {
 		if st.Active {
 			reason = "manual"
+		} else if st.Performance {
+			reason = "performance"
 		} else {
 			reason = "off"
 		}
@@ -683,6 +709,8 @@ func (c *controller) buildStatus(cfg Config, st State) StatusPayload {
 	}
 	return StatusPayload{
 		Active:          st.Active,
+		Performance:     st.Performance,
+		Mode:            mode,
 		Reason:          reason,
 		Applied:         st.Applied,
 		PausedServices:  paused,
@@ -731,6 +759,10 @@ func (c *controller) turnOn(reason string, notify bool) StatusPayload {
 		if errStr != "" {
 			errs = append(errs, errStr)
 		}
+	} else if st.Performance {
+		if _, errStr := c.applyPerformance(false); errStr != "" {
+			errs = append(errs, errStr)
+		}
 	}
 	if cfg.Services {
 		ok, errStr := c.applyServices(true, &st)
@@ -748,6 +780,7 @@ func (c *controller) turnOn(reason string, notify bool) StatusPayload {
 	}
 
 	st.Active = true
+	st.Performance = false
 	st.Reason = reason
 	st.AppliedAt = c.now().Unix()
 	st.Applied = applied
@@ -797,47 +830,55 @@ func (c *controller) turnOn(reason string, notify bool) StatusPayload {
 func (c *controller) turnOff(reason string, notify bool) StatusPayload {
 	cfg := c.loadConfig()
 	st := c.loadState()
-	if !st.Active {
+	if !st.Active && !st.Performance {
 		return c.writeStatus(cfg, st)
 	}
 	if reason == "lid-open" && st.Reason != "lid-closed" {
 		return c.writeStatus(cfg, st)
 	}
 
+	wasPerf := st.Performance && !st.Active
 	var errs []string
 	applied := st.Applied
 
-	if applied.Hyprland {
-		if _, errStr := c.applyHyprland(false, &st); errStr != "" {
-			errs = append(errs, errStr)
+	if st.Active {
+		if applied.Hyprland {
+			if _, errStr := c.applyHyprland(false, &st); errStr != "" {
+				errs = append(errs, errStr)
+			}
 		}
-	}
-	if applied.Brightness {
-		if _, errStr := c.applyBrightness(false, cfg.BrightnessCap, &st); errStr != "" {
-			errs = append(errs, errStr)
+		if applied.Brightness {
+			if _, errStr := c.applyBrightness(false, cfg.BrightnessCap, &st); errStr != "" {
+				errs = append(errs, errStr)
+			}
 		}
-	}
-	if applied.CPU {
-		if _, errStr := c.applyCPU(false); errStr != "" {
-			errs = append(errs, errStr)
+		if applied.CPU {
+			if _, errStr := c.applyCPU(false); errStr != "" {
+				errs = append(errs, errStr)
+			}
 		}
-	}
-	if applied.Services {
-		if _, errStr := c.applyServices(false, &st); errStr != "" {
-			errs = append(errs, errStr)
+		if applied.Services {
+			if _, errStr := c.applyServices(false, &st); errStr != "" {
+				errs = append(errs, errStr)
+			}
 		}
-	}
-	if applied.Bluetooth {
-		if _, errStr := c.applyBluetooth(false, &st); errStr != "" {
+		if applied.Bluetooth {
+			if _, errStr := c.applyBluetooth(false, &st); errStr != "" {
+				errs = append(errs, errStr)
+			}
+		}
+	} else if st.Performance {
+		if _, errStr := c.applyPerformance(false); errStr != "" {
 			errs = append(errs, errStr)
 		}
 	}
 
 	bat := c.readBatteryInfo()
 	st.Active = false
+	st.Performance = false
 	st.Reason = "off"
 	st.Applied = Applied{}
-	if reason == "manual" && bat.Present && !bat.ACOnline && bat.Capacity != nil && *bat.Capacity <= cfg.LowBatteryThreshold {
+	if !wasPerf && reason == "manual" && bat.Present && !bat.ACOnline && bat.Capacity != nil && *bat.Capacity <= cfg.LowBatteryThreshold {
 		st.ManualDismissLowBattery = true
 	} else if reason == "ac" {
 		st.ManualDismissLowBattery = false
@@ -854,13 +895,52 @@ func (c *controller) turnOff(reason string, notify bool) StatusPayload {
 
 	if notify {
 		title := "省電力モード OFF"
-		switch reason {
-		case "ac":
-			title = "省電力モード OFF（AC接続）"
-		case "lid-open":
-			title = "省電力モード OFF（蓋開き復帰）"
+		if wasPerf {
+			title = "パフォーマンスモード OFF"
+		} else {
+			switch reason {
+			case "ac":
+				title = "省電力モード OFF（AC接続）"
+			case "lid-open":
+				title = "省電力モード OFF（蓋開き復帰）"
+			}
 		}
 		c.notify(title, "通常モードに復帰しました")
+	}
+	return payload
+}
+
+func (c *controller) turnPerfOn(notify bool) StatusPayload {
+	cfg := c.loadConfig()
+	st := c.loadState()
+	if st.Performance && !st.Active {
+		return c.writeStatus(cfg, st)
+	}
+	if st.Active {
+		c.turnOff("manual", false)
+		st = c.loadState()
+	}
+
+	ok, errStr := c.applyPerformance(true)
+	st.Active = false
+	st.Performance = ok
+	if ok {
+		st.Reason = "performance"
+	} else {
+		st.Reason = "off"
+	}
+	st.AppliedAt = c.now().Unix()
+	st.Applied = Applied{}
+	if errStr != "" {
+		st.Error = &errStr
+	} else {
+		st.Error = nil
+	}
+	c.saveState(st)
+	payload := c.writeStatus(cfg, st)
+
+	if notify && ok {
+		c.notify("パフォーマンスモード ON", "CPU・iGPU・PCIe を最大性能に設定しました")
 	}
 	return payload
 }
@@ -1073,12 +1153,14 @@ func formatHuman(p StatusPayload) string {
 	state := "OFF"
 	if p.Active {
 		state = "ON"
+	} else if p.Performance {
+		state = "PERFORMANCE"
 	}
 	batStr := "N/A"
 	if p.Battery.Capacity != nil {
 		batStr = fmt.Sprintf("%d%% (%s)", *p.Battery.Capacity, p.Battery.Status)
 	}
-	lines := []string{fmt.Sprintf("power-save: %s (reason=%s, battery=%s)", state, p.Reason, batStr)}
+	lines := []string{fmt.Sprintf("power-save: %s (mode=%s, reason=%s, battery=%s)", state, p.Mode, p.Reason, batStr)}
 	if p.Active {
 		var parts []string
 		if p.Applied.CPU {
@@ -1133,7 +1215,7 @@ func main() {
 
 	switch cmd {
 	case "-h", "--help", "help":
-		fmt.Println("Usage: power-save [--json] {on|off|toggle|status|config set <k> <v>|watch}")
+		fmt.Println("Usage: power-save [--json] {on|off|toggle|perf [on|off|toggle]|mode <normal|power-save|performance>|status|config set <k> <v>|watch}")
 		return
 	case "watch":
 		interval := 15 * time.Second
@@ -1193,10 +1275,57 @@ func main() {
 			payload = c.turnOff(reason, notify)
 		case "toggle":
 			notify := !slices.Contains(rest, "--no-notify")
-			if c.loadState().Active {
+			st := c.loadState()
+			if st.Active || st.Performance {
 				payload = c.turnOff("manual", notify)
 			} else {
 				payload = c.turnOn("manual", notify)
+			}
+		case "perf", "performance":
+			notify := !slices.Contains(rest, "--no-notify")
+			sub := "on"
+			for _, a := range rest {
+				if a != "--no-notify" {
+					sub = a
+					break
+				}
+			}
+			switch sub {
+			case "on":
+				payload = c.turnPerfOn(notify)
+			case "off":
+				if c.loadState().Performance {
+					payload = c.turnOff("manual", notify)
+				} else {
+					payload = c.writeStatus(c.loadConfig(), c.loadState())
+				}
+			case "toggle":
+				if c.loadState().Performance {
+					payload = c.turnOff("manual", notify)
+				} else {
+					payload = c.turnPerfOn(notify)
+				}
+			default:
+				return fmt.Errorf("usage: power-save perf [on|off|toggle]")
+			}
+		case "mode":
+			notify := !slices.Contains(rest, "--no-notify")
+			target := ""
+			for _, a := range rest {
+				if a != "--no-notify" {
+					target = a
+					break
+				}
+			}
+			switch target {
+			case "normal", "balanced", "off":
+				payload = c.turnOff("manual", notify)
+			case "power-save", "eco":
+				payload = c.turnOn("manual", notify)
+			case "performance", "perf":
+				payload = c.turnPerfOn(notify)
+			default:
+				return fmt.Errorf("usage: power-save mode <normal|power-save|performance>")
 			}
 		case "config":
 			if len(rest) != 3 || rest[0] != "set" {

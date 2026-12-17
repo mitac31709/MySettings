@@ -36,28 +36,33 @@ export const PagePowerSave = () => {
     const statusHeadline = createComputed(
         [
             createBinding(ps, "active"),
+            createBinding(ps, "performance"),
             createBinding(ps, "reason"),
             createBinding(ps, "errorMessage"),
         ],
-        (on, reason, err) => {
-            if (err && !on) return "エラー";
-            if (!on) return "OFF（通常モード）";
-            if (reason === "low-battery") return "ON（バッテリー低下で自動有効化）";
-            if (reason === "lid-closed") return "ON（蓋閉じ連動で自動有効化）";
-            return "ON（省電力モード稼働中）";
+        (on, perf, reason, err) => {
+            if (err && !on && !perf) return "エラー";
+            if (perf) return "パフォーマンスモード（最大性能）";
+            if (!on) return "通常モード（balance_performance）";
+            if (reason === "low-battery") return "省電力 ON（バッテリー低下で自動有効化）";
+            if (reason === "lid-closed") return "省電力 ON（蓋閉じ連動で自動有効化）";
+            return "省電力 ON（省電力モード稼働中）";
         },
     );
 
     const statusMeta = createComputed(
         [
             createBinding(ps, "active"),
+            createBinding(ps, "performance"),
             createBinding(ps, "appliedSummary"),
             createBinding(ps, "errorMessage"),
         ],
-        (on, summary, err) => {
-            const base = on
-                ? (summary || "省電力設定を適用中")
-                : "ON にすると CPU・描画・輝度・BT・裏方サービスを一括抑制します";
+        (on, perf, summary, err) => {
+            const base = perf
+                ? "CPU performance/EPP/HWP Boost/最低100% · iGPU RP0固定 · PCIe ASPM performance"
+                : on
+                    ? (summary || "省電力設定を適用中")
+                    : "省電力 (ECO) / 通常 / パフォーマンス (PERF) を一括切替できます";
             return err ? `${base}\n${err}` : base;
         },
     );
@@ -65,8 +70,8 @@ export const PagePowerSave = () => {
     return (
         <Page
             id="power-save"
-            title="省電力モード"
-            description="CPU・描画・輝度・BT・裏方サービスの一括省電力化"
+            title="電源モード"
+            description="省電力・通常・パフォーマンス（最大性能）の一括切替"
         >
             <Gtk.Box class="ps-hero" orientation={Gtk.Orientation.VERTICAL} spacing={8} hexpand>
                 <Gtk.Box spacing={8} hexpand>
@@ -80,22 +85,36 @@ export const PagePowerSave = () => {
                     </Gtk.Box>
                 </Gtk.Box>
 
-                <Gtk.Button
-                    class={createBinding(ps, "active").as((on) =>
-                        on ? "ps-action primary active" : "ps-action primary",
-                    )}
-                    label={createBinding(ps, "active").as((on) =>
-                        on ? "通常モードに戻す (OFF)" : "省電力モードにする (ON)",
-                    )}
-                    onClicked={() => ps.toggle()}
-                />
+                <Gtk.Box spacing={6} homogeneous hexpand>
+                    <Gtk.Button
+                        class={createBinding(ps, "mode").as((m) =>
+                            m === "power-save" ? "ps-action active" : "ps-action",
+                        )}
+                        label="省電力 (ECO)"
+                        onClicked={() => ps.turnOn()}
+                    />
+                    <Gtk.Button
+                        class={createBinding(ps, "mode").as((m) =>
+                            m === "normal" ? "ps-action active" : "ps-action",
+                        )}
+                        label="通常"
+                        onClicked={() => ps.turnOff()}
+                    />
+                    <Gtk.Button
+                        class={createBinding(ps, "mode").as((m) =>
+                            m === "performance" ? "ps-action perf active" : "ps-action perf",
+                        )}
+                        label="最大性能 (PERF)"
+                        onClicked={() => ps.perfOn()}
+                    />
+                </Gtk.Box>
             </Gtk.Box>
 
             <Gtk.Label class="sub-header" label="省電力の内容" xalign={0} />
             <Gtk.Box class="ps-section" orientation={Gtk.Orientation.VERTICAL} spacing={6} hexpand>
                 <ToggleRow
-                    title="CPU 省電力化"
-                    subtitle="auto-cpufreq powersave 固定・Turbo 無効・EPP=power"
+                    title="CPU・デバイス省電力化"
+                    subtitle="power-saver・Turbo無効・EPP=power・HDA電源断・書き戻し15秒"
                     active={createBinding(ps, "cfgCpu")}
                     onToggle={(next) => {
                         if (next !== ps.cfgCpu) {

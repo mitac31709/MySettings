@@ -4,10 +4,37 @@
 let
   powerprofilesctlBin = "${pkgs.power-profiles-daemon}/bin/powerprofilesctl";
 
+  # Shared snippet to undo extreme performance-mode overrides when returning to
+  # normal or power-save mode.
+  restorePerfOverrides = ''
+    if [ -w /sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost ]; then
+      printf '0\n' > /sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost 2>/dev/null || true
+    fi
+    if [ -w /sys/devices/system/cpu/intel_pstate/min_perf_pct ]; then
+      saved_min=11
+      if [ -r /run/power-perf-saved-min-perf-pct ]; then
+        saved_min="$(cat /run/power-perf-saved-min-perf-pct 2>/dev/null || echo 11)"
+      fi
+      printf '%s\n' "$saved_min" > /sys/devices/system/cpu/intel_pstate/min_perf_pct 2>/dev/null || true
+    fi
+    for f in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do
+      [ -w "$f" ] && printf 'powersave\n' > "$f" 2>/dev/null || true
+    done
+    for card in /sys/class/drm/card*; do
+      if [ -r "$card/gt_RPn_freq_mhz" ] && [ -w "$card/gt_min_freq_mhz" ]; then
+        cat "$card/gt_RPn_freq_mhz" > "$card/gt_min_freq_mhz" 2>/dev/null || true
+      fi
+    done
+    if [ -w /sys/module/pcie_aspm/parameters/policy ]; then
+      printf 'default\n' > /sys/module/pcie_aspm/parameters/policy 2>/dev/null || true
+    fi
+  '';
+
   powerSaveCpuOn = pkgs.writeShellScript "power-save-cpu-on" ''
     set -euo pipefail
     exec 9>/run/power-save-cpu.lock
     ${pkgs.util-linux}/bin/flock 9
+    ${restorePerfOverrides}
     ${powerprofilesctlBin} set power-saver 2>/dev/null || true
     for f in /sys/devices/system/cpu/cpu*/cpufreq/energy_performance_preference; do
       [ -w "$f" ] && printf 'power\n' > "$f" 2>/dev/null || true
@@ -48,6 +75,7 @@ let
     set -euo pipefail
     exec 9>/run/power-save-cpu.lock
     ${pkgs.util-linux}/bin/flock 9
+    ${restorePerfOverrides}
     ${powerprofilesctlBin} set balanced 2>/dev/null || true
     if [ -w /sys/devices/system/cpu/intel_pstate/no_turbo ]; then
       printf '0\n' > /sys/devices/system/cpu/intel_pstate/no_turbo 2>/dev/null || true
@@ -72,11 +100,77 @@ let
     fi
   '';
 
+  powerPerfCpuOn = pkgs.writeShellScript "power-perf-cpu-on" ''
+    set -euo pipefail
+    exec 9>/run/power-save-cpu.lock
+    ${pkgs.util-linux}/bin/flock 9
+
+    # Snapshot default min_perf_pct once before raising it to 100%.
+    if [ ! -f /run/power-perf-saved-min-perf-pct ] && [ -r /sys/devices/system/cpu/intel_pstate/min_perf_pct ]; then
+      cat /sys/devices/system/cpu/intel_pstate/min_perf_pct > /run/power-perf-saved-min-perf-pct 2>/dev/null || true
+    fi
+
+    ${powerprofilesctlBin} set performance 2>/dev/null || true
+    if [ -w /sys/devices/system/cpu/intel_pstate/no_turbo ]; then
+      printf '0\n' > /sys/devices/system/cpu/intel_pstate/no_turbo 2>/dev/null || true
+    fi
+    if [ -w /sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost ]; then
+      printf '1\n' > /sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost 2>/dev/null || true
+    fi
+    for f in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do
+      [ -w "$f" ] && printf 'performance\n' > "$f" 2>/dev/null || true
+    done
+    for f in /sys/devices/system/cpu/cpu*/cpufreq/energy_performance_preference; do
+      [ -w "$f" ] && printf 'performance\n' > "$f" 2>/dev/null || true
+    done
+    if [ -w /sys/devices/system/cpu/intel_pstate/min_perf_pct ]; then
+      printf '100\n' > /sys/devices/system/cpu/intel_pstate/min_perf_pct 2>/dev/null || true
+    fi
+
+    # Lock Intel iGPU min/max/boost clocks to RP0 to eliminate ramp-up latency.
+    for card in /sys/class/drm/card*; do
+      if [ -r "$card/gt_RP0_freq_mhz" ]; then
+        rp0="$(cat "$card/gt_RP0_freq_mhz" 2>/dev/null || true)"
+        if [ -n "$rp0" ]; then
+          [ -w "$card/gt_max_freq_mhz" ] && printf '%s\n' "$rp0" > "$card/gt_max_freq_mhz" 2>/dev/null || true
+          [ -w "$card/gt_boost_freq_mhz" ] && printf '%s\n' "$rp0" > "$card/gt_boost_freq_mhz" 2>/dev/null || true
+          [ -w "$card/gt_min_freq_mhz" ] && printf '%s\n' "$rp0" > "$card/gt_min_freq_mhz" 2>/dev/null || true
+        fi
+      fi
+    done
+
+    # Eliminate PCIe ASPM link wake latency and keep audio/writeback responsive.
+    if [ -w /sys/module/pcie_aspm/parameters/policy ]; then
+      printf 'performance\n' > /sys/module/pcie_aspm/parameters/policy 2>/dev/null || true
+    fi
+    if [ -w /sys/module/snd_hda_intel/parameters/power_save ]; then
+      printf '0\n' > /sys/module/snd_hda_intel/parameters/power_save 2>/dev/null || true
+    fi
+    if [ -w /proc/sys/vm/dirty_writeback_centisecs ]; then
+      printf '500\n' > /proc/sys/vm/dirty_writeback_centisecs 2>/dev/null || true
+    fi
+
+    # Ensure foreground priority scheduler and any paused system units are running.
+    state_file=/run/power-save-paused-system-units
+    if [ -f "$state_file" ]; then
+      while IFS= read -r unit; do
+        [ -n "$unit" ] || continue
+        ${pkgs.systemd}/bin/systemctl start --no-block "$unit" 2>/dev/null || true
+      done < "$state_file"
+      rm -f "$state_file"
+    fi
+    ${pkgs.systemd}/bin/systemctl start --no-block system76-scheduler.service 2>/dev/null || true
+  '';
+
   powerNormalModeDefaults = pkgs.writeShellScript "power-normal-mode-defaults" ''
     set -euo pipefail
+    if [ ! -f /run/power-perf-saved-min-perf-pct ] && [ -r /sys/devices/system/cpu/intel_pstate/min_perf_pct ]; then
+      cat /sys/devices/system/cpu/intel_pstate/min_perf_pct > /run/power-perf-saved-min-perf-pct 2>/dev/null || true
+    fi
     # Keep normal mode responsive even on battery; reserve power throttling for power-save mode.
     ${powerprofilesctlBin} configure-battery-aware --disable 2>/dev/null || true
-    if [ "$(${powerprofilesctlBin} get 2>/dev/null || true)" != "power-saver" ]; then
+    cur_profile="$(${powerprofilesctlBin} get 2>/dev/null || true)"
+    if [ "$cur_profile" != "power-saver" ] && [ "$cur_profile" != "performance" ]; then
       for f in /sys/devices/system/cpu/cpu*/cpufreq/energy_performance_preference; do
         [ -w "$f" ] && printf 'balance_performance\n' > "$f" 2>/dev/null || true
       done
@@ -152,10 +246,18 @@ in
   };
 
   systemd.services.power-save-cpu-off = {
-    description = "Restore normal CPU profile (balanced + turbo auto + balanced EPP)";
+    description = "Restore normal CPU profile (balanced + turbo auto + balance_performance EPP)";
     serviceConfig = {
       Type = "oneshot";
       ExecStart = "${powerSaveCpuOff}";
+    };
+  };
+
+  systemd.services.power-perf-cpu-on = {
+    description = "Apply extreme performance profile (performance governor/EPP + HWP boost + min 100% + iGPU RP0 + PCIe ASPM performance)";
+    serviceConfig = {
+      Type = "oneshot";
+      ExecStart = "${powerPerfCpuOn}";
     };
   };
 
@@ -163,7 +265,8 @@ in
     polkit.addRule(function(action, subject) {
       if (action.id == "org.freedesktop.systemd1.manage-units" &&
           (action.lookup("unit") == "power-save-cpu-on.service" ||
-           action.lookup("unit") == "power-save-cpu-off.service") &&
+           action.lookup("unit") == "power-save-cpu-off.service" ||
+           action.lookup("unit") == "power-perf-cpu-on.service") &&
           action.lookup("verb") == "start" &&
           subject.isInGroup("wheel")) {
         return polkit.Result.YES;

@@ -1,25 +1,29 @@
 import Tile from "../Tile";
 import PowerSaveModule from "../../../../modules/power-save";
-import { createBinding } from "ags";
+import { createBinding, createComputed } from "ags";
 import type Pages from "../pages";
 
 export const TilePowerSave = (pages: Pages) => {
     const ps = PowerSaveModule.getDefault();
+    const isSpecialMode = createComputed(
+        [createBinding(ps, "active"), createBinding(ps, "performance")],
+        (eco, perf) => eco || perf,
+    );
 
     return (
         <Tile
-            title="省電力モード"
+            title="電源モード"
             icon={createBinding(ps, "iconName")}
             description={createBinding(ps, "tileDescription")}
             hasArrow
-            state={createBinding(ps, "active")}
+            state={isSpecialMode}
             onEnabled={() => {
-                if (!ps.active) {
+                if (!ps.active && !ps.performance) {
                     ps.turnOn();
                 }
             }}
             onDisabled={() => {
-                if (ps.active) {
+                if (ps.active || ps.performance) {
                     ps.turnOff();
                 }
             }}

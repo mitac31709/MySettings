@@ -10,9 +10,10 @@ export const PowerSave = () => {
         [
             createBinding(ps, "showBarIcon"),
             createBinding(ps, "active"),
+            createBinding(ps, "performance"),
             createBinding(ps, "errorMessage"),
         ],
-        (show, on, err) => show || on || err.length > 0,
+        (show, on, perf, err) => show || on || perf || err.length > 0,
     );
 
     return (
@@ -29,8 +30,16 @@ export const PowerSave = () => {
                 });
                 self.add_controller(rightClick);
 
+                const middleClick = Gtk.GestureClick.new();
+                middleClick.set_button(Gdk.BUTTON_MIDDLE);
+                const mSig = middleClick.connect("released", () => {
+                    ps.perfToggle();
+                });
+                self.add_controller(middleClick);
+
                 self.connect("destroy", () => {
                     rightClick.disconnect(rSig);
+                    middleClick.disconnect(mSig);
                 });
             }}
         >

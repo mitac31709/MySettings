@@ -154,6 +154,13 @@
 .bar-container .power-save.on .ps-label {
   color: #52d699;
 }
+.bar-container .power-save.perf {
+  background: var(--bg-secondary);
+}
+.bar-container .power-save.perf image,
+.bar-container .power-save.perf .ps-label {
+  color: #ff9f43;
+}
 .bar-container .power-save.error {
   background: var(--bg-secondary);
 }
@@ -177,6 +184,10 @@
 .bar-container .power-save .ps-dot.on {
   background: #34c759;
   box-shadow: 0 0 6px #34c759;
+}
+.bar-container .power-save .ps-dot.perf {
+  background: #ff9f43;
+  box-shadow: 0 0 6px #ff9f43;
 }
 .bar-container .power-save .ps-dot.error {
   background: #f06d7d;

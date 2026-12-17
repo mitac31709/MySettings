@@ -109,6 +109,10 @@ controlcenter .top-container page.power-save .ps-dot.on {
   background: #34c759;
   box-shadow: 0 0 8px #34c759;
 }
+controlcenter .top-container page.power-save .ps-dot.perf {
+  background: #ff9f43;
+  box-shadow: 0 0 8px #ff9f43;
+}
 controlcenter .top-container page.power-save .ps-dot.error {
   background: #f06d7d;
   box-shadow: 0 0 8px #f06d7d;
@@ -145,6 +149,10 @@ controlcenter .top-container page.power-save .ps-action.active,
 controlcenter .top-container page.power-save .ps-chip.selected {
   background: var(--bg-tertiary);
   color: #52d699;
+}
+controlcenter .top-container page.power-save .ps-action.perf.active {
+  background: var(--bg-tertiary);
+  color: #ff9f43;
 }
 
 /* Services sub-page */
