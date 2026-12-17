@@ -51,4 +51,17 @@
     mangohud
     vulkan-tools
   ];
+
+  # Optional external USB-C/3.2 SSD ("GAMES") for large game installs (e.g. Genshin Impact).
+  # `nofail` + `x-systemd.automount` ensures boot never blocks when unplugged.
+  fileSystems."/mnt/games" = {
+    device = "/dev/disk/by-uuid/b5424370-cf98-4f5d-981c-7162a17010b7";
+    fsType = "ext4";
+    options = [
+      "nofail"
+      "noatime"
+      "x-systemd.automount"
+      "x-systemd.device-timeout=3s"
+    ];
+  };
 }
