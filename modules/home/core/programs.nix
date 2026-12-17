@@ -765,6 +765,8 @@ in
       # Qalculate! scientific calculator (Qt GUI `qalculate-qt` + CLI `qalc`).
       qalculate-qt
       libqalculate
+      # KDE data visualization and analysis app (`labplot`).
+      labplot
       # CrystalDiskInfo-like S.M.A.R.T. disk health GUI (Qt6, wraps smartctl).
       qdiskinfo
       # Tilion Fortress: local stealth Chromium engine + `tilion` / `tilion-mcp` CLI (pkgs/tilion-fortress).

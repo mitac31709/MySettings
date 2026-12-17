@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "performance-mode" ];
+  system.nixos.tags = [ "labplot" ];
 }
