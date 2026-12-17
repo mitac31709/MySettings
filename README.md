@@ -21,7 +21,7 @@
 
 | セッション | 内容 |
 |------------|------|
-| **Hyprland (UWSM)** | 既定のキーボード中心タイル WM（Lua 設定＋**Colorshell** GTK4/Astal デスクトップシェル）。`pywal16` による壁紙連動の動的配色（枠色同期あり）、hyprpaper / hyprsunset / hyprlock / hypridle、Hyprshell。ランチャーは **Colorshell Runner**（Super+D / Super+Space / Alt+Space）。キーボード配列は **jp** |
+| **Hyprland (UWSM)** | 既定のキーボード中心タイル WM（Lua 設定＋**Colorshell** GTK4/Astal デスクトップシェル）。`pywal16` による壁紙連動の動的配色（枠色同期あり）、hyprpaper / hyprsunset / hyprlock / hypridle、Hyprshell。ランチャーは **Colorshell Runner**（Super+D / Alt+Space）。キーボード配列は **jp** |
 | **COSMIC** | System76 製の Rust ベース Wayland デスクトップ環境（`modules/nixos/desktop/cosmic.nix`、tuigreet の `F3` から選択可、`mitac.features.cosmic` で切替可） |
 
 ### 操作感
@@ -30,7 +30,7 @@
 
 | 操作 | キー | 動作 |
 |------|------|------|
-| 検索／ランチャー | **Super+D** / **Super+Space** / **Alt+Space** | **Colorshell Runner**（アプリ検索 / `>` クリップボード / `#` 壁紙 / 計算 / コマンド） |
+| 検索／ランチャー | **Super+D** / **Alt+Space** | **Colorshell Runner**（アプリ検索 / `>` クリップボード / `#` 壁紙 / 計算 / コマンド） |
 | アプリ一覧 | **Win+Shift** / **Super+Shift+D** | **Colorshell Apps Drawer** |
 | 壁紙切替・動的配色 | **Super+W** | **Colorshell Runner** 壁紙ピッカー（`#`、`~/wallpapers`、pywal16 動的配色） |
 | コントロールセンター | **Super+I** | **Colorshell Control Center**（Wi-Fi / Bluetooth / 音量 / ナイトライト） |
@@ -180,7 +180,7 @@ GUI インストーラを経由せず、USB のターミナルから直接この
 
 ### 2. 初回ログイン後の設定チェックリスト
 
-再起動後の `tuigreet` でユーザー `mitac` を選んでログインすると **Hyprland (UWSM)** が起動します（端末: **Ctrl+Alt+T** / **Super+Return**、IME トグル: **Ctrl+Super+Space**、英数⇔日本語: **半角/全角**、ランチャー: **Super+D** / **Super+Space** / **Alt+Space**）。秘密情報はこのリポジトリ内の **`secrets/*.age`（agenix）+ Bitwarden（`agenix-master-key`）** で宣言的に管理できます。未展開または未移行の項目のみ実機で設定します。
+再起動後の `tuigreet` でユーザー `mitac` を選んでログインすると **Hyprland (UWSM)** が起動します（端末: **Ctrl+Alt+T** / **Super+Return**、IME トグル: **Ctrl+Super+Space**、英数⇔日本語: **半角/全角** / **Win+Space**、ランチャー: **Super+D** / **Alt+Space**）。秘密情報はこのリポジトリ内の **`secrets/*.age`（agenix）+ Bitwarden（`agenix-master-key`）** で宣言的に管理できます。未展開または未移行の項目のみ実機で設定します。
 
 1. **宣言的シークレットの展開（`secrets/*.age` を利用している場合）**:
    - `/etc/agenix/master.key` をまだ配置していない場合は、まず `secrets bootstrap`（または `cd ~/MySettings && ./scripts/restore-on-nixos.sh --agenix-only`）を実行して Bitwarden の `agenix-master-key` を配置し、`rebuild` を実行します（`/run/agenix/*`・Wi-Fi プロファイル・`gh` 認証・SSH 鍵・backup 鍵・ユーザー環境変数が一括展開されます）。
@@ -433,8 +433,8 @@ journalctl --user -u x-likes-wallpaper-sync            # 取得のログ
 
 [Meltype](https://github.com/yksr-melt/Meltype)（Linux プレビュー）を **Fcitx5** アドオンとして入れています（Hyprland Wayland 向け）。IME グループは **Meltype のみ**（`fcitx5-mozc` / `keyboard-jp` は入れない）。ローマ字の日本語と英語を自動で打ち分けます。
 
-- **Ctrl+Super+Space**: Fcitx Trigger（IME 有効 ⇔ 無効。**Super+Space** は Hyprland の Colorshell Runner 用）。グループが Meltype だけなので、どちらもエンジンは Meltype のまま
-- Meltype 内の英数 ⇔ 日本語: **半角/全角**（Fcitx の Trigger には割り当てない。ChatGPT 等 Electron で直接入力に落ちて戻せなくなるのを防ぐ）
+- **Ctrl+Super+Space**: Fcitx Trigger（IME 有効 ⇔ 無効）。グループが Meltype だけなので、どちらもエンジンは Meltype のまま
+- Meltype 内の英数 ⇔ 日本語: **半角/全角** / **Win+Space**（Fcitx の Trigger には割り当てない。ChatGPT 等 Electron で直接入力に落ちて戻せなくなるのを防ぐ）
 - **z + 記号 / hjkl**: `zl`→`→`、`zh`→`←`、`zj`→`↓`、`zk`→`↑`、`z/`→`・`、`z.`→`…` など（Meltype 1.4+、既定 ON）
 - 学習・設定: `~/.local/share/Meltype`（`modules/home/apps/meltype.nix` が **AppRules** を upsert。エンジンパッチではなくアプリ別設定で制御）
   - Cursor → **General**（矢印でも日本語維持。Code だと英数に戻る）

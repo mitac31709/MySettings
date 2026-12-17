@@ -820,7 +820,7 @@ let
     {
       section = "起動・終了";
       label = "Colorshell ランナー（アプリ / >履歴 / #壁紙 / 計算 / コマンド）";
-      keys = "Super+D / Super+Space / Alt+Space";
+      keys = "Super+D / Alt+Space";
       run = "${colorshellBin} runner";
       mode = "exec";
     }
@@ -1105,7 +1105,7 @@ let
     {
       section = inputSection;
       label = "Meltype 内: 英数 ⇔ 日本語";
-      keys = "半角/全角";
+      keys = "半角/全角 / Win+Space";
     }
     {
       section = inputSection;
@@ -2938,7 +2938,6 @@ in
       hl.bind(mod .. " + Return",    hl.dsp.exec_cmd(${builtins.toJSON ghosttyBin}))
       hl.bind("CTRL + ALT + T",      hl.dsp.exec_cmd(${builtins.toJSON ghosttyBin}))
       hl.bind(mod .. " + D",         hl.dsp.exec_cmd(${builtins.toJSON "${colorshellBin} runner"}), { dont_inhibit = true })
-      hl.bind(mod .. " + Space",     hl.dsp.exec_cmd(${builtins.toJSON "${colorshellBin} runner"}), { dont_inhibit = true })
       hl.bind("ALT + Space",         hl.dsp.exec_cmd(${builtins.toJSON "${colorshellBin} runner"}), { dont_inhibit = true })
       hl.bind(mod .. " + SHIFT + D", hl.dsp.exec_cmd(${builtins.toJSON "${colorshellBin} toggle -w apps-drawer"}), { dont_inhibit = true })
       hl.bind(mod .. " + Shift_L",   hl.dsp.exec_cmd(${builtins.toJSON "${colorshellBin} toggle -w apps-drawer"}), { release = true, dont_inhibit = true })

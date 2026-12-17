@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "colorshell-poll-tuning" ];
+  system.nixos.tags = [ "win-space-ime-toggle" ];
 }
