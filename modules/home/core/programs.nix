@@ -724,6 +724,8 @@ in
       parsec-bin
       # Wineprefix manager for Windows apps/games (FHS-wrapped).
       (bottles.override { removeWarningPopup = true; })
+      # Native GOG, Epic, and Amazon Games launcher (FHS-wrapped via steam.run).
+      heroic
       # wol-pc (Wake-on-LAN client): packaged via pkgs/wol-pc; reads agenix
       # (/run/agenix/wol-pc-env) or $WOL_PC_CONFIG.
       wol-pc

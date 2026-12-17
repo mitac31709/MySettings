@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "labplot" ];
+  system.nixos.tags = [ "heroic" ];
 }
