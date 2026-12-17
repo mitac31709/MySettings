@@ -304,9 +304,10 @@ in
         "Default Layout" = "jp";
         DefaultIM = "meltype";
       };
-      # Meltype only (no mozc / keyboard-jp). Electron (ChatGPT) often cannot
-      # reactivate IME after switching to keyboard-only, so keep keyboard out.
-      "Groups/0/Items/0".Name = "meltype";
+      # Items/0 = inactive (IME OFF: keyboard-jp), Items/1 = active (IME ON: Meltype).
+      # ActiveByDefault = true starts with Meltype ON; Super+Space toggles ON ⇔ OFF.
+      "Groups/0/Items/0".Name = "keyboard-jp";
+      "Groups/0/Items/1".Name = "meltype";
     };
     # Avoid Super+Shift / lone-Shift hotkeys that steal compositor chords
     # (Win+Shift+q, etc.) on the same seat as Hyprland.
@@ -315,10 +316,11 @@ in
       # so ChatGPT can leave "English" and return to Meltype.
       Behavior.ShareInputState = "All";
       Behavior.ActiveByDefault = true;
-      # Ctrl+Super+Space = Fcitx Trigger (active ⇔ inactive). With only Meltype
-      # in the group, both sides stay Meltype. Do NOT bind Zenkaku_Hankaku or
-      # Super+space here — those belong to Meltype's internal 英数⇔日本語 toggle.
-      "Hotkey/TriggerKeys"."0" = "Control+Super+space";
+      # Super+Space (and Ctrl+Super+Space) = Fcitx Trigger (IME ON: Meltype ⇔
+      # OFF: keyboard-jp). Do NOT bind Zenkaku_Hankaku here — that key belongs
+      # to Meltype's internal 英数⇔日本語 toggle.
+      "Hotkey/TriggerKeys"."0" = "Super+space";
+      "Hotkey/TriggerKeys"."1" = "Control+Super+space";
       "Hotkey/AltTriggerKeys" = { };
       "Hotkey/EnumerateForwardKeys" = { };
       "Hotkey/EnumerateBackwardKeys" = { };

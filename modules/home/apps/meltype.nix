@@ -44,19 +44,6 @@ let
         .SettingsVersion = (.SettingsVersion // 10)
         | .ModeIndicator = (.ModeIndicator // "OnSwitchAndFocus")
         | .ZSymbols = true
-        | .ToggleShortcuts = (
-            (
-              if (.ToggleShortcuts | type) == "array" and (.ToggleShortcuts | length) > 0 then .ToggleShortcuts
-              else [
-                {"Key":25,"Modifiers":"None"},
-                {"Key":192,"Modifiers":"Alt"}
-              ]
-              end
-            ) as $toggles
-            | if any($toggles[]; .Key == 32 and .Modifiers == "Win") then $toggles
-              else $toggles + [{"Key":32,"Modifiers":"Win"}]
-              end
-          )
         | (
             if (.AppRules | type) == "array" and (.AppRules | length) > 0 then .AppRules
             elif ($defaults | length) > 0 and ($defaults[0].AppRules | type) == "array"

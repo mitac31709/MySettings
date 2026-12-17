@@ -26,7 +26,7 @@
 
 ### 操作感
 
-**Ctrl+Super+Space** は Fcitx5 の IME 有効/無効（グループは Meltype のみ）。
+**Win+Space**（または **Ctrl+Super+Space**）は Fcitx5 の IME オン/オフ（Meltype ⇔ 直接入力）。
 
 | 操作 | キー | 動作 |
 |------|------|------|
@@ -180,7 +180,7 @@ GUI インストーラを経由せず、USB のターミナルから直接この
 
 ### 2. 初回ログイン後の設定チェックリスト
 
-再起動後の `tuigreet` でユーザー `mitac` を選んでログインすると **Hyprland (UWSM)** が起動します（端末: **Ctrl+Alt+T** / **Super+Return**、IME トグル: **Ctrl+Super+Space**、英数⇔日本語: **半角/全角** / **Win+Space**、ランチャー: **Super+D** / **Alt+Space**）。秘密情報はこのリポジトリ内の **`secrets/*.age`（agenix）+ Bitwarden（`agenix-master-key`）** で宣言的に管理できます。未展開または未移行の項目のみ実機で設定します。
+再起動後の `tuigreet` でユーザー `mitac` を選んでログインすると **Hyprland (UWSM)** が起動します（端末: **Ctrl+Alt+T** / **Super+Return**、IME オン/オフ: **Win+Space** / **Ctrl+Super+Space**、英数⇔日本語: **半角/全角**、ランチャー: **Super+D** / **Alt+Space**）。秘密情報はこのリポジトリ内の **`secrets/*.age`（agenix）+ Bitwarden（`agenix-master-key`）** で宣言的に管理できます。未展開または未移行の項目のみ実機で設定します。
 
 1. **宣言的シークレットの展開（`secrets/*.age` を利用している場合）**:
    - `/etc/agenix/master.key` をまだ配置していない場合は、まず `secrets bootstrap`（または `cd ~/MySettings && ./scripts/restore-on-nixos.sh --agenix-only`）を実行して Bitwarden の `agenix-master-key` を配置し、`rebuild` を実行します（`/run/agenix/*`・Wi-Fi プロファイル・`gh` 認証・SSH 鍵・backup 鍵・ユーザー環境変数が一括展開されます）。
@@ -431,10 +431,10 @@ journalctl --user -u x-likes-wallpaper-sync            # 取得のログ
 
 ## 日本語入力（Meltype / Fcitx5）
 
-[Meltype](https://github.com/yksr-melt/Meltype)（Linux プレビュー）を **Fcitx5** アドオンとして入れています（Hyprland Wayland 向け）。IME グループは **Meltype のみ**（`fcitx5-mozc` / `keyboard-jp` は入れない）。ローマ字の日本語と英語を自動で打ち分けます。
+[Meltype](https://github.com/yksr-melt/Meltype)（Linux プレビュー）を **Fcitx5** アドオンとして入れています（Hyprland Wayland 向け）。IME グループは **`keyboard-jp`（IME オフ＝直接入力）＋ `meltype`（IME オン、起動時既定）** です（`fcitx5-mozc` は入れない）。ローマ字の日本語と英語を自動で打ち分けます。
 
-- **Ctrl+Super+Space**: Fcitx Trigger（IME 有効 ⇔ 無効）。グループが Meltype だけなので、どちらもエンジンは Meltype のまま
-- Meltype 内の英数 ⇔ 日本語: **半角/全角** / **Win+Space**（Fcitx の Trigger には割り当てない。ChatGPT 等 Electron で直接入力に落ちて戻せなくなるのを防ぐ）
+- **Win+Space**（または **Ctrl+Super+Space**）: Fcitx Trigger（IME オン: Meltype ⇔ IME オフ: `keyboard-jp` 直接入力）
+- Meltype 内の英数 ⇔ 日本語: **半角/全角**（Fcitx の Trigger には割り当てない）
 - **z + 記号 / hjkl**: `zl`→`→`、`zh`→`←`、`zj`→`↓`、`zk`→`↑`、`z/`→`・`、`z.`→`…` など（Meltype 1.4+、既定 ON）
 - 学習・設定: `~/.local/share/Meltype`（`modules/home/apps/meltype.nix` が **AppRules** を upsert。エンジンパッチではなくアプリ別設定で制御）
   - Cursor → **General**（矢印でも日本語維持。Code だと英数に戻る）

@@ -1099,13 +1099,13 @@ let
     # 入力（Chromebook / VAIO）
     {
       section = inputSection;
-      label = "IME 有効/無効（Meltype）";
-      keys = "Ctrl+Super+Space";
+      label = "IME オン/オフ（Meltype ⇔ 直接入力）";
+      keys = "Win+Space / Ctrl+Super+Space";
     }
     {
       section = inputSection;
       label = "Meltype 内: 英数 ⇔ 日本語";
-      keys = "半角/全角 / Win+Space";
+      keys = "半角/全角";
     }
     {
       section = inputSection;
