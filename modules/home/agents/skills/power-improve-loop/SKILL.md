@@ -11,8 +11,11 @@ Run an evidence-driven, rollback-safe optimization loop on `/home/mitac/MySettin
 
 1. **Always snapshot first**: run `power-loop-apply snapshot` before touching any config so `/nix/var/nix/gcroots/per-user/root/power-loop-baseline` pins the pre-work generation.
 2. **Never degrade normal-mode performance or convenience**:
-   - Cuts that affect UX, responsiveness, or auto-connect (Bluetooth, `system76-scheduler`, `warp-taskbar`, `jquake`, `syncthing`, etc.) MUST be scoped to `power-save` mode (`pkgs/power-save` or `power-save-cpu-on/off`).
-   - Always-on changes must be zero-regression (runtime PM on unused devices, kernel/driver idle power saving, removing truly unused daemons).
+   - Any power-saving lever that can degrade performance, latency, responsiveness, or convenience MUST be scoped strictly to `power-save` mode (`pkgs/power-save` or `power-save-cpu-on/off`) — never enabled in normal mode, even on battery:
+     - CPU throttling / EPP lowering (`power-saver`, `EPP=power` or `balance_power`, `no_turbo=1`, `power-profiles-daemon` `battery-aware` auto-throttling): keep normal mode at `EPP=balance_performance`, `no_turbo=0`, and `battery-aware` disabled on both AC and battery.
+     - Latency/I/O-affecting knobs (`snd_hda_intel power_save=1`, `vm.dirty_writeback_centisecs=1500`, etc.): keep normal mode at `0` / `500` and toggle them only in `power-save-cpu-on` / `power-save-cpu-off`.
+     - Service/UX cuts (Bluetooth, `system76-scheduler`, `warp-taskbar`, `jquake`, `syncthing`, `activitywatch`, Hyprland animations/blur, brightness cap, etc.).
+   - Always-on changes MUST be strictly zero-regression (runtime PM on truly unused devices, removing genuinely unused daemons, cutting wasteful background polling without hurting responsiveness).
 3. **Kernel / `kernelParams` changes stop at human handoff**:
    - `power-loop-apply switch` automatically refuses to switch (exit code `2`, `status: "needs_reboot"`) if `kernel` or `kernel-params` changed. Never bypass this gate; commit the verified change (after `nix fmt` + `nix eval`) and hand off to the user for manual `rebuild` + reboot.
 4. **One hypothesis per iteration**: change one clear lever per cycle so before/after attribution is unambiguous.
