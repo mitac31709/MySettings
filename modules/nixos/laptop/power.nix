@@ -15,6 +15,12 @@ let
     if [ -w /sys/devices/system/cpu/intel_pstate/no_turbo ]; then
       printf '1\n' > /sys/devices/system/cpu/intel_pstate/no_turbo 2>/dev/null || true
     fi
+    if [ -w /sys/module/snd_hda_intel/parameters/power_save ]; then
+      printf '1\n' > /sys/module/snd_hda_intel/parameters/power_save 2>/dev/null || true
+    fi
+    if [ -w /proc/sys/vm/dirty_writeback_centisecs ]; then
+      printf '1500\n' > /proc/sys/vm/dirty_writeback_centisecs 2>/dev/null || true
+    fi
 
     # Pause heavy background system daemons only while power-save is active.
     state_file=/run/power-save-paused-system-units
@@ -42,27 +48,19 @@ let
     set -euo pipefail
     exec 9>/run/power-save-cpu.lock
     ${pkgs.util-linux}/bin/flock 9
-    ac_online=0
-    for ps in /sys/class/power_supply/*; do
-      [ -r "$ps/type" ] || continue
-      case "$(cat "$ps/type")" in
-        Mains|USB|USB_PD|USB_C)
-          if [ -r "$ps/online" ] && [ "$(cat "$ps/online")" = "1" ]; then
-            ac_online=1
-            break
-          fi
-          ;;
-      esac
-    done
-    target_epp="balance_power"
-    [ "$ac_online" = "1" ] && target_epp="balance_performance"
     ${powerprofilesctlBin} set balanced 2>/dev/null || true
     if [ -w /sys/devices/system/cpu/intel_pstate/no_turbo ]; then
       printf '0\n' > /sys/devices/system/cpu/intel_pstate/no_turbo 2>/dev/null || true
     fi
     for f in /sys/devices/system/cpu/cpu*/cpufreq/energy_performance_preference; do
-      [ -w "$f" ] && printf '%s\n' "$target_epp" > "$f" 2>/dev/null || true
+      [ -w "$f" ] && printf 'balance_performance\n' > "$f" 2>/dev/null || true
     done
+    if [ -w /sys/module/snd_hda_intel/parameters/power_save ]; then
+      printf '0\n' > /sys/module/snd_hda_intel/parameters/power_save 2>/dev/null || true
+    fi
+    if [ -w /proc/sys/vm/dirty_writeback_centisecs ]; then
+      printf '500\n' > /proc/sys/vm/dirty_writeback_centisecs 2>/dev/null || true
+    fi
 
     state_file=/run/power-save-paused-system-units
     if [ -f "$state_file" ]; then
@@ -71,6 +69,20 @@ let
         ${pkgs.systemd}/bin/systemctl start --no-block "$unit" 2>/dev/null || true
       done < "$state_file"
       rm -f "$state_file"
+    fi
+  '';
+
+  powerNormalModeDefaults = pkgs.writeShellScript "power-normal-mode-defaults" ''
+    set -euo pipefail
+    # Keep normal mode responsive even on battery; reserve power throttling for power-save mode.
+    ${powerprofilesctlBin} configure-battery-aware --disable 2>/dev/null || true
+    if [ "$(${powerprofilesctlBin} get 2>/dev/null || true)" != "power-saver" ]; then
+      for f in /sys/devices/system/cpu/cpu*/cpufreq/energy_performance_preference; do
+        [ -w "$f" ] && printf 'balance_performance\n' > "$f" 2>/dev/null || true
+      done
+      if [ -w /sys/module/snd_hda_intel/parameters/power_save ]; then
+        printf '0\n' > /sys/module/snd_hda_intel/parameters/power_save 2>/dev/null || true
+      fi
     fi
   '';
 in
@@ -84,25 +96,21 @@ in
     algorithm = "zstd";
   };
 
-  # zram-friendly VM knobs + laptop idle power tuning:
+  # zram-friendly VM knobs + zero-regression laptop tuning:
   # - swap earlier into cheap compressed RAM without multi-page readahead
   # - disable NMI watchdog timer interrupts on every core
-  # - batch dirty page writebacks every 15s to reduce NVMe wakeups
+  # - keep default 5s dirty writeback in normal mode (15s is scoped to power-save-cpu-on)
   boot.kernel.sysctl = {
     "vm.swappiness" = 180;
     "vm.page-cluster" = 0;
     "vm.vfs_cache_pressure" = 50;
     "kernel.nmi_watchdog" = 0;
-    "vm.dirty_writeback_centisecs" = 1500;
+    "vm.dirty_writeback_centisecs" = 500;
   };
 
-  # Power down the HDA audio codec 1s after playback stops.
   # Note: avoid `pcie_aspm.policy=powersave` and `iwlwifi power_save=1` —
   # on VAIO (AX200 / Ice Lake) they trigger missed beacons / auth timeouts and
-  # wake latency regressions.
-  boot.extraModprobeConfig = ''
-    options snd_hda_intel power_save=1
-  '';
+  # wake latency regressions. HDA audio `power_save=1` is scoped to power-save mode.
 
   services = {
     # Sustained performance under Intel laptop thermal limits.
@@ -119,6 +127,19 @@ in
     # COSMIC defaults switcheroo-control on, which is only needed for dual-GPU
     # hybrid graphics (single-GPU laptops do not use it).
     switcherooControl.enable = lib.mkForce false;
+  };
+
+  # Keep normal mode at full balanced performance on battery; power-saving cuts
+  # are applied only when `power-save` mode is explicitly enabled.
+  systemd.services.power-normal-mode-defaults = {
+    description = "Keep normal-mode CPU EPP and HDA audio responsive on battery";
+    wantedBy = [ "multi-user.target" ];
+    after = [ "power-profiles-daemon.service" ];
+    serviceConfig = {
+      Type = "oneshot";
+      RemainAfterExit = true;
+      ExecStart = "${powerNormalModeDefaults}";
+    };
   };
 
   # Oneshot CPU profile switches invoked by user-space `power-save` without sudo prompts.
