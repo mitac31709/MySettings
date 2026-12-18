@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "low-latency-gaming-pl4" ];
+  system.nixos.tags = [ "fix-gamescope-lutris-fhs" ];
 }

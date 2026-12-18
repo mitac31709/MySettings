@@ -71,7 +71,11 @@ in
 
   programs.gamescope = {
     enable = true;
-    capSysNice = true;
+    # Disable the setcap wrapper under /run/wrappers/bin/gamescope: bubblewrap FHS
+    # sandboxes (Lutris, Steam, umu) set PR_SET_NO_NEW_PRIVS, causing the wrapper to
+    # abort immediately with `failed to inherit capabilities: Operation not permitted`.
+    # `@wheel` PAM rtprio/nice limits below still allow low-latency scheduling.
+    capSysNice = false;
   };
 
   # Ensure wheel/gamemode users can lock memory and raise thread priority for
