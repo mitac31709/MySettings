@@ -346,7 +346,7 @@ let
     printf '%s %s%%' "$icon" "$cap"
   '';
   lockMediaCmd = pkgs.writeShellScript "hyprlock-media" ''
-    line="$(${pkgs.coreutils}/bin/timeout 1s ${pkgs.playerctl}/bin/playerctl metadata --format '{{status}}	{{artist}} - {{title}}' 2>/dev/null || true)"
+    line="$(${pkgs.coreutils}/bin/timeout -k 0.2s 0.5s ${pkgs.playerctl}/bin/playerctl metadata --format '{{status}}	{{artist}} - {{title}}' 2>/dev/null || true)"
     [ -n "$line" ] || exit 0
     IFS=$'\t' read -r status meta <<< "$line"
     case "$status" in
@@ -363,7 +363,19 @@ let
     printf '%s %s' "$icon" "$meta"
   '';
   lockStatusCmd = pkgs.writeShellScript "hyprlock-status" ''
-    ssid="$(${pkgs.coreutils}/bin/timeout 1s ${pkgs.networkmanager}/bin/nmcli -t -f TYPE,NAME connection show --active 2>/dev/null | ${pkgs.gnugrep}/bin/grep '^802-11-wireless:' | ${pkgs.coreutils}/bin/head -n1 | ${pkgs.coreutils}/bin/cut -d: -f2- || true)"
+    ssid=""
+    for w in /sys/class/net/*/wireless; do
+      [ -d "$w" ] || continue
+      iface="''${w%/wireless}"
+      iface="''${iface##*/}"
+      out="$(${pkgs.coreutils}/bin/timeout -k 0.2s 0.5s ${pkgs.iw}/bin/iw dev "$iface" link 2>/dev/null || true)"
+      while IFS= read -r line; do
+        case "$line" in
+          *"SSID: "*) ssid="''${line#*SSID: }"; break ;;
+        esac
+      done <<< "$out"
+      [ -n "$ssid" ] && break
+    done
     if [ -n "$ssid" ]; then
       printf '%s · %s  󰖩 %s' "${config.home.username}" "${flakeTarget}" "$ssid"
     else
@@ -4181,7 +4193,7 @@ in
         }
         {
           monitor = "";
-          text = "cmd[update:5000] ${lockMediaCmd}";
+          text = "cmd[update:10000] ${lockMediaCmd}";
           color = "rgb(${p.fgSecondaryHex})";
           font_size = 13;
           font_family = "Adwaita Sans";

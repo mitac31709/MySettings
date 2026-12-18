@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "tailscaled-autoconnect-retry" ];
+  system.nixos.tags = [ "fix-hyprlock-resume-stall" ];
 }
