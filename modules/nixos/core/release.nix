@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "extreme-perf-gamemode" ];
+  system.nixos.tags = [ "low-latency-gaming-pl4" ];
 }

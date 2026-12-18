@@ -45,6 +45,13 @@ let
       fi
       printf '%s\n' "$saved_min" > /sys/devices/system/cpu/intel_pstate/min_perf_pct 2>/dev/null || true
     fi
+    if [ -w /sys/devices/system/cpu/intel_pstate/max_perf_pct ]; then
+      saved_max=100
+      if [ -r /run/power-perf-saved-max-perf-pct ]; then
+        saved_max="$(cat /run/power-perf-saved-max-perf-pct 2>/dev/null || echo 100)"
+      fi
+      printf '%s\n' "$saved_max" > /sys/devices/system/cpu/intel_pstate/max_perf_pct 2>/dev/null || true
+    fi
     for f in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do
       [ -w "$f" ] && printf 'powersave\n' > "$f" 2>/dev/null || true
     done
@@ -89,6 +96,8 @@ let
       if [ -r "$card/gt_RPn_freq_mhz" ] && [ -w "$card/gt_min_freq_mhz" ]; then
         cat "$card/gt_RPn_freq_mhz" > "$card/gt_min_freq_mhz" 2>/dev/null || true
       fi
+      restore_knob "$card/gt/gt0/rps_up_threshold_pct" /run/power-perf-saved-rps-up 95
+      restore_knob "$card/gt/gt0/rps_down_threshold_pct" /run/power-perf-saved-rps-down 85
     done
     if [ -w /sys/module/pcie_aspm/parameters/policy ]; then
       printf 'default\n' > /sys/module/pcie_aspm/parameters/policy 2>/dev/null || true
@@ -194,6 +203,7 @@ let
       fi
     }
     snapshot_knob /sys/devices/system/cpu/intel_pstate/min_perf_pct /run/power-perf-saved-min-perf-pct
+    snapshot_knob /sys/devices/system/cpu/intel_pstate/max_perf_pct /run/power-perf-saved-max-perf-pct
     snapshot_knob /sys/devices/system/cpu/cpu0/power/energy_perf_bias /run/power-perf-saved-epb
     snapshot_knob /sys/class/powercap/intel-rapl:0/constraint_0_power_limit_uw /run/power-perf-saved-rapl-pl1
     snapshot_knob /sys/class/powercap/intel-rapl:0/constraint_1_power_limit_uw /run/power-perf-saved-rapl-pl2
@@ -226,9 +236,6 @@ let
     if [ -w /sys/devices/system/cpu/intel_pstate/no_turbo ]; then
       printf '0\n' > /sys/devices/system/cpu/intel_pstate/no_turbo 2>/dev/null || true
     fi
-    if [ -w /sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost ]; then
-      printf '1\n' > /sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost 2>/dev/null || true
-    fi
     for f in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do
       [ -w "$f" ] && printf 'performance\n' > "$f" 2>/dev/null || true
     done
@@ -238,11 +245,28 @@ let
     for f in /sys/devices/system/cpu/cpu*/power/energy_perf_bias; do
       [ -w "$f" ] && printf '0\n' > "$f" 2>/dev/null || true
     done
-    # Keep min_perf_pct at 50% (not 100%) on shared-TDP Intel laptops so idle/light
-    # CPU threads do not burn the shared package power/thermal budget and starve
-    # the iGPU (UHD G1), while HWP dynamic boost + EPP/EPB=performance deliver instant turbo.
-    if [ -w /sys/devices/system/cpu/intel_pstate/min_perf_pct ]; then
-      printf '50\n' > /sys/devices/system/cpu/intel_pstate/min_perf_pct 2>/dev/null || true
+
+    # Shared-TDP / PL4 iGPU-priority CPU power cap (Ice Lake UHD G1 is heavily GPU-bound):
+    # Raising min_perf_pct or letting CPU spike to 3.6 GHz Vcore cliffs trips PL4 peak
+    # current throttling (`throttle_reason_pl4=1`) and crushes iGPU clock to 100-550 MHz.
+    # Keep min_perf_pct at its low baseline and cap CPU max_perf_pct (65% on battery,
+    # 85% on AC) so peak power/current headroom stays available for the iGPU at 1050 MHz.
+    ac_online=0
+    for ac in /sys/class/power_supply/ACAD/online /sys/class/power_supply/AC/online; do
+      if [ -r "$ac" ] && [ "$(cat "$ac" 2>/dev/null || echo 0)" = "1" ]; then
+        ac_online=1
+        break
+      fi
+    done
+    if [ -w /sys/devices/system/cpu/intel_pstate/min_perf_pct ] && [ -r /run/power-perf-saved-min-perf-pct ]; then
+      cat /run/power-perf-saved-min-perf-pct > /sys/devices/system/cpu/intel_pstate/min_perf_pct 2>/dev/null || true
+    fi
+    if [ "$ac_online" = "1" ]; then
+      [ -w /sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost ] && printf '1\n' > /sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost 2>/dev/null || true
+      [ -w /sys/devices/system/cpu/intel_pstate/max_perf_pct ] && printf '85\n' > /sys/devices/system/cpu/intel_pstate/max_perf_pct 2>/dev/null || true
+    else
+      [ -w /sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost ] && printf '0\n' > /sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost 2>/dev/null || true
+      [ -w /sys/devices/system/cpu/intel_pstate/max_perf_pct ] && printf '65\n' > /sys/devices/system/cpu/intel_pstate/max_perf_pct 2>/dev/null || true
     fi
 
     # Disable deep CPU C-states (>=500 us wake latency, e.g. C3_ACPI 1048 us) to kill
@@ -287,7 +311,7 @@ let
       fi
     fi
 
-    # Lock Intel iGPU min/max/boost clocks to RP0 to eliminate ramp-up latency.
+    # Lock Intel iGPU min/max/boost clocks to RP0 and lower RPS boost thresholds.
     for card in /sys/class/drm/card*; do
       if [ -r "$card/gt_RP0_freq_mhz" ]; then
         rp0="$(cat "$card/gt_RP0_freq_mhz" 2>/dev/null || true)"
@@ -297,6 +321,10 @@ let
           [ -w "$card/gt_min_freq_mhz" ] && printf '%s\n' "$rp0" > "$card/gt_min_freq_mhz" 2>/dev/null || true
         fi
       fi
+      snapshot_knob "$card/gt/gt0/rps_up_threshold_pct" /run/power-perf-saved-rps-up
+      snapshot_knob "$card/gt/gt0/rps_down_threshold_pct" /run/power-perf-saved-rps-down
+      [ -w "$card/gt/gt0/rps_up_threshold_pct" ] && printf '50\n' > "$card/gt/gt0/rps_up_threshold_pct" 2>/dev/null || true
+      [ -w "$card/gt/gt0/rps_down_threshold_pct" ] && printf '20\n' > "$card/gt/gt0/rps_down_threshold_pct" 2>/dev/null || true
     done
 
     # Gaming kernel/VM latency & UMA shared-VRAM frametime-stability tuning:

@@ -2891,6 +2891,20 @@ in
           };
           float = true;
         }
+        {
+          # Bypass compositor blur/shadow/animation and enable immediate tearing flips
+          # (when `general.allow_tearing = true` in performance mode) for lowest input lag.
+          name = "gaming-low-latency";
+          match = {
+            class = "^(steam_app_.*|GenshinImpact\\.exe|gamescope)$";
+          };
+          immediate = true;
+          no_blur = true;
+          no_shadow = true;
+          no_anim = true;
+          opaque = true;
+          content = "game";
+        }
       ];
 
       layer_rule = [

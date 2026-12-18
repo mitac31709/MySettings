@@ -268,7 +268,7 @@ func TestPerformanceModeAppliesAndRestoresHyprlandAndServices(t *testing.T) {
 				return 0, `{"bool": false}`, ""
 			}
 			return 0, "", ""
-		case len(argv) >= 3 && argv[0] == "hyprctl" && argv[1] == "--batch":
+		case len(argv) >= 3 && argv[0] == "hyprctl" && argv[1] == "eval":
 			hyprBatches = append(hyprBatches, argv[2])
 			return 0, "ok", ""
 		case len(argv) >= 3 && argv[0] == "systemctl" && argv[1] == "--user" && argv[2] == "show":
@@ -296,20 +296,20 @@ func TestPerformanceModeAppliesAndRestoresHyprlandAndServices(t *testing.T) {
 	if len(p.PausedServices) != 4 {
 		t.Fatalf("expected 4 paused services in perf mode, got %v", p.PausedServices)
 	}
-	if len(hyprBatches) != 1 || !strings.Contains(hyprBatches[0], "keyword render:direct_scanout 1") ||
-		!strings.Contains(hyprBatches[0], "keyword general:allow_tearing 1") ||
-		!strings.Contains(hyprBatches[0], "keyword decoration:blur:enabled 0") {
-		t.Fatalf("unexpected perf hypr batch: %v", hyprBatches)
+	if len(hyprBatches) != 1 || !strings.Contains(hyprBatches[0], "direct_scanout = 1") ||
+		!strings.Contains(hyprBatches[0], "allow_tearing = true") ||
+		!strings.Contains(hyprBatches[0], "blur = { enabled = false }") {
+		t.Fatalf("unexpected perf hypr eval: %v", hyprBatches)
 	}
 
 	off := c.turnOff("manual", false)
 	if off.Performance || len(off.PausedServices) != 0 {
 		t.Fatalf("expected clean restore from perf mode, got %+v", off)
 	}
-	if len(hyprBatches) != 2 || !strings.Contains(hyprBatches[1], "keyword render:direct_scanout 0") ||
-		!strings.Contains(hyprBatches[1], "keyword general:allow_tearing 0") ||
-		!strings.Contains(hyprBatches[1], "keyword decoration:blur:enabled 1") {
-		t.Fatalf("unexpected restore hypr batch: %v", hyprBatches)
+	if len(hyprBatches) != 2 || !strings.Contains(hyprBatches[1], "direct_scanout = 0") ||
+		!strings.Contains(hyprBatches[1], "allow_tearing = false") ||
+		!strings.Contains(hyprBatches[1], "blur = { enabled = true }") {
+		t.Fatalf("unexpected restore hypr eval: %v", hyprBatches)
 	}
 	if len(stoppedServices) != 4 || len(startedServices) != 4 || startedServices[0] != "hyprpaper.service" {
 		t.Fatalf("expected reverse service restore, stopped=%v started=%v", stoppedServices, startedServices)

@@ -47,22 +47,94 @@ type hyprOption struct {
 	key        string
 	restoreVal string
 	saveVal    string
+	isBool     bool
 }
 
 var hyprOptions = []hyprOption{
-	{"animations:enabled", "1", "0"},
-	{"decoration:blur:enabled", "1", "0"},
-	{"decoration:shadow:enabled", "1", "0"},
-	{"decoration:inactive_opacity", "0.96", "1.0"},
+	{"animations:enabled", "1", "0", true},
+	{"decoration:blur:enabled", "1", "0", true},
+	{"decoration:shadow:enabled", "1", "0", true},
+	{"decoration:inactive_opacity", "0.96", "1.0", false},
 }
 
 var perfHyprOptions = []hyprOption{
-	{"animations:enabled", "1", "0"},
-	{"decoration:blur:enabled", "1", "0"},
-	{"decoration:shadow:enabled", "1", "0"},
-	{"decoration:inactive_opacity", "0.96", "1.0"},
-	{"render:direct_scanout", "0", "1"},
-	{"general:allow_tearing", "0", "1"},
+	{"animations:enabled", "1", "0", true},
+	{"decoration:blur:enabled", "1", "0", true},
+	{"decoration:shadow:enabled", "1", "0", true},
+	{"decoration:inactive_opacity", "0.96", "1.0", false},
+	{"render:direct_scanout", "0", "1", false},
+	{"general:allow_tearing", "0", "1", true},
+}
+
+func isHyprBoolKey(key string) bool {
+	for _, opt := range perfHyprOptions {
+		if opt.key == key {
+			return opt.isBool
+		}
+	}
+	return false
+}
+
+func formatHyprLuaValue(key, raw string) string {
+	if isHyprBoolKey(key) {
+		switch strings.ToLower(strings.TrimSpace(raw)) {
+		case "1", "true", "yes", "on":
+			return "true"
+		default:
+			return "false"
+		}
+	}
+	return raw
+}
+
+// buildHyprLuaConfig builds a deterministic `hl.config({ ... })` Lua expression
+// for Hyprland 0.57+ (`hyprctl eval`), which removed `hyprctl keyword`.
+func buildHyprLuaConfig(values map[string]string) string {
+	type node struct {
+		val      string
+		children map[string]*node
+	}
+	root := &node{children: map[string]*node{}}
+	keys := make([]string, 0, len(values))
+	for k := range values {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		parts := strings.Split(k, ":")
+		cur := root
+		for i, p := range parts {
+			if cur.children == nil {
+				cur.children = map[string]*node{}
+			}
+			child, ok := cur.children[p]
+			if !ok {
+				child = &node{}
+				cur.children[p] = child
+			}
+			if i == len(parts)-1 {
+				child.val = formatHyprLuaValue(k, values[k])
+			}
+			cur = child
+		}
+	}
+	var render func(n *node) string
+	render = func(n *node) string {
+		if len(n.children) == 0 {
+			return n.val
+		}
+		names := make([]string, 0, len(n.children))
+		for name := range n.children {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		parts := make([]string, 0, len(names))
+		for _, name := range names {
+			parts = append(parts, fmt.Sprintf("%s = %s", name, render(n.children[name])))
+		}
+		return "{ " + strings.Join(parts, ", ") + " }"
+	}
+	return "hl.config(" + render(root) + ")"
 }
 
 type Config struct {
@@ -496,7 +568,7 @@ func (c *controller) applyHyprlandOptions(enable bool, opts []hyprOption, st *St
 	if c.lookPath("hyprctl") == "" || os.Getenv("HYPRLAND_INSTANCE_SIGNATURE") == "" {
 		return false, ""
 	}
-	var cmds []string
+	target := make(map[string]string, len(opts))
 	if enable {
 		saved := make(map[string]string, len(opts))
 		for _, opt := range opts {
@@ -505,7 +577,7 @@ func (c *controller) applyHyprlandOptions(enable bool, opts []hyprOption, st *St
 			} else {
 				saved[opt.key] = opt.restoreVal
 			}
-			cmds = append(cmds, fmt.Sprintf("keyword %s %s", opt.key, opt.saveVal))
+			target[opt.key] = opt.saveVal
 		}
 		st.SavedHypr = saved
 	} else {
@@ -516,29 +588,27 @@ func (c *controller) applyHyprlandOptions(enable bool, opts []hyprOption, st *St
 			if sv := st.SavedHypr[opt.key]; sv != "" {
 				val = sv
 			}
-			cmds = append(cmds, fmt.Sprintf("keyword %s %s", opt.key, val))
+			target[opt.key] = val
 		}
 		// Restore any extra keys saved under a different profile (e.g. perfHyprOptions).
-		extraKeys := make([]string, 0, len(st.SavedHypr))
-		for k := range st.SavedHypr {
-			if !seen[k] {
-				extraKeys = append(extraKeys, k)
-			}
-		}
-		sort.Strings(extraKeys)
-		for _, k := range extraKeys {
-			if sv := st.SavedHypr[k]; sv != "" {
-				cmds = append(cmds, fmt.Sprintf("keyword %s %s", k, sv))
+		for k, sv := range st.SavedHypr {
+			if !seen[k] && sv != "" {
+				target[k] = sv
 			}
 		}
 		st.SavedHypr = map[string]string{}
 	}
-	rc, _, errOut := c.runCmd([]string{"hyprctl", "--batch", strings.Join(cmds, "; ")}, 5*time.Second)
-	if rc != 0 {
-		if errOut == "" {
-			errOut = fmt.Sprintf("rc=%d", rc)
+	luaExpr := buildHyprLuaConfig(target)
+	rc, out, errOut := c.runCmd([]string{"hyprctl", "eval", luaExpr}, 5*time.Second)
+	if rc != 0 || strings.Contains(out, "error:") || strings.Contains(out, "unknown request") {
+		msg := strings.TrimSpace(errOut)
+		if msg == "" {
+			msg = strings.TrimSpace(out)
 		}
-		return false, "Hyprland設定失敗: " + errOut
+		if msg == "" {
+			msg = fmt.Sprintf("rc=%d", rc)
+		}
+		return false, "Hyprland設定失敗: " + msg
 	}
 	return true, ""
 }
@@ -1349,9 +1419,11 @@ func formatHuman(p StatusPayload) string {
 
 var gamingDefaultEnv = [][2]string{
 	{"MESA_SHADER_CACHE_MAX_SIZE", "12G"},
+	{"MESA_VK_WSI_PRESENT_MODE", "immediate"},
 	{"DXVK_STATE_CACHE", "1"},
 	{"DXVK_ASYNC", "1"},
 	{"DXVK_GPLASYNCCACHE", "1"},
+	{"PROTON_DISABLE_NVAPI", "1"},
 	{"PROTON_ENABLE_NVAPI", "0"},
 	{"STAGING_SHARED_MEMORY", "1"},
 	{"WINE_FULLSCREEN_FSR", "1"},
