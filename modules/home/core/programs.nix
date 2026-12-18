@@ -448,7 +448,11 @@ in
       font-family = theme.font.mono;
       font-size = 12;
       gtk-single-instance = true;
-      shell-integration-features = "ssh-terminfo,ssh-env";
+      # Forward Ghostty env vars over SSH and use TERM=xterm-256color remotely.
+      # `ssh-terminfo` sets TERM=xterm-ghostty, which breaks Ubuntu/Debian bashrc
+      # color_prompt matching, sudo/container terminfo lookup, and causes extra
+      # password prompts on password-auth hosts.
+      shell-integration-features = "ssh-env,no-ssh-terminfo";
       window-padding-x = 12;
       window-padding-y = 10;
       window-decoration = false;

@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "kvm-qemu" ];
+  system.nixos.tags = [ "ghostty-ssh-xterm-256color" ];
 }
