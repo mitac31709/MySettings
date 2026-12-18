@@ -59,17 +59,17 @@
     # Vendor .debs (flake update re-fetches; see scripts/flake-update.sh).
     # Keep URL version in sync with uniclipboardVersion below (flake-update.sh).
     uniclipboard-deb = {
-      url = "https://github.com/UniClipboard/UniClipboard/releases/download/desktop/v2.4.0-build.6/uniclipboard-2.4.0-build.6-linux-amd64.deb";
+      url = "https://github.com/UniClipboard/UniClipboard/releases/download/desktop/v2.5.2-build.1/uniclipboard-2.5.2-build.1-linux-amd64.deb";
       flake = false;
     };
     # Keep URL version in sync with grokBotVersion below (flake-update.sh).
     grok-bot-deb = {
-      url = "https://downloads.cursor.com/grokbot/stable/01cdb5240ce35b5568f47d850ee95710c93903cf/linux/x64/grok-bot_1.11.0_amd64.deb";
+      url = "https://downloads.cursor.com/grokbot/stable/b7c6a05d82b157970fbf2382ac471b2de739bf00/linux/x64/grok-bot_1.12.1_amd64.deb";
       flake = false;
     };
     # Keep URL version in sync with orcaIdeVersion below (flake-update.sh).
     orca-ide-deb = {
-      url = "https://github.com/stablyai/orca/releases/download/v1.4.304/orca-ide_1.4.304_amd64.deb";
+      url = "https://github.com/stablyai/orca/releases/download/v1.4.312/orca-ide_1.4.312_amd64.deb";
       flake = false;
     };
   };
@@ -86,11 +86,11 @@
     let
       system = "x86_64-linux";
       # Must match inputs.uniclipboard-deb URL (updated by scripts/flake-update.sh).
-      uniclipboardVersion = "2.4.0-build.6";
+      uniclipboardVersion = "2.5.2-build.1";
       # Must match inputs.grok-bot-deb URL (updated by scripts/flake-update.sh).
-      grokBotVersion = "1.11.0";
+      grokBotVersion = "1.12.1";
       # Must match inputs.orca-ide-deb URL (updated by scripts/flake-update.sh).
-      orcaIdeVersion = "1.4.304";
+      orcaIdeVersion = "1.4.312";
 
       overlay = import ./overlays {
         inherit

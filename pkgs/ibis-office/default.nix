@@ -18,11 +18,11 @@
 }:
 let
   pname = "ibis-office";
-  version = "0.8.11";
+  version = "0.8.12";
 
   src = fetchurl {
     url = "https://github.com/ibisjp/ibis-office/releases/download/v${version}/ibisOffice-${version}-Linux.AppImage";
-    hash = "sha256-INzd2x6ScExpBtz7wvvKxpibOqiDpCEM8X0f0QY8keA=";
+    hash = "sha256-ApIA5/uikkib9WvzPFiwslRH/aPCZ54/nNQdRLqPbxw=";
   };
 
   appimageContents = appimageTools.extract { inherit pname version src; };

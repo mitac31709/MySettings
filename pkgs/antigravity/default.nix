@@ -14,11 +14,11 @@
 
 stdenvNoCC.mkDerivation {
   pname = "antigravity";
-  version = "1.5.28";
+  version = "1.5.32";
 
   src = fetchurl {
-    url = "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.28-5974023193100288/linux-x64/cli_linux_x64.tar.gz";
-    hash = "sha256-tkijm7q20VybhRY5XMWaFOOa5sPq0j3H+dmM/jc3FhM=";
+    url = "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.32-6473668667244544/linux-x64/cli_linux_x64.tar.gz";
+    hash = "sha256-4n6+UEng3THV1zQKwCN14VysyJLoeQUDQ60kRv+zWls=";
   };
 
   # Archive contains a single `antigravity` binary at the root.
