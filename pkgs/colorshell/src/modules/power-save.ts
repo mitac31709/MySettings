@@ -230,7 +230,9 @@ class PowerSave extends GObject.Object {
             this.cssClass = "power-save perf";
             this.dotClass = "ps-dot perf";
             this.barLabel = "PERF";
-            this.tileDescription = "パフォーマンス稼働中";
+            this.tileDescription = this.reason === "gamemode"
+                ? "パフォーマンス · ゲーム連動"
+                : "パフォーマンス稼働中";
         } else if (this.active) {
             this.iconName = "power-profile-power-saver-symbolic";
             this.cssClass = "power-save on";
@@ -253,7 +255,9 @@ class PowerSave extends GObject.Object {
             ? "ON (バッテリー低下で自動)"
             : (this.reason === "lid-closed" ? "ON (蓋閉じで自動)" : "ON");
         const modeHeadline = this.performance
-            ? "電源モード: パフォーマンス (最大性能)"
+            ? (this.reason === "gamemode"
+                ? "電源モード: パフォーマンス (ゲーム自動連動)"
+                : "電源モード: パフォーマンス (最大性能)")
             : `省電力モード: ${this.active ? activeReasonLabel : "OFF (通常モード)"}`;
         const lines: Array<string> = [modeHeadline];
         if (this.performance) {

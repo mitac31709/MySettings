@@ -440,6 +440,7 @@ in
       "input" # /dev/input/event* (WhatPulse keystroke/mouse counting on Wayland)
       "libvirtd" # KVM/QEMU libvirt management
       "kvm" # /dev/kvm direct access
+      "gamemode" # GameMode renice / polkit authorization
     ];
     # Set a password after first boot: passwd mitac
   };

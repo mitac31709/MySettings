@@ -34,6 +34,15 @@ var defaultServices = []string{
 	"stalonetray-jquake.service",
 }
 
+// Extra user services paused only during extreme performance mode to free UMA
+// shared VRAM/RAM and wakeups while fullscreen gaming (restored cleanly on exit).
+var perfServices = append(slices.Clone(defaultServices),
+	"hyprpaper.service",
+	"cliphist-image.service",
+	"cliphist-text.service",
+	"hypridle.service",
+)
+
 type hyprOption struct {
 	key        string
 	restoreVal string
@@ -644,8 +653,12 @@ func parseActiveStates(out string) []string {
 }
 
 func (c *controller) applyServices(enable bool, st *State) (bool, string) {
+	return c.applyServicesList(enable, defaultServices, st)
+}
+
+func (c *controller) applyServicesList(enable bool, units []string, st *State) (bool, string) {
 	if enable {
-		args := append([]string{"systemctl", "--user", "show", "-p", "ActiveState", "--value"}, defaultServices...)
+		args := append([]string{"systemctl", "--user", "show", "-p", "ActiveState", "--value"}, units...)
 		rc, out, _ := c.runCmd(args, 3*time.Second)
 		if rc != 0 {
 			st.PausedServices = []string{}
@@ -653,7 +666,7 @@ func (c *controller) applyServices(enable bool, st *State) (bool, string) {
 		}
 		states := parseActiveStates(out)
 		activeUnits := []string{}
-		for i, unit := range defaultServices {
+		for i, unit := range units {
 			if i >= len(states) {
 				break
 			}
@@ -687,17 +700,21 @@ func (c *controller) applyServices(enable bool, st *State) (bool, string) {
 	return true, ""
 }
 
-// reapStragglerServices catches units in defaultServices that started shortly
-// after turnOn (e.g. login-time dependency chains like jquake / warp-taskbar).
+// reapStragglerServices catches units that started shortly after turnOn
+// (e.g. login-time dependency chains like jquake / warp-taskbar).
 func (c *controller) reapStragglerServices(st *State) bool {
-	args := append([]string{"systemctl", "--user", "show", "-p", "ActiveState", "--value"}, defaultServices...)
+	units := defaultServices
+	if st.Performance && !st.Active {
+		units = perfServices
+	}
+	args := append([]string{"systemctl", "--user", "show", "-p", "ActiveState", "--value"}, units...)
 	rc, out, _ := c.runCmd(args, 3*time.Second)
 	if rc != 0 {
 		return false
 	}
 	states := parseActiveStates(out)
 	extra := []string{}
-	for i, unit := range defaultServices {
+	for i, unit := range units {
 		if i >= len(states) {
 			break
 		}
@@ -721,7 +738,7 @@ func (c *controller) reapStragglerServices(st *State) bool {
 		pausedSet[u] = true
 	}
 	ordered := make([]string, 0, len(pausedSet))
-	for _, u := range defaultServices {
+	for _, u := range units {
 		if pausedSet[u] {
 			ordered = append(ordered, u)
 		}
@@ -880,6 +897,14 @@ func (c *controller) turnOff(reason string, notify bool) StatusPayload {
 	if reason == "lid-open" && st.Reason != "lid-closed" {
 		return c.writeStatus(cfg, st)
 	}
+	if reason == "gamemode" && st.Reason != "gamemode" {
+		// GameMode releasing its PPD hold on game exit can reset governor/EPP;
+		// re-assert performance hardware tuning when manual perf mode stays active.
+		if st.Performance && !st.Active {
+			c.applyPerformance(true)
+		}
+		return c.writeStatus(cfg, st)
+	}
 
 	wasPerf := st.Performance && !st.Active
 	var errs []string
@@ -951,6 +976,9 @@ func (c *controller) turnOff(reason string, notify bool) StatusPayload {
 		title := "省電力モード OFF"
 		if wasPerf {
 			title = "パフォーマンスモード OFF"
+			if reason == "gamemode" {
+				title = "パフォーマンスモード OFF（ゲーム終了）"
+			}
 		} else {
 			switch reason {
 			case "ac":
@@ -965,6 +993,13 @@ func (c *controller) turnOff(reason string, notify bool) StatusPayload {
 }
 
 func (c *controller) turnPerfOn(notify bool) StatusPayload {
+	return c.turnPerfOnWithReason("performance", notify)
+}
+
+func (c *controller) turnPerfOnWithReason(reason string, notify bool) StatusPayload {
+	if reason == "" {
+		reason = "performance"
+	}
 	cfg := c.loadConfig()
 	st := c.loadState()
 	if st.Performance && !st.Active {
@@ -991,7 +1026,7 @@ func (c *controller) turnPerfOn(notify bool) StatusPayload {
 		}
 	}
 	if cfg.PerfServices {
-		okS, errS := c.applyServices(true, &st)
+		okS, errS := c.applyServicesList(true, perfServices, &st)
 		applied.Services = okS
 		if errS != "" {
 			errs = append(errs, errS)
@@ -1002,7 +1037,7 @@ func (c *controller) turnPerfOn(notify bool) StatusPayload {
 	st.Active = false
 	st.Performance = perfActive
 	if perfActive {
-		st.Reason = "performance"
+		st.Reason = reason
 	} else {
 		st.Reason = "off"
 	}
@@ -1032,7 +1067,11 @@ func (c *controller) turnPerfOn(notify bool) StatusPayload {
 		if len(parts) > 0 {
 			detail = strings.Join(parts, "・")
 		}
-		c.notify("パフォーマンスモード ON", detail)
+		title := "パフォーマンスモード ON"
+		if reason == "gamemode" {
+			title = "パフォーマンスモード ON（ゲーム連動）"
+		}
+		c.notify(title, detail)
 	}
 	return payload
 }
@@ -1126,7 +1165,7 @@ func (c *controller) setConfigKey(key, rawValue string) (StatusPayload, error) {
 				errStr = e
 				st.Applied.Hyprland = val && ok
 			case "perf_services":
-				ok, e := c.applyServices(val, &st)
+				ok, e := c.applyServicesList(val, perfServices, &st)
 				errStr = e
 				st.Applied.Services = val && ok
 			}
@@ -1632,7 +1671,7 @@ func main() {
 					reason = strings.TrimPrefix(rest[i], "--reason=")
 				}
 			}
-			if reason != "manual" && reason != "ac" && reason != "lid-open" {
+			if reason != "manual" && reason != "ac" && reason != "lid-open" && reason != "gamemode" {
 				return fmt.Errorf("invalid --reason: %s", reason)
 			}
 			payload = c.turnOff(reason, notify)
@@ -1645,20 +1684,41 @@ func main() {
 				payload = c.turnOn("manual", notify)
 			}
 		case "perf", "performance":
-			notify := !slices.Contains(rest, "--no-notify")
+			notify := true
+			reason := ""
 			sub := "on"
-			for _, a := range rest {
-				if a != "--no-notify" {
-					sub = a
-					break
+			subSet := false
+			for i := 0; i < len(rest); i++ {
+				switch {
+				case rest[i] == "--no-notify":
+					notify = false
+				case rest[i] == "--reason" && i+1 < len(rest):
+					i++
+					reason = rest[i]
+				case strings.HasPrefix(rest[i], "--reason="):
+					reason = strings.TrimPrefix(rest[i], "--reason=")
+				case !subSet:
+					sub = rest[i]
+					subSet = true
 				}
+			}
+			if reason != "" && reason != "performance" && reason != "manual" && reason != "gamemode" {
+				return fmt.Errorf("invalid --reason: %s", reason)
 			}
 			switch sub {
 			case "on":
-				payload = c.turnPerfOn(notify)
+				onReason := reason
+				if onReason == "" || onReason == "manual" {
+					onReason = "performance"
+				}
+				payload = c.turnPerfOnWithReason(onReason, notify)
 			case "off":
+				offReason := reason
+				if offReason == "" || offReason == "performance" {
+					offReason = "manual"
+				}
 				if c.loadState().Performance {
-					payload = c.turnOff("manual", notify)
+					payload = c.turnOff(offReason, notify)
 				} else {
 					payload = c.writeStatus(c.loadConfig(), c.loadState())
 				}
@@ -1669,7 +1729,7 @@ func main() {
 					payload = c.turnPerfOn(notify)
 				}
 			default:
-				return fmt.Errorf("usage: power-save perf [on|off|toggle]")
+				return fmt.Errorf("usage: power-save perf [on|off|toggle] [--reason gamemode]")
 			}
 		case "mode":
 			notify := !slices.Contains(rest, "--no-notify")

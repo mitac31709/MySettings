@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "replace-launchers-with-lutris" ];
+  system.nixos.tags = [ "extreme-perf-gamemode" ];
 }

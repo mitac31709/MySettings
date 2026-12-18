@@ -275,6 +275,7 @@ func TestPerformanceModeAppliesAndRestoresHyprlandAndServices(t *testing.T) {
 			return 0, strings.Join([]string{
 				"active", "inactive", "inactive", "inactive", "inactive",
 				"inactive", "inactive", "active", "inactive", "active", "inactive",
+				"active", "inactive", "inactive", "inactive",
 			}, "\n\n"), ""
 		case len(argv) >= 4 && argv[0] == "systemctl" && argv[1] == "--user" && argv[2] == "stop":
 			stoppedServices = append(stoppedServices, argv[4:]...)
@@ -292,8 +293,8 @@ func TestPerformanceModeAppliesAndRestoresHyprlandAndServices(t *testing.T) {
 	if !p.Performance || !p.Applied.CPU || !p.Applied.Hyprland || !p.Applied.Services {
 		t.Fatalf("expected cpu+hyprland+services applied in perf mode, got %+v", p)
 	}
-	if len(p.PausedServices) != 3 {
-		t.Fatalf("expected 3 paused services in perf mode, got %v", p.PausedServices)
+	if len(p.PausedServices) != 4 {
+		t.Fatalf("expected 4 paused services in perf mode, got %v", p.PausedServices)
 	}
 	if len(hyprBatches) != 1 || !strings.Contains(hyprBatches[0], "keyword render:direct_scanout 1") ||
 		!strings.Contains(hyprBatches[0], "keyword general:allow_tearing 1") ||
@@ -310,8 +311,45 @@ func TestPerformanceModeAppliesAndRestoresHyprlandAndServices(t *testing.T) {
 		!strings.Contains(hyprBatches[1], "keyword decoration:blur:enabled 1") {
 		t.Fatalf("unexpected restore hypr batch: %v", hyprBatches)
 	}
-	if len(stoppedServices) != 3 || len(startedServices) != 3 || startedServices[0] != "jquake.service" {
+	if len(stoppedServices) != 4 || len(startedServices) != 4 || startedServices[0] != "hyprpaper.service" {
 		t.Fatalf("expected reverse service restore, stopped=%v started=%v", stoppedServices, startedServices)
+	}
+}
+
+func TestGameModePerfAutoHookAndManualPreservation(t *testing.T) {
+	var startedUnits []string
+	c := newTestController(t, func(argv []string, _ time.Duration) (int, string, string) {
+		if len(argv) >= 4 && argv[0] == "systemctl" && argv[1] == "start" {
+			startedUnits = append(startedUnits, argv[len(argv)-1])
+		}
+		return 0, "", ""
+	})
+	t.Setenv("HYPRLAND_INSTANCE_SIGNATURE", "")
+
+	// GameMode start enables perf mode with reason=gamemode
+	on := c.turnPerfOnWithReason("gamemode", false)
+	if !on.Performance || on.Reason != "gamemode" {
+		t.Fatalf("expected gamemode perf ON, got %+v", on)
+	}
+
+	// GameMode end restores normal mode when reason=gamemode
+	off := c.turnOff("gamemode", false)
+	if off.Performance || off.Reason != "off" {
+		t.Fatalf("expected gamemode perf OFF, got %+v", off)
+	}
+	if startedUnits[len(startedUnits)-1] != "power-save-cpu-off.service" {
+		t.Fatalf("expected power-save-cpu-off.service, got %v", startedUnits)
+	}
+
+	// Manual perf mode must NOT be turned off by gamemode end, and re-asserts perf CPU unit
+	c.turnPerfOn(false)
+	startedUnits = nil
+	stillOn := c.turnOff("gamemode", false)
+	if !stillOn.Performance || stillOn.Reason != "performance" {
+		t.Fatalf("expected manual perf mode preserved on gamemode end, got %+v", stillOn)
+	}
+	if len(startedUnits) != 1 || startedUnits[0] != "power-perf-cpu-on.service" {
+		t.Fatalf("expected power-perf-cpu-on.service re-asserted, got %v", startedUnits)
 	}
 }
 
