@@ -730,6 +730,24 @@ in
       (bottles.override { removeWarningPopup = true; })
       # Native GOG, Epic, and Amazon Games launcher (FHS-wrapped via steam.run).
       heroic
+      # Unified game launcher (Steam, GOG, Epic, Amazon, Wine/Proton, emulators; FHS-wrapped).
+      # Expose GameMode, Gamescope, MangoHud, Winetricks, umu-launcher, and Wine inside the FHS.
+      (lutris.override {
+        extraPkgs =
+          p: with p; [
+            wineWow64Packages.staging
+            winetricks
+            gamemode
+            gamescope
+            mangohud
+            umu-launcher
+          ];
+        extraLibraries =
+          p: with p; [
+            gamemode
+            mangohud
+          ];
+      })
       # wol-pc (Wake-on-LAN client): packaged via pkgs/wol-pc; reads agenix
       # (/run/agenix/wol-pc-env) or $WOL_PC_CONFIG.
       wol-pc

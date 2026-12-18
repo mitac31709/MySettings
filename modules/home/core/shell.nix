@@ -45,6 +45,7 @@ in
       jquake = "gui JQuake";
       parsec = "gui parsecd";
       bottles = "gui bottles";
+      lutris = "gui lutris";
       trayscale = "gui trayscale";
     };
     # Top ~10 lines: command output; bottom: btop. Usage: runbtop <cmd> [args...]

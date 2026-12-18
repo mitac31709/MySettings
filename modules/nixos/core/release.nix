@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "fix-hyprlock-resume-stall" ];
+  system.nixos.tags = [ "add-lutris" ];
 }

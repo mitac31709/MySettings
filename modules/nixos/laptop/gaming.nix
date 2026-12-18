@@ -1,5 +1,5 @@
 # Gaming runtime stack for Intel iGPU laptops (VAIO / Chromebook):
-# - GameMode: automatic nice/ioprio/softrealtime boost for games (Heroic/Steam/CLI)
+# - GameMode: automatic nice/ioprio/softrealtime boost for games (Lutris/Heroic/Steam/CLI)
 # - Gamescope: AMD FSR 1.0 upscaling (720p/540p -> 1080p) + frame pacing for iGPU
 # - MangoHud & Vulkan tools: live FPS / frametime / thermal diagnostics
 # - PAM limits: raise memlock/nice/rtprio so Wine/Proton/DXVK/GameMode never hit 8 MiB cap

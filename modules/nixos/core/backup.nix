@@ -219,6 +219,11 @@ let
     "/home/${user}/.local/share/bottles/runners"
     "/home/${user}/.local/share/bottles/temp"
 
+    # Lutris: downloaded Wine/Proton/emulator runners and runtime blobs
+    # (keep pga.db, covers/banners, and ~/.config/lutris game configs).
+    "/home/${user}/.local/share/lutris/runners"
+    "/home/${user}/.local/share/lutris/runtime"
+
     # Podman / rootless container image & overlay storage (re-pullable;
     # contains subuid-mapped dirs that cause permission denied during backup).
     "/home/${user}/.local/share/containers/storage"
