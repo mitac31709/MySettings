@@ -22,5 +22,13 @@
     extraPackages = with pkgs; [ intel-media-driver ];
   };
 
+  # Relax i915 rcs0 preemption timeout from the 640 ms default so heavy DXVK/3D
+  # shader & draw-call bursts on low-power Intel iGPUs do not trip premature GPU
+  # hang resets (`VK_ERROR_DEVICE_LOST`). Heartbeat (default 2500 ms) still
+  # catches genuine hangs.
+  services.udev.extraRules = ''
+    ACTION=="add|change", SUBSYSTEM=="drm", KERNEL=="card[0-9]|card[0-9][0-9]", DRIVERS=="i915", ATTR{engine/rcs0/preempt_timeout_ms}="10000"
+  '';
+
   environment.sessionVariables.LIBVA_DRIVER_NAME = "iHD";
 }
