@@ -52,6 +52,11 @@
     vulkan-tools
   ];
 
+  # Ensure /mnt is traversable by non-root users even if created under a strict umask.
+  systemd.tmpfiles.rules = [
+    "d /mnt 0755 root root -"
+  ];
+
   # Optional external USB-C/3.2 SSD ("GAMES") for large game installs (e.g. Genshin Impact).
   # `nofail` + `x-systemd.automount` ensures boot never blocks when unplugged.
   fileSystems."/mnt/games" = {
