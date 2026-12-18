@@ -694,10 +694,6 @@ in
     RestartSec = "2s";
   };
 
-  # Steam needs the NixOS module (32-bit libs, FHS, steam-hardware).
-  # Also pulls in hardware.graphics.enable32Bit, which Bottles/Wine need.
-  programs.steam.enable = true;
-
   # KVM/QEMU virtualization via libvirt + virt-manager (OVMF UEFI firmware is
   # bundled with qemu_kvm; swtpm for TPM 2.0 / Windows 11 guests; virtiofsd for
   # host<->guest directory sharing; SPICE USB redirection for unprivileged USB passthrough).

@@ -354,12 +354,11 @@ flake-update          # 一括チェック & 更新 → rebuild 確認
 - **ChatGPT** — 公式 Linux デスクトップ（Codex 含む、nixpkgs `chatgpt`）。アプリメニュー / `chatgpt`
 - **Node.js / pnpm** — `node` / `npm` / `pnpm`（グローバル npm は `~/.local/share/npm-global`）
 - **Parsec** — `parsec-bin`（Intel VA-API / `intel-media-driver` でハードウェアエンコード）。ホテル等で `-6023/-11010` になるときは Tailscale 経由（下記）
-- **Steam** — `programs.steam.enable`
+- **Lutris** — ゲーム一元管理ランチャー（Steam / GOG / Epic / Amazon / Wine・Proton / エミュレータ対応、`home.packages`、FHS 内に Wine Staging / Winetricks / GameMode / Gamescope / MangoHud / umu-launcher を同梱）
 - **KVM / QEMU (`virt-manager`)** — `virtualisation.libvirtd`（`qemu_kvm`・UEFI/OVMF・`swtpm`・`virtiofsd`）＋ `programs.virt-manager` ＋ `virtualisation.spiceUSBRedirection`（`mitac` を `libvirtd`・`kvm` グループへ追加）
 - **ActivityWatch** — `modules/home/apps/activitywatch.nix` で `aw-server`（Web UI: `http://127.0.0.1:5600`）と Hyprland 向け Wayland watcher（`awatcher`、`graphical-session.target` 起動）を常駐。vaio では `modules/home/apps/dosei-aw.nix` が 15 分ごとに YouTube / X の利用区間だけを `~/dosei-aw/out/YYYY-MM-DD.json` へ書き出し、Syncthing（sendonly、folder id `dosei-aw-vaio`）で gmktek へ送る
 - **WhatPulse** — `pkgs/whatpulse`（7.0.1 AppImage ラッパー）。`modules/home/apps/whatpulse.nix` の `whatpulse.service` でログイン時にトレイ常駐（`--minimized`）し、打鍵・マウス計測のため `mitac` を `input` グループへ追加済み
 - **Screenpipe** — `pkgs/screenpipe`（2.7.210 AppImage ラッパー）。画面キャプチャ + OCR + 音声文字起こしのローカル検索タイムライン
-- **Bottles** — Wine プレフィックス管理（一般の Windows アプリ用）。`home.packages`
 - **Vivaldi** — `vivaldi`
 - **Tor Browser** — `tor-browser`
 - **Tilion Fortress** — ローカル版ステルス Chromium エンジン + CLI / MCP（`pkgs/tilion-fortress`：`tilion` / `tilion-mcp` / `tilion-fortress` / `fortress-browser`）。v3 機能を有効化する場合は `tilion activate` でライセンスを取得

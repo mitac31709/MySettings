@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "add-lutris" ];
+  system.nixos.tags = [ "replace-launchers-with-lutris" ];
 }

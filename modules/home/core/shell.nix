@@ -44,7 +44,6 @@ in
       onlyoffice-desktopeditors = "gui onlyoffice-desktopeditors";
       jquake = "gui JQuake";
       parsec = "gui parsecd";
-      bottles = "gui bottles";
       lutris = "gui lutris";
       trayscale = "gui trayscale";
     };

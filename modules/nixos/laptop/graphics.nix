@@ -19,6 +19,8 @@
   # iHD_drv_video.so under /run/opengl-driver and Parsec falls back to software.
   hardware.graphics = {
     enable = true;
+    # Required for 32-bit Wine/DXVK/Vulkan games launched through Lutris.
+    enable32Bit = true;
     extraPackages = with pkgs; [ intel-media-driver ];
   };
 

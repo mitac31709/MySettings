@@ -726,10 +726,6 @@ in
       # removed. Re-add steps are in the README (Affinity). Wine builds often
       # take hours when cache.forall.systems misses.
       parsec-bin
-      # Wineprefix manager for Windows apps/games (FHS-wrapped).
-      (bottles.override { removeWarningPopup = true; })
-      # Native GOG, Epic, and Amazon Games launcher (FHS-wrapped via steam.run).
-      heroic
       # Unified game launcher (Steam, GOG, Epic, Amazon, Wine/Proton, emulators; FHS-wrapped).
       # Expose GameMode, Gamescope, MangoHud, Winetricks, umu-launcher, and Wine inside the FHS.
       (lutris.override {
