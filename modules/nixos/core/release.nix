@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "ghostty-ssh-xterm-256color" ];
+  system.nixos.tags = [ "tailscaled-autoconnect-retry" ];
 }

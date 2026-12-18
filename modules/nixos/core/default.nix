@@ -685,6 +685,15 @@ in
     extraUpFlags = [ "--operator=mitac" ];
   };
 
+  # During heavy `switch-to-configuration` runs, PID 1 can stall >5s and cause
+  # `systemd-notify --ready` in upstream `tailscaled-autoconnect-start` to fail
+  # with `Failed to invoke barrier: Connection timed out` even though Tailscale
+  # is already Running. Retry on failure so transient stalls don't abort rebuild.
+  systemd.services.tailscaled-autoconnect.serviceConfig = {
+    Restart = "on-failure";
+    RestartSec = "2s";
+  };
+
   # Steam needs the NixOS module (32-bit libs, FHS, steam-hardware).
   # Also pulls in hardware.graphics.enable32Bit, which Bottles/Wine need.
   programs.steam.enable = true;
