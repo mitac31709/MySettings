@@ -250,7 +250,7 @@ let
     # Raising min_perf_pct or letting CPU spike to 3.6 GHz Vcore cliffs trips PL4 peak
     # current throttling (`throttle_reason_pl4=1`) and crushes iGPU clock to 100-550 MHz.
     # Keep min_perf_pct at its low baseline and cap CPU max_perf_pct (65% on battery,
-    # 85% on AC) so peak power/current headroom stays available for the iGPU at 1050 MHz.
+    # 75% on AC) so peak power/current headroom stays available for the iGPU at 1050 MHz.
     ac_online=0
     for ac in /sys/class/power_supply/ACAD/online /sys/class/power_supply/AC/online; do
       if [ -r "$ac" ] && [ "$(cat "$ac" 2>/dev/null || echo 0)" = "1" ]; then
@@ -263,7 +263,7 @@ let
     fi
     if [ "$ac_online" = "1" ]; then
       [ -w /sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost ] && printf '1\n' > /sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost 2>/dev/null || true
-      [ -w /sys/devices/system/cpu/intel_pstate/max_perf_pct ] && printf '85\n' > /sys/devices/system/cpu/intel_pstate/max_perf_pct 2>/dev/null || true
+      [ -w /sys/devices/system/cpu/intel_pstate/max_perf_pct ] && printf '75\n' > /sys/devices/system/cpu/intel_pstate/max_perf_pct 2>/dev/null || true
     else
       [ -w /sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost ] && printf '0\n' > /sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost 2>/dev/null || true
       [ -w /sys/devices/system/cpu/intel_pstate/max_perf_pct ] && printf '65\n' > /sys/devices/system/cpu/intel_pstate/max_perf_pct 2>/dev/null || true

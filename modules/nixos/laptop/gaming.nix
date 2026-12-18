@@ -106,6 +106,21 @@ in
     vulkan-tools
   ];
 
+  # Keep Wine's input/IPC server prioritized alongside games while deprioritizing
+  # embedded Chromium game webviews/launchers so they cannot steal CPU/input latency.
+  environment.etc."system76-scheduler/process-scheduler/10-gaming-wine.kdl".text = ''
+    assignments {
+      games {
+        wineserver
+        GenshinImpact.exe
+      }
+      background {
+        ZFGameBrowser.exe
+        HYPHelper
+      }
+    }
+  '';
+
   # External USB SSDs (e.g. `/mnt/games`) can default to a huge 64 MiB read_ahead_kb
   # and mq-deadline, causing random-read amplification and open-world streaming stutters.
   services.udev.extraRules = ''

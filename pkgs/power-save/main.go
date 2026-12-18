@@ -48,41 +48,51 @@ type hyprOption struct {
 	restoreVal string
 	saveVal    string
 	isBool     bool
+	isStr      bool
 }
 
 var hyprOptions = []hyprOption{
-	{"animations:enabled", "1", "0", true},
-	{"decoration:blur:enabled", "1", "0", true},
-	{"decoration:shadow:enabled", "1", "0", true},
-	{"decoration:inactive_opacity", "0.96", "1.0", false},
+	{"animations:enabled", "1", "0", true, false},
+	{"decoration:blur:enabled", "1", "0", true, false},
+	{"decoration:shadow:enabled", "1", "0", true, false},
+	{"decoration:inactive_opacity", "0.96", "1.0", false, false},
 }
 
 var perfHyprOptions = []hyprOption{
-	{"animations:enabled", "1", "0", true},
-	{"decoration:blur:enabled", "1", "0", true},
-	{"decoration:shadow:enabled", "1", "0", true},
-	{"decoration:inactive_opacity", "0.96", "1.0", false},
-	{"render:direct_scanout", "0", "1", false},
-	{"general:allow_tearing", "0", "1", true},
+	{"animations:enabled", "1", "0", true, false},
+	{"decoration:blur:enabled", "1", "0", true, false},
+	{"decoration:shadow:enabled", "1", "0", true, false},
+	{"decoration:inactive_opacity", "0.96", "1.0", false, false},
+	{"render:direct_scanout", "0", "1", false, false},
+	{"general:allow_tearing", "0", "1", true, false},
+	{"input:accel_profile", "adaptive", "flat", false, true},
 }
 
-func isHyprBoolKey(key string) bool {
+func hyprOptionMeta(key string) (isBool, isStr bool) {
 	for _, opt := range perfHyprOptions {
 		if opt.key == key {
-			return opt.isBool
+			return opt.isBool, opt.isStr
 		}
 	}
-	return false
+	return false, false
 }
 
 func formatHyprLuaValue(key, raw string) string {
-	if isHyprBoolKey(key) {
+	isBool, isStr := hyprOptionMeta(key)
+	if isBool {
 		switch strings.ToLower(strings.TrimSpace(raw)) {
 		case "1", "true", "yes", "on":
 			return "true"
 		default:
 			return "false"
 		}
+	}
+	if isStr {
+		v := strings.TrimSpace(raw)
+		if v == "" || v == "[[EMPTY]]" {
+			v = "adaptive"
+		}
+		return strconv.Quote(v)
 	}
 	return raw
 }
@@ -556,6 +566,12 @@ func (c *controller) hyprGetOption(opt string) (string, bool) {
 	}
 	if fv, ok := data["float"].(float64); ok {
 		return fmt.Sprintf("%.2f", fv), true
+	}
+	if sv, ok := data["str"].(string); ok {
+		if sv == "" || sv == "[[EMPTY]]" {
+			return "", false
+		}
+		return sv, true
 	}
 	return "", false
 }
@@ -1419,6 +1435,7 @@ func formatHuman(p StatusPayload) string {
 
 var gamingDefaultEnv = [][2]string{
 	{"MESA_SHADER_CACHE_MAX_SIZE", "12G"},
+	{"MESA_VK_ENABLE_SUBMIT_THREAD", "0"},
 	{"MESA_VK_WSI_PRESENT_MODE", "immediate"},
 	{"DXVK_STATE_CACHE", "1"},
 	{"DXVK_ASYNC", "1"},

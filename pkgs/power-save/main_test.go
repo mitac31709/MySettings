@@ -266,6 +266,8 @@ func TestPerformanceModeAppliesAndRestoresHyprlandAndServices(t *testing.T) {
 				return 0, `{"int": 0}`, ""
 			case "general:allow_tearing":
 				return 0, `{"bool": false}`, ""
+			case "input:accel_profile":
+				return 0, `{"str": "[[EMPTY]]"}`, ""
 			}
 			return 0, "", ""
 		case len(argv) >= 3 && argv[0] == "hyprctl" && argv[1] == "eval":
@@ -298,6 +300,7 @@ func TestPerformanceModeAppliesAndRestoresHyprlandAndServices(t *testing.T) {
 	}
 	if len(hyprBatches) != 1 || !strings.Contains(hyprBatches[0], "direct_scanout = 1") ||
 		!strings.Contains(hyprBatches[0], "allow_tearing = true") ||
+		!strings.Contains(hyprBatches[0], `accel_profile = "flat"`) ||
 		!strings.Contains(hyprBatches[0], "blur = { enabled = false }") {
 		t.Fatalf("unexpected perf hypr eval: %v", hyprBatches)
 	}
@@ -308,6 +311,7 @@ func TestPerformanceModeAppliesAndRestoresHyprlandAndServices(t *testing.T) {
 	}
 	if len(hyprBatches) != 2 || !strings.Contains(hyprBatches[1], "direct_scanout = 0") ||
 		!strings.Contains(hyprBatches[1], "allow_tearing = false") ||
+		!strings.Contains(hyprBatches[1], `accel_profile = "adaptive"`) ||
 		!strings.Contains(hyprBatches[1], "blur = { enabled = true }") {
 		t.Fatalf("unexpected restore hypr eval: %v", hyprBatches)
 	}

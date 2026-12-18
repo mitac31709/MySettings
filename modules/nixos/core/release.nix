@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "fix-gamescope-lutris-fhs" ];
+  system.nixos.tags = [ "native-wayland-low-latency" ];
 }

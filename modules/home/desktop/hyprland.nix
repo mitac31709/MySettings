@@ -2896,7 +2896,7 @@ in
           # (when `general.allow_tearing = true` in performance mode) for lowest input lag.
           name = "gaming-low-latency";
           match = {
-            class = "^(steam_app_.*|GenshinImpact\\.exe|gamescope)$";
+            class = "(?i)^(steam_app_.*|genshinimpact\\.exe|gamescope)$";
           };
           immediate = true;
           no_blur = true;
