@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "perf-gaming" ];
+  system.nixos.tags = [ "kvm-qemu" ];
 }

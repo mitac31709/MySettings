@@ -313,7 +313,7 @@ in
         esac
 
         case "$iface" in
-          lo | CloudflareWARP | tailscale* | docker* | podman* | veth* | br-* | virbr* | vboxnet* | tun* | tap*)
+          lo | CloudflareWARP | tailscale* | docker* | podman* | veth* | br-* | virbr* | tun* | tap*)
             exit 0
             ;;
         esac

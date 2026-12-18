@@ -70,7 +70,7 @@ NixOS の世代番号はマシン固有です。コミットとの対応はビ�
 
 - Flakes が有効な NixOS マシン（この flake でも有効化します）
 - 初回 rebuild の**前に**、対象ホストの `hosts/<target>/hardware-configuration.nix` を実機で生成したファイルに差し替えること（`hosts/vaio/hardware-configuration.nix` は汎用テンプレート、`hosts/chromebook/hardware-configuration.nix` は delbin 実機設定）
-- 非フリーパッケージ（`code-cursor`、`cursor-cli`、`jquake`、`parsec-bin`、`screenpipe`、`steam`、`virtualboxExtpack`、`vivaldi`、`whatpulse`）は `flake.nix` で許可済み。`affinity-v3` は未導入（戻し方は下記）
+- 非フリーパッケージ（`code-cursor`、`cursor-cli`、`jquake`、`parsec-bin`、`screenpipe`、`steam`、`vivaldi`、`whatpulse`）は `flake.nix` で許可済み。`affinity-v3` は未導入（戻し方は下記）
 - Chromebook: MrChromebox（または同等）の UEFI／WP 無効を想定。ファームウェアの書き込みはこのリポジトリの範囲外
 
 ## USB からの新規インストールと初回設定
@@ -355,7 +355,7 @@ flake-update          # 一括チェック & 更新 → rebuild 確認
 - **Node.js / pnpm** — `node` / `npm` / `pnpm`（グローバル npm は `~/.local/share/npm-global`）
 - **Parsec** — `parsec-bin`（Intel VA-API / `intel-media-driver` でハードウェアエンコード）。ホテル等で `-6023/-11010` になるときは Tailscale 経由（下記）
 - **Steam** — `programs.steam.enable`
-- **VirtualBox** — `virtualisation.virtualbox.host.enable`（Extension Pack 有効、`mitac` を `vboxusers` グループへ追加）
+- **KVM / QEMU (`virt-manager`)** — `virtualisation.libvirtd`（`qemu_kvm`・UEFI/OVMF・`swtpm`・`virtiofsd`）＋ `programs.virt-manager` ＋ `virtualisation.spiceUSBRedirection`（`mitac` を `libvirtd`・`kvm` グループへ追加）
 - **ActivityWatch** — `modules/home/apps/activitywatch.nix` で `aw-server`（Web UI: `http://127.0.0.1:5600`）と Hyprland 向け Wayland watcher（`awatcher`、`graphical-session.target` 起動）を常駐。vaio では `modules/home/apps/dosei-aw.nix` が 15 分ごとに YouTube / X の利用区間だけを `~/dosei-aw/out/YYYY-MM-DD.json` へ書き出し、Syncthing（sendonly、folder id `dosei-aw-vaio`）で gmktek へ送る
 - **WhatPulse** — `pkgs/whatpulse`（7.0.1 AppImage ラッパー）。`modules/home/apps/whatpulse.nix` の `whatpulse.service` でログイン時にトレイ常駐（`--minimized`）し、打鍵・マウス計測のため `mitac` を `input` グループへ追加済み
 - **Screenpipe** — `pkgs/screenpipe`（2.7.210 AppImage ラッパー）。画面キャプチャ + OCR + 音声文字起こしのローカル検索タイムライン

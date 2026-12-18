@@ -438,7 +438,8 @@ in
       "systemd-journal" # restic backup notify reads unit logs for progress/summary
       "dialout" # /dev/ttyUSB* / ttyACM* (ESP32, Arduino, …)
       "input" # /dev/input/event* (WhatPulse keystroke/mouse counting on Wayland)
-      "vboxusers" # VirtualBox host / USB passthrough
+      "libvirtd" # KVM/QEMU libvirt management
+      "kvm" # /dev/kvm direct access
     ];
     # Set a password after first boot: passwd mitac
   };
@@ -519,7 +520,7 @@ in
         esac
 
         case "$iface" in
-          lo | CloudflareWARP | tailscale* | docker* | podman* | veth* | br-* | virbr* | vboxnet* | tun* | tap*)
+          lo | CloudflareWARP | tailscale* | docker* | podman* | veth* | br-* | virbr* | tun* | tap*)
             exit 0
             ;;
         esac
@@ -543,7 +544,7 @@ in
             | jq -r '
                 map(select(
                   .dev != null and
-                  (.dev | test("^(lo|CloudflareWARP|tailscale|docker|podman|veth|br-|virbr|vboxnet|tun|tap)") | not)
+                  (.dev | test("^(lo|CloudflareWARP|tailscale|docker|podman|veth|br-|virbr|tun|tap)") | not)
                 ))
                 | sort_by(.metric // 0)
                 | .[0].dev // empty
@@ -688,12 +689,20 @@ in
   # Also pulls in hardware.graphics.enable32Bit, which Bottles/Wine need.
   programs.steam.enable = true;
 
-  # VirtualBox host (builds vboxdrv/vboxnet* kernel modules and suid wrappers;
-  # do not also add pkgs.virtualbox to environment.systemPackages).
-  virtualisation.virtualbox.host = {
+  # KVM/QEMU virtualization via libvirt + virt-manager (OVMF UEFI firmware is
+  # bundled with qemu_kvm; swtpm for TPM 2.0 / Windows 11 guests; virtiofsd for
+  # host<->guest directory sharing; SPICE USB redirection for unprivileged USB passthrough).
+  virtualisation.libvirtd = {
     enable = true;
-    enableExtensionPack = true;
+    qemu = {
+      package = pkgs.qemu_kvm;
+      runAsRoot = true;
+      swtpm.enable = true;
+      vhostUserPackages = [ pkgs.virtiofsd ];
+    };
   };
+  virtualisation.spiceUSBRedirection.enable = true;
+  programs.virt-manager.enable = true;
 
   # Rootless OCI containers (Podman) + Compose + Distrobox.
   virtualisation.containers.enable = true;
