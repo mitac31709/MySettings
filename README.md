@@ -1,6 +1,6 @@
 # MySettings — NixOS flake（mitac）
 
-ホスト／ユーザー `mitac` 向けの Flakes + Home Manager 構成。ログインは **greetd + tuigreet（最小 Hyprland 上の fullscreen `foot` ＋ `lan-mouse` 受信）**、デスクトップは **Hyprland（UWSM・既定）** と **COSMIC（F3 で選択可）**。**VAIO（Intel 第8世代以降）** と **Chromebook（ASUS CX5500FE / delbin）** の両対応です。
+ホスト／ユーザー `mitac` 向けの Flakes + Home Manager 構成。ログインは **greetd + tuigreet（TTY 直接起動）**、デスクトップは **Hyprland（UWSM・既定）** と **COSMIC（F3 で選択可）**。**VAIO（Intel 第8世代以降）** と **Chromebook（ASUS CX5500FE / delbin）** の両対応です。
 
 ## 構成
 
@@ -15,9 +15,7 @@
 
 ## セッション（greetd + tuigreet）
 
-起動後は最小構成 Hyprland 上の fullscreen `foot` で **tuigreet**（`modules/nixos/desktop/greetd.nix`）と受信専用の **Lan Mouse** が起動します（他端末からログイン入力可能。既定は **Hyprland (UWSM)**、`F3` で **COSMIC** も選択可）。
-
-起動時から lan-mouse でログイン入力するには Wayland compositor（ここでは greeter 用 Hyprland）が必須のため、TTY 直起動ではなく greeter 専用 Hyprland 内で fullscreen `foot` 上に **tuigreet** を載せています。
+起動後は TTY 上で **tuigreet**（`modules/nixos/desktop/greetd.nix`）が直接起動します（既定は **Hyprland (UWSM)**、`F3` で **COSMIC** も選択可）。
 
 | セッション | 内容 |
 |------------|------|
@@ -379,7 +377,7 @@ flake-update          # 一括チェック & 更新 → rebuild 確認
 - **フォント** — JetBrainsMono Nerd Font（ターミナル／等幅の既定）、Adwaita Sans / Mono（Colorshell・Hyprlock 用）
 - **シークレット管理（agenix × Bitwarden）** — `secrets/*.age` を NixOS（`modules/nixos/core/secrets.nix`）で `/run/agenix/*` へ復号し、共通マスター鍵 `agenix-master-key` のみを Bitwarden（`rbw`）で保持。`secrets` コマンド（`scripts/secrets-tool.sh`）で管理
 - **暗号化バックアップ** — `restic` + `rclone` で `/home` を Google Drive へ。`agenix` 移行時は `/run/agenix/` 経由で自動無監視実行（未移行時・他端末リカバリ時は Bitwarden `rbw`）。詳細は下記。
-- **デスクトップ** — greetd + tuigreet（Hyprland (UWSM) + **Colorshell**。ログイン画面も受信専用 Lan Mouse 待機）
+- **デスクトップ** — greetd + tuigreet（Hyprland (UWSM) + **Colorshell**）
 - **bootvine** — 起動コンソールに systemd ジョブの依存ツリーを表示（[bootvine](https://codeberg.org/wvhulle/bootvine)、`services.bootvine.enable`）。反映には `rebuild` のあと再起動が必要
 - **起動音（`startup-sound`）** — ログイン時に `startup-sound.service` が歴代 Windows（3.1 / 95 / 98 / 2000 / XP / 7 / 11）・Mac・GameCube・Nintendo Wii・Wii Sports・ブルーアーカイブ・マリオカート8・お風呂が沸きましたチャイム（[お風呂のメロディー集【新新版】](https://youtu.be/alRIEBuUcKk)から抽出した新バージョン中心のノーリツ／リンナイ／パロマ／パーパス／パナソニック／コロナ／日立／トートー／タカラスタンダード／ダイキン／長府の計14種）・原神メインテーマ曲と `~/.local/share/startup-sounds/`（または `modules/home/desktop/startup-sounds/`）の音声からランダム再生（`modules/home/desktop/startup-sound.nix`）。チートシート `Super+/` や CLI から `startup-sound --list` / `--menu` / `--toggle` が利用可能
 - **gui** — ディスプレイ無し時は `cage` で単一 GUI アプリを起動（`gui firefox` など）。引数なしは `apps` を起動
@@ -503,7 +501,7 @@ Nerd Font のアイコンが空白に見える場合: `fc-cache -rf` を実行�
 | `wol-pc-env.age` | `/run/agenix/wol-pc-env` | Wake-on-LAN 設定（`wake-pc` が `/run/agenix/wol-pc-env` または `$WOL_PC_CONFIG` を参照） |
 | `adbkey.age` | `/run/agenix/adbkey` | ADB USB デバッグ秘密鍵 `~/.android/adbkey`（`secrets/adbkey.pub` があれば `~/.android/adbkey.pub` もリンク） |
 | `opencode-service.json.age` | `/run/agenix/opencode-service.json` | OpenCode ローカルサービスパスワード `~/.config/opencode/service.json` |
-| `lan-mouse-{chromebook,vaio}.pem.age` | `/run/agenix/lan-mouse-{,greeter-}pem` | 端末別 Lan Mouse TLS 秘密鍵（`mitac` `~/.config/lan-mouse/lan-mouse.pem` と `greeter` 用で同一ホスト鍵を共有） |
+| `lan-mouse-{chromebook,vaio}.pem.age` | `/run/agenix/lan-mouse-pem` | 端末別 Lan Mouse TLS 秘密鍵（`~/.config/lan-mouse/lan-mouse.pem`） |
 | `x-likes-cookies.txt.age` | `/run/agenix/x-likes-cookies.txt`（vaio のみ） | X（Twitter）の cookies.txt（Netscape 形式）。`x-likes-wallpaper` の gallery-dl が「いいね」一覧を読むためのログイン情報。ログインと同じ強さの秘密なので必ず agenix で暗号化する |
 | `icloud-calendar-env.age` | `/run/agenix/icloud-calendar-env` | Apple iCloud CalDAV 認証情報（`ICLOUD_CALDAV_USERNAME` / `ICLOUD_CALDAV_PASSWORD`）。`icloud-calendar-sync`（`vdirsyncer` 読み取り専用同期）が Colorshell カレンダー表示用に参照 |
 
@@ -923,7 +921,7 @@ modules/nixos/core/remote-builder.nix  # wsl-builder リモートビルダー設
 modules/nixos/desktop/default.nix         # hyprland + cosmic + greetd + console-gui + portals + XKB/印刷
 modules/nixos/desktop/hyprland.nix        # Hyprland (UWSM) システム側（セッション変数・hyprlock・greetd 既定セッション等）
 modules/nixos/desktop/cosmic.nix          # COSMIC セッション有効化＋ポータル設定（tuigreet F3 から選択可）
-modules/nixos/desktop/greetd.nix          # tuigreet（fullscreen foot + 最小 Hyprland 上）+ 受信専用 Lan Mouse
+modules/nixos/desktop/greetd.nix          # tuigreet（TTY 直接起動）
 modules/nixos/desktop/console-gui.nix     # gui / apps（cage 単一アプリ起動・CLI ランチャー等）
 modules/nixos/laptop/default.nix          # ノート PC 共通ハードウェア集約（同じディレクトリの *.nix を読む）
 modules/nixos/laptop/             # graphics（Intel iHD + SOF + i915.enable_psr=0/dc=0）/ input（keyd OOM）/ power（zram + thermald + power-profiles-daemon + power-chords）

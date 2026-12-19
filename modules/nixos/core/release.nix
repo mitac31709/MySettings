@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "fix-stuck-keys" ];
+  system.nixos.tags = [ "greetd-direct-tuigreet" ];
 }

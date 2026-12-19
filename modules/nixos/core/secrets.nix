@@ -120,18 +120,11 @@ in
       };
     })
     (lib.optionalAttrs (hasSecretFile lanMouseSecretFile) {
-      # Share one per-host TLS identity across mitac and the greetd greeter so
-      # peers see the same fingerprint at the login screen and in Hyprland.
+      # Per-host TLS identity for Lan Mouse.
       "lan-mouse-pem" = {
         file = secretsDir + "/${lanMouseSecretFile}";
         owner = user;
         group = "users";
-        mode = "0400";
-      };
-      "lan-mouse-greeter-pem" = {
-        file = secretsDir + "/${lanMouseSecretFile}";
-        owner = "greeter";
-        group = "greeter";
         mode = "0400";
       };
     })

@@ -1,4 +1,4 @@
-# Shared non-secret Lan Mouse configuration across Home Manager and greetd.
+# Non-secret Lan Mouse configuration for Home Manager.
 # Private host TLS keys live in secrets/lan-mouse-<host>.pem.age (agenix).
 {
   port = 4242;
