@@ -46,6 +46,7 @@ _:
     ./desktop/hyprland.nix
     ./desktop/x-likes-wallpaper.nix
     ./desktop/ws10-dashboard.nix
+    ./apps/aria2.nix
   ];
 
   home = {

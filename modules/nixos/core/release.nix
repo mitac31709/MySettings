@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "hermes-desktop-gmktek" ];
+  system.nixos.tags = [ "aria2-default-downloader" ];
 }

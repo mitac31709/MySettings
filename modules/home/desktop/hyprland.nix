@@ -1402,6 +1402,17 @@ let
       run = "vivaldi-extensions-repair";
       mode = "term";
     }
+    {
+      section = "Colorshell・日常";
+      label = "aria2c RPC 接続先 (Vivaldi 拡張)";
+      keys = "http://127.0.0.1:6800/jsonrpc（トークン空）";
+    }
+    {
+      section = "Colorshell・日常";
+      label = "aria2c RPC 状態確認";
+      run = "systemctl --user status aria2";
+      mode = "term";
+    }
     # Cursor 進捗（他アプリ使用中）
     {
       section = "Cursor 進捗";
