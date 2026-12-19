@@ -61,6 +61,7 @@ def stream_once(host, port):
          "-f", "s16le", "-ar", str(lecrec.RATE), "-ac", "1", "-i", "pipe:0",
          "-af", f"atrim=start={lecrec.DISCARD_SEC}",
          "-c:a", "libopus", "-b:a", lecrec.BITRATE, "-application", "voip",
+         "-page_duration", "100000", "-flush_packets", "1",
          "-f", "ogg", "pipe:1"],
         stdin=arec.stdout, stdout=subprocess.PIPE,
     )
@@ -79,7 +80,7 @@ def stream_once(host, port):
     sent = 0
     try:
         while not stop_requested.is_set():
-            data = ff.stdout.read(16384)
+            data = os.read(ff.stdout.fileno(), 4096)
             if not data:
                 break
             sock.sendall(data)

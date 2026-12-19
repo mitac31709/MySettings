@@ -509,6 +509,7 @@ class _OnDemandStreamTee:
             ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
              "-f", "s16le", "-ar", str(RATE), "-ac", "1", "-i", "pipe:0",
              "-c:a", "libopus", "-b:a", BITRATE, "-application", "voip",
+             "-page_duration", "100000", "-flush_packets", "1",
              "-f", "ogg", "pipe:1"],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE,
         )
@@ -518,8 +519,9 @@ class _OnDemandStreamTee:
 
         def _sender():
             try:
+                fd = ff_out.fileno()
                 while not dead.is_set():
-                    data = ff_out.read(16384)
+                    data = os.read(fd, 4096)
                     if not data:
                         break
                     sock.sendall(data)
