@@ -291,10 +291,10 @@ in
         DarkTheme = "meltype-dark";
         UseDarkTheme = true;
       };
-      # Keep zwp_virtual_keyboard_v1 alive across deactivate/activate instead of
-      # destroying it on every focus switch (avoids transient NULL virtual keyboard state).
+      # Disable persistent zwp_virtual_keyboard_v1 on Hyprland: keeping it alive
+      # across focus/IME transitions can drop key-release events (stuck keys).
       waylandim.globalSection = {
-        PersistentVirtualKeyboard = true;
+        PersistentVirtualKeyboard = false;
       };
     };
     fcitx5.settings.inputMethod = {

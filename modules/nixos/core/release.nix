@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "aria2-default-downloader" ];
+  system.nixos.tags = [ "fix-stuck-keys" ];
 }

@@ -71,4 +71,17 @@ in
     MatchName=keyd virtual keyboard
     AttrKeyboardIntegration=internal
   '';
+
+  # Keep input-pipeline daemons out of system76-scheduler's default system/session
+  # background tiers (nice +12/+9, io=idle), which can delay KEY_UP delivery under load.
+  environment.etc."system76-scheduler/process-scheduler/10-input-daemons.kdl".text = ''
+    assignments {
+      desktop-environment {
+        keyd
+        fcitx5
+        ".fcitx5-wrapped"
+        capsomnia-helperd
+      }
+    }
+  '';
 }

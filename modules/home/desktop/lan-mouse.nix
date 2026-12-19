@@ -197,6 +197,9 @@ in
     ${ensureScript}/bin/lan-mouse-ensure-config || true
   '';
 
+  # On-demand only: no Install.WantedBy so lan-mouse does not auto-start or arm
+  # xdg-desktop-portal-hyprland input-capture barriers until explicitly started
+  # (`systemctl --user start lan-mouse` or the Hyprland menu).
   systemd.user.services.lan-mouse = {
     Unit = {
       Description = "Lan Mouse (software KVM)";
@@ -209,9 +212,6 @@ in
       ExecStart = "${pkgs.lan-mouse}/bin/lan-mouse daemon";
       Restart = "on-failure";
       RestartSec = 2;
-    };
-    Install = {
-      WantedBy = [ "graphical-session.target" ];
     };
   };
 }
