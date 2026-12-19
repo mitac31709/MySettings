@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "native-wayland-low-latency" ];
+  system.nixos.tags = [ "hermes-desktop-gmktek" ];
 }
