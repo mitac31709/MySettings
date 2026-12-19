@@ -720,6 +720,8 @@ in
       onlyofficeScaled
       # GPU-accelerated office suite for DOCX/XLSX/PPTX (`ibisOffice` / `ibis-office`; pkgs/ibis-office).
       ibis-office
+      # Video editor from BOOTH (`croodenater-video` / `CroodenaterVideo`; pkgs/croodenater-video).
+      croodenater-video
       # 3D printer slicer (Bambu/Prusa fork). App menu: OrcaSlicer (`orca-slicer`).
       orca-slicer
       # Affinity v3 is not installed. The affinity-nix input and overlay were

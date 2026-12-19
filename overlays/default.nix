@@ -88,6 +88,8 @@ final: prev: {
   tilion-fortress = final.callPackage ../pkgs/tilion-fortress { };
   # ibisOffice: GPU-accelerated office suite (DOCX/XLSX/PPTX) from official Linux AppImage.
   ibis-office = final.callPackage ../pkgs/ibis-office { };
+  # Croodenater Video: video editor from BOOTH Linux AppImage (requireFile).
+  croodenater-video = final.callPackage ../pkgs/croodenater-video { };
   # Helium: privacy-first Chromium-based web browser (imputnet/helium).
   helium = final.callPackage ../pkgs/helium { };
   # Hyprshell v4.11.0-alpha.2 for live window previews (nixpkgs ships 4.10.9).
