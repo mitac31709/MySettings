@@ -236,21 +236,24 @@ let
     if [ -w /sys/devices/system/cpu/intel_pstate/no_turbo ]; then
       printf '0\n' > /sys/devices/system/cpu/intel_pstate/no_turbo 2>/dev/null || true
     fi
+
+    # Shared-TDP / PL1 iGPU-priority CPU tuning (Ice Lake UHD G1 is heavily GPU-bound):
+    # Pinning all 4 CPU cores with `performance` governor + EPP=performance + EPB=0 +
+    # hwp_dynamic_boost=1 holds CPU cores around 2.4-2.6 GHz (~18W), tripping PL1 (25W)
+    # (`throttle_reason_pl1=1`) and starving the iGPU down to 350-550 MHz instead of 1050 MHz.
+    # Use HWP hardware scaling (`powersave` + `balance_performance` + EPB=6 + dynamic boost off)
+    # with a 65% AC / 60% battery CPU ceiling (~2.15-2.35 GHz) so idle cores drop voltage
+    # immediately and hand ~10W of shared PL1 headroom straight back to the iGPU.
     for f in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do
-      [ -w "$f" ] && printf 'performance\n' > "$f" 2>/dev/null || true
+      [ -w "$f" ] && printf 'powersave\n' > "$f" 2>/dev/null || true
     done
     for f in /sys/devices/system/cpu/cpu*/cpufreq/energy_performance_preference; do
-      [ -w "$f" ] && printf 'performance\n' > "$f" 2>/dev/null || true
+      [ -w "$f" ] && printf 'balance_performance\n' > "$f" 2>/dev/null || true
     done
     for f in /sys/devices/system/cpu/cpu*/power/energy_perf_bias; do
-      [ -w "$f" ] && printf '0\n' > "$f" 2>/dev/null || true
+      [ -w "$f" ] && printf '6\n' > "$f" 2>/dev/null || true
     done
-
-    # Shared-TDP / PL4 iGPU-priority CPU power cap (Ice Lake UHD G1 is heavily GPU-bound):
-    # Raising min_perf_pct or letting CPU spike to 3.6 GHz Vcore cliffs trips PL4 peak
-    # current throttling (`throttle_reason_pl4=1`) and crushes iGPU clock to 100-550 MHz.
-    # Keep min_perf_pct at its low baseline and cap CPU max_perf_pct (65% on battery,
-    # 75% on AC) so peak power/current headroom stays available for the iGPU at 1050 MHz.
+    [ -w /sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost ] && printf '0\n' > /sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost 2>/dev/null || true
     ac_online=0
     for ac in /sys/class/power_supply/ACAD/online /sys/class/power_supply/AC/online; do
       if [ -r "$ac" ] && [ "$(cat "$ac" 2>/dev/null || echo 0)" = "1" ]; then
@@ -262,11 +265,9 @@ let
       cat /run/power-perf-saved-min-perf-pct > /sys/devices/system/cpu/intel_pstate/min_perf_pct 2>/dev/null || true
     fi
     if [ "$ac_online" = "1" ]; then
-      [ -w /sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost ] && printf '1\n' > /sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost 2>/dev/null || true
-      [ -w /sys/devices/system/cpu/intel_pstate/max_perf_pct ] && printf '75\n' > /sys/devices/system/cpu/intel_pstate/max_perf_pct 2>/dev/null || true
-    else
-      [ -w /sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost ] && printf '0\n' > /sys/devices/system/cpu/intel_pstate/hwp_dynamic_boost 2>/dev/null || true
       [ -w /sys/devices/system/cpu/intel_pstate/max_perf_pct ] && printf '65\n' > /sys/devices/system/cpu/intel_pstate/max_perf_pct 2>/dev/null || true
+    else
+      [ -w /sys/devices/system/cpu/intel_pstate/max_perf_pct ] && printf '60\n' > /sys/devices/system/cpu/intel_pstate/max_perf_pct 2>/dev/null || true
     fi
 
     # Disable deep CPU C-states (>=500 us wake latency, e.g. C3_ACPI 1048 us) to kill

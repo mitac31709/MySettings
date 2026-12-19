@@ -64,6 +64,7 @@ var perfHyprOptions = []hyprOption{
 	{"decoration:shadow:enabled", "1", "0", true, false},
 	{"decoration:inactive_opacity", "0.96", "1.0", false, false},
 	{"render:direct_scanout", "0", "1", false, false},
+	{"render:cm_enabled", "1", "0", true, false},
 	{"general:allow_tearing", "0", "1", true, false},
 	{"input:accel_profile", "adaptive", "flat", false, true},
 }
@@ -1440,8 +1441,10 @@ var gamingDefaultEnv = [][2]string{
 	{"DXVK_STATE_CACHE", "1"},
 	{"DXVK_ASYNC", "1"},
 	{"DXVK_GPLASYNCCACHE", "1"},
+	{"DXVK_ENABLE_NVAPI", "0"},
 	{"PROTON_DISABLE_NVAPI", "1"},
 	{"PROTON_ENABLE_NVAPI", "0"},
+	{"WINE_HDR_COLORSPACE_LAYER", "0"},
 	{"STAGING_SHARED_MEMORY", "1"},
 	{"WINE_FULLSCREEN_FSR", "1"},
 	{"WINE_FULLSCREEN_FSR_STRENGTH", "2"},

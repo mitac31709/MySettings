@@ -264,6 +264,8 @@ func TestPerformanceModeAppliesAndRestoresHyprlandAndServices(t *testing.T) {
 				return 0, `{"float": 0.96}`, ""
 			case "render:direct_scanout":
 				return 0, `{"int": 0}`, ""
+			case "render:cm_enabled":
+				return 0, `{"bool": true}`, ""
 			case "general:allow_tearing":
 				return 0, `{"bool": false}`, ""
 			case "input:accel_profile":
@@ -299,6 +301,7 @@ func TestPerformanceModeAppliesAndRestoresHyprlandAndServices(t *testing.T) {
 		t.Fatalf("expected 4 paused services in perf mode, got %v", p.PausedServices)
 	}
 	if len(hyprBatches) != 1 || !strings.Contains(hyprBatches[0], "direct_scanout = 1") ||
+		!strings.Contains(hyprBatches[0], "cm_enabled = false") ||
 		!strings.Contains(hyprBatches[0], "allow_tearing = true") ||
 		!strings.Contains(hyprBatches[0], `accel_profile = "flat"`) ||
 		!strings.Contains(hyprBatches[0], "blur = { enabled = false }") {
@@ -310,6 +313,7 @@ func TestPerformanceModeAppliesAndRestoresHyprlandAndServices(t *testing.T) {
 		t.Fatalf("expected clean restore from perf mode, got %+v", off)
 	}
 	if len(hyprBatches) != 2 || !strings.Contains(hyprBatches[1], "direct_scanout = 0") ||
+		!strings.Contains(hyprBatches[1], "cm_enabled = true") ||
 		!strings.Contains(hyprBatches[1], "allow_tearing = false") ||
 		!strings.Contains(hyprBatches[1], `accel_profile = "adaptive"`) ||
 		!strings.Contains(hyprBatches[1], "blur = { enabled = true }") {

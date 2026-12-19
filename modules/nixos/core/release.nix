@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "greetd-direct-tuigreet" ];
+  system.nixos.tags = [ "igpu-pl1-priority-scanout" ];
 }
