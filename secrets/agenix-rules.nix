@@ -18,7 +18,6 @@ in
   "nm-connections.age".publicKeys = masterKeys;
   "tailscale-authkey.age".publicKeys = masterKeys;
   "id-wsl-builder.age".publicKeys = masterKeys;
-  "id-ed25519.age".publicKeys = masterKeys;
   "gh-hosts.yml.age".publicKeys = masterKeys;
   "user-env.age".publicKeys = masterKeys;
   "wol-pc-env.age".publicKeys = masterKeys;

@@ -71,14 +71,6 @@ in
         mode = "0400";
       };
     })
-    (lib.optionalAttrs (hasSecretFile "id-ed25519.age") {
-      "id-ed25519" = {
-        file = secretsDir + "/id-ed25519.age";
-        owner = user;
-        group = "users";
-        mode = "0400";
-      };
-    })
     (lib.optionalAttrs (hasSecretFile "gh-hosts.yml.age") {
       "gh-hosts.yml" = {
         file = secretsDir + "/gh-hosts.yml.age";
