@@ -310,7 +310,15 @@ in
     serviceConfig = {
       Type = "simple";
       WorkingDirectory = "/etc/usque";
-      ExecStart = "${pkgs.usque}/bin/usque -c ${usqueConfigPath} nativetun --http2 -n usque0 -S --always-reconnect --on-connect /etc/usque/up.sh";
+      # `-m 1500`: usque's default MASQUE MTU is 1280, which blackholes
+      # Tailscale direct-connection traffic from FreeAP clients (outer
+      # WireGuard packet = inner 1280 + ~60B overhead > 1280; oversized
+      # packets were fragmented by the Pi and dropped inside usque, so
+      # small disco/ping packets passed but bulk sync stalled). The
+      # Cloudflare MASQUE endpoint accepts larger datagrams in practice
+      # (verified 1428B packets both ways, 2026-12-21); usque warns the
+      # non-default MTU is unsupported, so re-verify if sync breaks again.
+      ExecStart = "${pkgs.usque}/bin/usque -c ${usqueConfigPath} nativetun --http2 -n usque0 -S -m 1500 --always-reconnect --on-connect /etc/usque/up.sh";
       Restart = "always";
       RestartSec = 5;
     };
