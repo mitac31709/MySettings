@@ -71,10 +71,8 @@
     curl
   ];
 
-  services.tailscale = {
-    enable = true;
-    extraSetFlags = lib.mkDefault [ "--operator=mitac" ];
-  };
+  # Flags are set in network.nix (which also overrides extraSetFlags).
+  services.tailscale.enable = true;
 
   hardware.enableRedistributableFirmware = true;
 }
