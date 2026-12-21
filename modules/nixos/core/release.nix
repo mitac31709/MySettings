@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "igpu-pl1-priority-scanout" ];
+  system.nixos.tags = [ "tailscale-magicdns-with-warp" ];
 }
