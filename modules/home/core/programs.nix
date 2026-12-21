@@ -678,7 +678,6 @@ in
   home.packages =
     with pkgs;
     [
-      nix-output-monitor
       # Cat clone with syntax highlighting (`bat`; Debian package name is batcat).
       bat
       # Steam Locomotive — joke for mistyping `ls`.
