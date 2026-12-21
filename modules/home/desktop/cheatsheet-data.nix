@@ -36,35 +36,35 @@
   }
   {
     section = "起動・終了";
-    label = "Colorshell ランナー（アプリ / >履歴 / #壁紙 / 計算 / コマンド）";
+    label = "Colorshell ランナー（アプリ / >履歴 / #壁紙）";
     keys = "Super+D / Alt+Space";
     run = "${colorshellBin} runner";
     mode = "exec";
   }
   {
     section = "起動・終了";
-    label = "Colorshell アプリ一覧（Apps Drawer）";
+    label = "Colorshell アプリ一覧";
     keys = "Win+Shift / Super+Shift+D";
     run = "${colorshellBin} toggle -w apps-drawer";
     mode = "exec";
   }
   {
     section = "起動・終了";
-    label = "Colorshell 壁紙切替・動的配色（pywal16）";
+    label = "Colorshell 壁紙・配色切替 (pywal16)";
     keys = "Super+W";
     run = "${colorshellBin} runner -t '#'";
     mode = "exec";
   }
   {
     section = "起動・終了";
-    label = "Colorshell コントロールセンター（Wi-Fi / BT / 音量 / バッテリー詳細）";
+    label = "Colorshell コントロールセンター";
     keys = "Super+I";
     run = "${colorshellBin} toggle -w control-center";
     mode = "exec";
   }
   {
     section = "起動・終了";
-    label = "Colorshell カレンダー・世界時計・GPST・NTP・メディア";
+    label = "Colorshell カレンダー・時計・NTP・メディア";
     keys = "Super+M";
     run = "${colorshellBin} toggle -w center-window";
     mode = "exec";
@@ -100,7 +100,7 @@
   }
   {
     section = "起動・終了";
-    label = "ウィンドウ切替 (Hyprshell: Alt長押し中にTab/Shift+Tabで選択)";
+    label = "ウィンドウ切替 (Hyprshell)";
     keys = "Alt+Tab / Alt+Shift+Tab";
   }
   {
@@ -159,7 +159,7 @@
   }
   {
     section = "ウィンドウ・WS";
-    label = "リサイズモード（矢印/hjkl, Esc/Enter終了）";
+    label = "リサイズモード (Esc/Enter 終了)";
     keys = "Super+R";
   }
   {
@@ -169,7 +169,7 @@
   }
   {
     section = "ウィンドウ・WS";
-    label = "背面オーバーレイ切替（全画面背面+作業窓透過・入力中自動くっきり）";
+    label = "背面オーバーレイ切替";
     keys = "Super+O";
   }
   {
@@ -179,17 +179,17 @@
   }
   {
     section = "ウィンドウ・WS";
-    label = "オーバーレイ Auto-fade（入力中自動くっきり）ON/OFF";
+    label = "オーバーレイ Auto-fade ON/OFF";
     keys = "Super+Ctrl+O";
   }
   {
     section = "ウィンドウ・WS";
-    label = "アクティブウィンドウの半透明トグルのみ（IDE透過など）";
+    label = "アクティブウィンドウのみ半透明トグル";
     keys = "Super+Alt+O";
   }
   {
     section = "ウィンドウ・WS";
-    label = "半透明の不透明度 ±5%（オーバーレイ中は作業窓、無ければアクティブ窓）";
+    label = "不透明度 ±5%（オーバーレイ中は作業窓）";
     keys = "Super+Alt+↑/↓ / Super+Alt+ホイール";
   }
   {
@@ -199,7 +199,7 @@
   }
   {
     section = "ウィンドウ・WS";
-    label = "グループ（タブ）切替 / タブ移動 / ロック";
+    label = "グループ（タブ）切替 / 移動 / ロック";
     keys = "Super+G / Super+(Alt|Shift)+Tab / Super+Alt+G";
   }
   {
@@ -219,14 +219,14 @@
   }
   {
     section = "ウィンドウ・WS";
-    label = "WS 10 TUI/CLI ダッシュボード起動（btop / OS詳細 / サービス / yazi / nmtui / shell）";
+    label = "WS 10 ダッシュボード（btop / OS / サービス / yazi / nmtui / shell）";
     keys = "Super+0";
     run = "ws10-dashboard";
     mode = "exec";
   }
   {
     section = "ウィンドウ・WS";
-    label = "WS 10 ダッシュボードをリセット再展開";
+    label = "WS 10 ダッシュボード再展開";
     run = "ws10-dashboard --reset";
     mode = "exec";
   }
@@ -247,7 +247,7 @@
   # スクショ・音量・輝度・履歴
   {
     section = "スクショ・音量・輝度";
-    label = "スクショオーバーレイ（上部バー / 1:範囲 2:自由 3:窓 4:全画面 E:編集切替）";
+    label = "スクショ（1範囲 2自由 3窓 4全画面 E編集）";
     keys = "Super+Shift+S / Print / Shift+Print";
     run = "${lib.getExe screenshotBin} region";
     mode = "exec";
@@ -281,23 +281,23 @@
   }
   {
     section = "スクショ・音量・輝度";
-    label = "クリップボード履歴（rofi / ランナー `>` でも可）";
+    label = "クリップボード履歴 (rofi)";
     keys = "Super+V";
   }
   {
     section = "スクショ・音量・輝度";
-    label = "±5%（音量は最大100%） / ミュート / 輝度";
+    label = "音量 ±5%（最大100%） / ミュート / 輝度";
     keys = "音量 / MicMute / 輝度キー";
   }
   {
     section = "スクショ・音量・輝度";
-    label = "起動音メニュー（一覧・編集・ON/OFF・再生）";
+    label = "起動音メニュー";
     run = "startup-sound --menu";
     mode = "exec";
   }
   {
     section = "スクショ・音量・輝度";
-    label = "起動音をランダム再生（テスト）";
+    label = "起動音をランダム再生";
     run = "startup-sound";
     mode = "exec";
   }
@@ -309,7 +309,7 @@
   }
   {
     section = "スクショ・音量・輝度";
-    label = "起動音一覧 (CLI)";
+    label = "起動音一覧";
     run = "startup-sound --list";
     mode = "term";
   }
@@ -334,7 +334,7 @@
   }
   {
     section = inputSection;
-    label = "←↓↑→ ・ … など（Meltype 日本語入力時・ZSymbols）";
+    label = "ZSymbols（←↓↑→・… など）";
     keys = "zh/zj/zk/zl / z/ z.";
   }
   {
@@ -349,8 +349,8 @@
   }
   {
     section = inputSection;
-    label = "~/.local/share/Meltype";
-    keys = "学習データ";
+    label = "Meltype 学習データ";
+    keys = "~/.local/share/Meltype";
   }
   (
     if isChromebook then
@@ -492,27 +492,14 @@
   # Colorshell・日常
   {
     section = "Colorshell・日常";
-    label = "サービス管理メニュー（T3 Code / UniClipboard / LAN Mouse / Taildrop / Cliphist / Tailscale / Restic）";
+    label = "サービス管理メニュー（T3 / UniClip / LAN Mouse / Taildrop / Cliphist / Tailscale / Restic）";
     run = lib.getExe servicesMenu;
-    mode = "exec";
-  }
-  {
-    section = "Colorshell・日常";
-    label = "画面常時オン切替（Caps Lock・蓋閉じ処理継続・自動オフタイマー統合）";
-    keys = "CapsLock / バークリック";
-    run = lib.getExe toggleKeepScreenOn;
     mode = "exec";
   }
   {
     section = "Colorshell・日常";
     label = "btop";
     run = btopBin;
-    mode = "term";
-  }
-  {
-    section = "Colorshell・日常";
-    label = "nmtui";
-    run = nmtuiBin;
     mode = "term";
   }
   {
@@ -529,7 +516,7 @@
   {
     section = "Colorshell・日常";
     label = "NTP 時刻同期 (ntp-sync)";
-    keys = "時計右クリック / Super+M";
+    keys = "時計右クリック";
     run = lib.getExe ntpSync;
     mode = "exec";
   }
@@ -540,7 +527,7 @@
   }
   {
     section = "Colorshell・日常";
-    label = "壁紙追加（即反映 / 同期）→ Super+W 切替";
+    label = "壁紙追加（即反映 / 同期）";
     keys = "~/wallpapers/ / modules/home/desktop/wallpapers/";
   }
   # vaio only (modules/home/desktop/x-likes-wallpaper.nix). バーの X壁紙 ボタンも同じ toggle。
@@ -567,13 +554,8 @@
   ])
   {
     section = "Colorshell・日常";
-    label = "カーソル追加・変更（仮テスト: hyprctl setcursor）";
-    keys = "modules/home/core/cursors/ + lib/theme.nix";
-  }
-  {
-    section = "Colorshell・日常";
-    label = "カーソル未反映 → 実体と hyprcursors/ を確認";
-    keys = "hyprctl reload config-only + setcursor";
+    label = "カーソル追加・変更";
+    keys = "modules/home/core/cursors/ + lib/theme.nix / 未反映: hyprctl reload + setcursor";
   }
   {
     section = "Colorshell・日常";
@@ -587,34 +569,22 @@
   }
   {
     section = "Colorshell・日常";
-    label = "Teams 等 PWA が開かない";
-    keys = "古い /nix/store の Exec → vivaldi-pwa-desktop-fix";
-  }
-  {
-    section = "Colorshell・日常";
-    label = "Vivaldi PWA ショートカット修復";
+    label = "Vivaldi PWA ショートカット修復（Teams 等が開かない時）";
+    keys = "古い /nix/store の Exec";
     run = "vivaldi-pwa-desktop-fix";
     mode = "term";
   }
   {
     section = "Colorshell・日常";
-    label = "Vivaldi 拡張が全部壊れている";
-    keys = "Extensions 欠落 → Vivaldi終了後に vivaldi-extensions-repair";
-  }
-  {
-    section = "Colorshell・日常";
     label = "Vivaldi 拡張を CRX キャッシュから復旧";
+    keys = "全拡張欠落時・Vivaldi 終了後に実行";
     run = "vivaldi-extensions-repair";
     mode = "term";
   }
   {
     section = "Colorshell・日常";
-    label = "aria2c RPC 接続先 (Vivaldi 拡張)";
-    keys = "http://127.0.0.1:6800/jsonrpc（トークン空）";
-  }
-  {
-    section = "Colorshell・日常";
     label = "aria2c RPC 状態確認";
+    keys = "http://127.0.0.1:6800/jsonrpc（トークン空）";
     run = "systemctl --user status aria2";
     mode = "term";
   }
@@ -642,7 +612,7 @@
   # NixOS
   {
     section = "NixOS";
-    label = "更新チェック（Colorshell バー更新アイコン右クリック／6h 自動）";
+    label = "更新チェック（バー右クリック / 6h 自動）";
     run = "flake-update-check";
     mode = "term";
   }
@@ -725,41 +695,25 @@
   }
   {
     section = "開発";
-    label = "T3 Code Web UI / PWA (http://127.0.0.1:3773)";
+    label = "T3 Code Web UI / PWA（LAN・Tailscale は :3773）";
     run = "t3code-open-web";
     mode = "exec";
   }
   {
     section = "開発";
-    label = "T3 Code ペアリング URL / QR 発行 (t3 pair)";
+    label = "T3 Code ペアリング URL / QR 発行";
     run = "t3 pair";
     mode = "term";
   }
   {
     section = "開発";
-    label = "T3 Code リモート: http://<LAN-IP or Tailscale-IP>:3773（起動時自動起動: t3code.service）";
-  }
-  {
-    section = "開発";
-    label = "エージェントカード（実行中の模擬）";
-    run = "agent-run-status mock running";
-    mode = "exec";
-  }
-  {
-    section = "開発";
-    label = "エージェントカード（承認待ちの模擬）";
-    run = "agent-run-status mock approval";
-    mode = "exec";
-  }
-  {
-    section = "開発";
-    label = "エージェントカード（完了の模擬）";
+    label = "エージェントカード模擬（完了）";
     run = "agent-run-status mock done";
     mode = "exec";
   }
   {
     section = "開発";
-    label = "エージェントカード（複数の模擬）";
+    label = "エージェントカード模擬（実行中・承認待ち）";
     run = "agent-run-status mock multi";
     mode = "exec";
   }
@@ -805,25 +759,25 @@
   }
   {
     section = "開発";
-    label = "Local LLM WebUI（Qwen3.5-4B）";
+    label = "Local LLM WebUI";
     run = "local-llm web";
     mode = "exec";
   }
   {
     section = "開発";
-    label = "Local LLM 対話チャット（Qwen3.5-4B）";
+    label = "Local LLM チャット";
     run = "local-llm chat";
     mode = "term";
   }
   {
     section = "開発";
-    label = "Local LLM 状態確認（API URL・RSS）";
+    label = "Local LLM 状態確認";
     run = "local-llm status";
     mode = "term";
   }
   {
     section = "開発";
-    label = "Local LLM サーバー停止（RAM解放）";
+    label = "Local LLM サーバー停止";
     run = "local-llm stop";
     mode = "term";
   }
@@ -853,7 +807,7 @@
   }
   {
     section = "開発";
-    label = "Typst コンパイル（PDF）";
+    label = "Typst コンパイル";
     run = "typst compile main.typ";
     mode = "term";
   }
@@ -902,6 +856,12 @@
     run = "sudo !!  # bash の履歴展開 !! = 直前のコマンド";
     mode = "show";
   }
+  {
+    section = "開発";
+    label = "Orca Slicer";
+    run = "orca-slicer";
+    mode = "exec";
+  }
   # ディスク容量
   {
     section = "ディスク容量";
@@ -929,7 +889,7 @@
   }
   {
     section = "ディスク容量";
-    label = "ユーザーGC（sudo不要・死んだパス）";
+    label = "ユーザーGC（sudo 不要）";
     run = "nix-collect-garbage";
     mode = "term";
   }
@@ -959,7 +919,7 @@
   }
   {
     section = "ディスク容量";
-    label = "/tmp remotion 残骸削除";
+    label = "remotion 残骸削除 (/tmp)";
     run = "rm -rf /tmp/remotion-* /tmp/react-motion-render* && df -h /";
     mode = "show";
   }
@@ -971,20 +931,8 @@
   }
   {
     section = "ディスク容量";
-    label = "restic-bak 残骸確認（復元済みなら削除可）";
-    run = "du -sh ~/restic-bak; du -xh --max-depth=2 ~/restic-bak | sort -hr | head";
-    mode = "term";
-  }
-  {
-    section = "ディスク容量";
     label = "ゴミ箱を空にする";
     run = "find ~/.local/share/Trash/files ~/.local/share/Trash/info -mindepth 1 -delete; rm -rf ~/.local/share/Trash/info && mkdir -p ~/.local/share/Trash/files ~/.local/share/Trash/info; du -sh ~/.local/share/Trash";
-    mode = "term";
-  }
-  {
-    section = "ディスク容量";
-    label = "PIO download cache 削除";
-    run = "rm -rf ~/.local/share/platformio/.cache && du -sh ~/.local/share/platformio";
     mode = "term";
   }
   {
@@ -992,12 +940,6 @@
     label = "npm npx キャッシュ削除";
     run = "rm -rf ~/.cache/npm/_npx && du -sh ~/.cache/npm";
     mode = "term";
-  }
-  {
-    section = "ディスク容量";
-    label = "PIO 版付き toolchain 重複削除";
-    run = "rm -rf ~/.local/share/platformio/packages/toolchain-*@* && ls -d ~/.local/share/platformio/packages/toolchain-*";
-    mode = "show";
   }
   {
     section = "ディスク容量";
@@ -1070,19 +1012,19 @@
   }
   {
     section = "ネット・BT・WARP";
-    label = "モバイルホットスポット ON/OFF 切替";
+    label = "モバイルホットスポット ON/OFF";
     run = "${lib.getExe config.mitac.hotspot.package} toggle";
     mode = "exec";
   }
   {
     section = "ネット・BT・WARP";
-    label = "モバイルホットスポット状態・接続一覧";
+    label = "モバイルホットスポット状態";
     run = "${lib.getExe config.mitac.hotspot.package} status";
     mode = "term";
   }
   {
     section = "ネット・BT・WARP";
-    label = "モバイルホットスポット QRコード表示";
+    label = "モバイルホットスポット QR";
     run = "${lib.getExe config.mitac.hotspot.package} qr";
     mode = "term";
   }
@@ -1100,19 +1042,19 @@
   }
   {
     section = "ネット・BT・WARP";
-    label = "povo Data Oasis / データ管理 (UI)";
+    label = "povo Data Oasis UI";
     run = "povo-oasis web";
     mode = "exec";
   }
   {
     section = "ネット・BT・WARP";
-    label = "povo 残データ / Oasis 状態 (CLI)";
+    label = "povo 残データ / Oasis 状態";
     run = "povo-oasis status";
     mode = "term";
   }
   {
     section = "ネット・BT・WARP";
-    label = "povo Data Oasis 取得 (保存座標)";
+    label = "povo Data Oasis 取得";
     run = "povo-oasis claim";
     mode = "term";
   }
@@ -1210,13 +1152,7 @@
   }
   {
     section = "ネット・BT・WARP";
-    label = "IP Webcam 録画 UDP（genpts・copy）";
-    run = "ffmpeg -rtsp_transport udp -fflags +genpts -i 'rtsp://172.29.33.7:8080/h264_ulaw.sdp' -c copy -avoid_negative_ts make_zero ~/Videos/ipcam-$(date +%Y%m%d-%H%M%S).mkv";
-    mode = "show";
-  }
-  {
-    section = "ネット・BT・WARP";
-    label = "IP Webcam 録画 UDP（バッファ大・遅延OK）";
+    label = "IP Webcam 録画 UDP（genpts・バッファ大・遅延OK）";
     run = "ffmpeg -rtsp_transport udp -fflags +genpts -max_delay 5000000 -reorder_queue_size 10000 -buffer_size 16M -i 'rtsp://172.29.33.7:8080/h264_ulaw.sdp' -c copy -avoid_negative_ts make_zero ~/Videos/ipcam-$(date +%Y%m%d-%H%M%S).mkv";
     mode = "show";
   }
@@ -1224,17 +1160,10 @@
     section = "ネット・BT・WARP";
     label = "注: バッファは遅延・並べ替え向け。本当に落ちた RTP は復元不可 → 解像度↓/同一LAN/TCP";
   }
-  # 3D印刷
-  {
-    section = "3D印刷";
-    label = "Orca Slicer";
-    run = "orca-slicer";
-    mode = "exec";
-  }
   # Windows / Chromebook 連携
   {
     section = "端末連携";
-    label = "lan-mouse GUI（先に stop daemon）";
+    label = "lan-mouse GUI（先に daemon 停止）";
     run = "lan-mouse";
     mode = "exec";
   }
@@ -1246,13 +1175,13 @@
   }
   {
     section = "端末連携";
-    label = "stop lan-mouse";
+    label = "lan-mouse 停止";
     run = "systemctl --user stop lan-mouse";
     mode = "exec";
   }
   {
     section = "端末連携";
-    label = "start lan-mouse";
+    label = "lan-mouse 開始";
     run = "systemctl --user start lan-mouse";
     mode = "exec";
   }
@@ -1264,7 +1193,7 @@
   }
   {
     section = "端末連携";
-    label = "restart uniclipd";
+    label = "uniclipd 再起動";
     run = "systemctl --user restart uniclipd";
     mode = "exec";
   }
@@ -1283,7 +1212,7 @@
   # バックアップ
   {
     section = "バックアップ";
-    label = "backup（使い方）";
+    label = "backup ヘルプ";
     run = "backup";
     mode = "term";
   }
@@ -1301,19 +1230,14 @@
   }
   {
     section = "バックアップ";
-    label = "backup status（状態・容量・直近詳細）";
+    label = "backup status（--full で systemd 詳細）";
+    keys = "--full で systemd 詳細・ログ";
     run = "backup status";
     mode = "term";
   }
   {
     section = "バックアップ";
-    label = "backup status --full（systemd 詳細・ログ）";
-    run = "backup status --full";
-    mode = "term";
-  }
-  {
-    section = "バックアップ";
-    label = "backup forget --prune --dry-run（削除対象の確認）";
+    label = "backup forget --keep-last 3 --prune --dry-run";
     run = "backup forget --keep-last 3 --prune --dry-run";
     mode = "term";
   }
@@ -1343,7 +1267,7 @@
   }
   {
     section = "バックアップ";
-    label = "backup dump latest <パス> | less（DL せず標準出力で確認）";
+    label = "backup dump latest <パス>（標準出力で確認）";
     run = "backup dump latest /home/mitac/<パス> | less";
     mode = "show";
   }
@@ -1361,7 +1285,7 @@
   }
   {
     section = "バックアップ";
-    label = "次回起動時フル復元を予約（nixos-rebuild boot 込み・--no-rebuild/--reboot 可）";
+    label = "次回起動時フル復元を予約（rebuild boot 込み）";
     run = "backup full-restore";
     mode = "show";
   }
@@ -1379,13 +1303,13 @@
   }
   {
     section = "バックアップ";
-    label = "全体復元（即時上書き・初回環境用・要注意）";
+    label = "全体復元（即時上書き・要注意）";
     run = "cd ~/MySettings && ./scripts/restore-on-nixos.sh";
     mode = "show";
   }
   {
     section = "バックアップ";
-    label = "別端末から新端末復元（--from --new-device、nixos-rebuild boot 込み）";
+    label = "別端末から新端末復元（--from --new-device）";
     run = "backup full-restore --from vaio --new-device";
     mode = "show";
   }
@@ -1452,13 +1376,13 @@
   }
   {
     section = "シークレット";
-    label = "更新: rclone 手動再取込（通常は backup reconnect が自動反映）";
+    label = "rclone 手動再取込（通常は backup reconnect）";
     run = "secrets import-rclone && rebuild";
     mode = "term";
   }
   {
     section = "シークレット";
-    label = "更新: Wi-Fi / gh / SSH 再取込";
+    label = "Wi-Fi 接続を再取込 (secrets import-wifi)";
     run = "secrets import-wifi";
     mode = "term";
   }
@@ -1485,32 +1409,32 @@
   # 電源（Chromebook: 電源・Type-C / VAIO: 電源・省電力）
   {
     section = powerSection;
-    label = "画面常時オン (Capsomnia) メニュー（Caps Lock 切替・蓋閉じ処理継続・タイマー）";
-    keys = "CapsLock / Super+Alt+C";
+    label = "画面常時オン (Capsomnia) メニュー / 切替";
+    keys = "CapsLock / Super+Alt+C / バークリック";
     run = "${capsomniaPkg}/bin/capsomnia-menu";
     mode = "exec";
   }
   {
     section = powerSection;
-    label = "画面常時オン (Capsomnia) 詳細設定（蓋閉じ維持・自動ロック・テザリング維持・自動オフ）";
+    label = "画面常時オン (Capsomnia) 詳細設定";
     run = "${capsomniaPkg}/bin/capsomnia-settings";
     mode = "exec";
   }
   {
     section = powerSection;
-    label = "省電力モード ON/OFF 切替（CPU・描画・輝度・BT・裏方サービス）";
+    label = "省電力モード ON/OFF";
     run = "${lib.getExe config.mitac.scripts.powerSave} toggle";
     mode = "exec";
   }
   {
     section = powerSection;
-    label = "パフォーマンスモード ON/OFF 切替（CPU/iGPU RP0/カーネル最適化・描画軽量化・裏方停止）";
+    label = "パフォーマンスモード ON/OFF";
     run = "${lib.getExe config.mitac.scripts.powerSave} perf toggle";
     mode = "exec";
   }
   {
     section = powerSection;
-    label = "ゲーム最適起動ラッパー（FSR 720p→1080p + GameMode + 自動PERF切替）";
+    label = "ゲーム最適起動（FSR 720p + GameMode + 自動PERF）";
     run = "power-save run --fsr 720p --fps 45 -- <command>";
     mode = "show";
   }
@@ -1522,7 +1446,7 @@
   }
   {
     section = powerSection;
-    label = "輝度 40%（消費の主因を下げる）";
+    label = "輝度 40%";
     run = "${brightnessctl} set 40%";
     mode = "exec";
   }
@@ -1566,13 +1490,7 @@
   }
   {
     section = powerSection;
-    label = "warp disconnect";
-    run = "warp-cli --accept-tos disconnect";
-    mode = "exec";
-  }
-  {
-    section = powerSection;
-    label = "bt power off";
+    label = "BT 電源 OFF";
     run = "bluetoothctl power off";
     mode = "exec";
   }
@@ -1591,43 +1509,37 @@
   # 周辺
   {
     section = "周辺";
-    label = "RedMagic 接続・温度・LLM 状態 (phone status)";
+    label = "RedMagic 状態 (phone status)";
     run = "phone status";
     mode = "term";
   }
   {
     section = "周辺";
-    label = "RedMagic ゲーム起動 (120fps / UHID)";
+    label = "RedMagic ゲーム起動 (120fps / UHID・--gamepad-only)";
     run = "phone game";
     mode = "exec";
   }
   {
     section = "周辺";
-    label = "RedMagic ゲームパッド専用起動 (仮想/物理パッド)";
-    run = "phone game --gamepad-only";
-    mode = "exec";
-  }
-  {
-    section = "周辺";
-    label = "RedMagic 仮想ディスプレイ (重いブラウザ/アプリ)";
+    label = "RedMagic 仮想ディスプレイ (phone app)";
     run = "phone app";
     mode = "exec";
   }
   {
     section = "周辺";
-    label = "RedMagic Termux SSH (USB優先/Tailscale)";
+    label = "RedMagic Termux SSH (phone ssh)";
     run = "phone ssh";
     mode = "term";
   }
   {
     section = "周辺";
-    label = "RedMagic LLM 起動 (local-llm 自動連携)";
+    label = "RedMagic LLM 起動 (phone llm start)";
     run = "phone llm start";
     mode = "term";
   }
   {
     section = "周辺";
-    label = "仮想ゲームパッド設定 (input-remapper)";
+    label = "仮想ゲームパッド (phone remapper)";
     run = "phone remapper";
     mode = "exec";
   }
@@ -1656,19 +1568,13 @@
   }
   {
     section = "周辺";
-    label = "JQuake 表示 (jquake-open)";
-    run = "${lib.getExe jquakeOpen}";
-    mode = "exec";
-  }
-  {
-    section = "周辺";
-    label = "JQuake 表示/非表示トグル (jquake-toggle)";
+    label = "JQuake 表示/非表示トグル";
     run = "${lib.getExe jquakeToggle}";
     mode = "exec";
   }
   {
     section = "周辺";
-    label = "JQuake 管理メニュー (jquake-menu)";
+    label = "JQuake 管理メニュー";
     run = "${lib.getExe jquakeMenu}";
     mode = "exec";
   }
@@ -1684,7 +1590,7 @@
   }
   {
     section = "周辺";
-    label = "Grok Bot 表示/非表示トグル (special:grokbot)";
+    label = "Grok Bot 表示/非表示トグル";
     run = "${hyprctlBin} dispatch 'hl.dsp.workspace.toggle_special(\"grokbot\")'";
     mode = "exec";
   }
@@ -1696,13 +1602,13 @@
   }
   {
     section = "周辺";
-    label = "Grok Bot サービス停止（常駐ごと終了）";
+    label = "Grok Bot 停止（常駐ごと終了）";
     run = "systemctl --user stop grok-bot";
     mode = "exec";
   }
   {
     section = "周辺";
-    label = "Grok Bot サービス開始/再起動";
+    label = "Grok Bot 再起動";
     run = "systemctl --user restart grok-bot";
     mode = "exec";
   }
