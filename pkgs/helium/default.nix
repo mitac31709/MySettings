@@ -6,7 +6,7 @@
   fetchurl,
   dpkg,
   autoPatchelfHook,
-  makeWrapper,
+  makeShellWrapper,
   wrapGAppsHook3,
   alsa-lib,
   at-spi2-atk,
@@ -66,7 +66,7 @@ stdenv.mkDerivation rec {
   nativeBuildInputs = [
     dpkg
     autoPatchelfHook
-    makeWrapper
+    makeShellWrapper
     wrapGAppsHook3
   ];
 
@@ -162,7 +162,7 @@ stdenv.mkDerivation rec {
   '';
 
   postFixup = ''
-    makeWrapper "$out/lib/helium/helium" "$out/bin/helium" \
+    makeShellWrapper "$out/lib/helium/helium" "$out/bin/helium" \
       "''${gappsWrapperArgs[@]}" \
       --prefix LD_LIBRARY_PATH : "$out/lib/helium" \
       --prefix PATH : "${lib.makeBinPath [ xdg-utils ]}" \
