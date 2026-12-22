@@ -1,10 +1,18 @@
 # Rusty Teams: fast, native Microsoft Teams chat client (danieldaeschle/rusty-teams).
 # Packaged from the official Linux x86_64 .deb release (updated by `flake-update`).
+#
+# Do not patchELF: patchelf corrupts mold-linked relative relocations
+# (`elf_machine_rela_relative`) on this binary, and invoking ld.so directly
+# breaks `std::env::current_exe()` re-exec (account switching, VA-API probe).
+# Instead, run the untouched binary via NixOS nix-ld (`/lib64/ld-linux-x86-64.so.2`)
+# with `NIX_LD_LIBRARY_PATH`, which also avoids leaking `LD_LIBRARY_PATH` into
+# NixOS browsers spawned for OAuth sign-in.
 {
   lib,
   stdenv,
   fetchurl,
   dpkg,
+  makeWrapper,
   alsa-lib,
   fontconfig,
   freetype,
@@ -67,7 +75,10 @@ stdenv.mkDerivation rec {
     hash = "sha256-UjWEB4cOp7NLutefu2n6NuGxjOnv/Ou3f9v7dbtB2jE=";
   };
 
-  nativeBuildInputs = [ dpkg ];
+  nativeBuildInputs = [
+    dpkg
+    makeWrapper
+  ];
 
   dontConfigure = true;
   dontBuild = true;
@@ -86,18 +97,8 @@ stdenv.mkDerivation rec {
     mkdir -p "$out/bin" "$out/libexec/rusty-teams" "$out/share"
     install -Dm755 usr/bin/teams "$out/libexec/rusty-teams/teams"
 
-    # Invoke glibc's dynamic linker directly on the untouched binary: patchelf
-    # corrupts mold-linked RELR/relative relocations (`elf_machine_rela_relative`),
-    # and `--library-path` provides dlopen libraries without leaking LD_LIBRARY_PATH
-    # into browser processes launched for OAuth sign-in.
-    cat > "$out/bin/teams" <<EOF
-    #!${stdenv.shell}
-    exec ${stdenv.cc.bintools.dynamicLinker} \
-      --library-path "${lib.makeLibraryPath runtimeLibs}\''${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}" \
-      --argv0 "\$0" \
-      "$out/libexec/rusty-teams/teams" "\$@"
-    EOF
-    chmod 0755 "$out/bin/teams"
+    makeWrapper "$out/libexec/rusty-teams/teams" "$out/bin/teams" \
+      --prefix NIX_LD_LIBRARY_PATH : "${lib.makeLibraryPath runtimeLibs}"
 
     cp -a usr/share/. "$out/share/"
     substituteInPlace "$out/share/applications/rusty-teams.desktop" \
