@@ -15,6 +15,7 @@ import GObject from "ags/gobject";
 import AstalBluetooth from "gi://AstalBluetooth";
 import AstalNetwork from "gi://AstalNetwork";
 import AstalWp from "gi://AstalWp";
+import GLib from "gi://GLib?version=2.0";
 
 export const Status = () => {
     const upowerHasBat = Battery.getDefault().bindHasBattery();
@@ -162,9 +163,27 @@ function BatteryStatus(props: {
     return (
         <Gtk.Box
             visible={props.visible}
-            spacing={2}
+            spacing={3}
             class={props.class}
             tooltipText={props.tooltip}
+            $={(self) => {
+                let pulseDim = false;
+                const timerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 700, () => {
+                    const level = sysfsBattery.peek().alertLevel;
+                    if (level === "critical" || level === "danger") {
+                        pulseDim = !pulseDim;
+                        if (pulseDim) self.add_css_class("pulse-dim");
+                        else self.remove_css_class("pulse-dim");
+                    } else if (pulseDim) {
+                        pulseDim = false;
+                        self.remove_css_class("pulse-dim");
+                    }
+                    return GLib.SOURCE_CONTINUE;
+                });
+                self.connect("destroy", () => {
+                    GLib.source_remove(timerId);
+                });
+            }}
         >
             {props.icon && <Gtk.Image iconName={props.icon} />}
             <Gtk.Label class={"level number"} label={props.percentage} />

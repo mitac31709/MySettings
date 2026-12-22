@@ -2343,6 +2343,8 @@ in
         "COLORSHELL_GHOSTTY_CMD=${ghosttyBin}"
         "COLORSHELL_NEMO_CMD=${nemoBin}"
         "COLORSHELL_TAILSCALE_CMD=${pkgs.tailscale}/bin/tailscale"
+        "COLORSHELL_PAPLAY_CMD=${pkgs.pulseaudio}/bin/paplay"
+        "COLORSHELL_SOUND_DIR=${pkgs.sound-theme-freedesktop}/share/sounds/freedesktop/stereo"
         "COLORSHELL_AGENT_RUN_CMD=${agentRunBin}"
         "AGENT_RUN_T3=${t3Bin}"
         "AGENT_RUN_T3_DESKTOP=${t3DesktopBin}"

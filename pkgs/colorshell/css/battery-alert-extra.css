@@ -1,0 +1,65 @@
+/* Low-battery overlay banner (Astal.Layer.OVERLAY, top-center, visible even over fullscreen apps) */
+
+.battery-alert-window {
+  background: transparent;
+}
+
+.battery-alert-banner {
+  background: rgba(153, 27, 27, 0.94);
+  border: 2px solid #f87171;
+  border-radius: 14px;
+  padding: 10px 16px;
+  color: #ffffff;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  transition: background-color 180ms ease, border-color 180ms ease;
+}
+
+.battery-alert-banner.critical {
+  background: rgba(180, 52, 9, 0.94);
+  border-color: #fb923c;
+}
+
+.battery-alert-banner.danger {
+  background: rgba(220, 38, 38, 0.97);
+  border-color: #fecaca;
+}
+
+.battery-alert-banner.danger.pulse {
+  background: rgba(127, 29, 29, 0.97);
+  border-color: #ffffff;
+}
+
+.battery-alert-icon {
+  -gtk-icon-size: 24px;
+  color: #ffffff;
+}
+
+.battery-alert-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: #ffffff;
+}
+
+.battery-alert-detail {
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.battery-alert-dismiss {
+  min-width: 28px;
+  min-height: 28px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+.battery-alert-dismiss:hover {
+  background: rgba(255, 255, 255, 0.30);
+}
+
+.battery-alert-dismiss image {
+  -gtk-icon-size: 14px;
+  color: #ffffff;
+}

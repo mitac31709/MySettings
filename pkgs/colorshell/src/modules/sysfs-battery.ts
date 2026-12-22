@@ -1,8 +1,11 @@
 import { createPoll } from "ags/time";
+import { execAsync } from "ags/process";
 import { decoder } from "./utils";
 import Notifications from "./notifications";
 import AstalNotifd from "gi://AstalNotifd";
 import GLib from "gi://GLib?version=2.0";
+
+export type BatteryAlertLevel = "none" | "warning" | "critical" | "danger";
 
 export interface SysfsBatteryState {
     present: boolean;
@@ -20,6 +23,11 @@ export interface SysfsBatteryState {
     noteLine: string;
     gaugeAnomaly: boolean;
     tooltip: string;
+    alertLevel: BatteryAlertLevel;
+    remainingShort: string;
+    alertTitle: string;
+    alertDetail: string;
+    bannerVisible: boolean;
 }
 
 const EMPTY_STATE: SysfsBatteryState = {
@@ -38,7 +46,15 @@ const EMPTY_STATE: SysfsBatteryState = {
     noteLine: "",
     gaugeAnomaly: false,
     tooltip: "",
+    alertLevel: "none",
+    remainingShort: "",
+    alertTitle: "",
+    alertDetail: "",
+    bannerVisible: false,
 };
+
+const DANGER_REPEAT_MS = 60_000;
+const HYSTERESIS_PCT = 3;
 
 function readText(path: string): string | null {
     if (!GLib.file_test(path, GLib.FileTest.EXISTS)) {
@@ -150,7 +166,168 @@ function pickBatteryIcon(cap: number, status: string, gaugeAnomaly: boolean): st
     return `battery-level-${bucket}-symbolic`;
 }
 
+function playAlertSound(fileName: string): void {
+    const paplay = GLib.getenv("COLORSHELL_PAPLAY_CMD") || "paplay";
+    const soundDir = GLib.getenv("COLORSHELL_SOUND_DIR")
+        || "/run/current-system/sw/share/sounds/freedesktop/stereo";
+    const soundPath = `${soundDir}/${fileName}`;
+    if (!GLib.file_test(soundPath, GLib.FileTest.EXISTS)) {
+        return;
+    }
+    execAsync([paplay, soundPath]).catch(() => {});
+}
+
 let anomalyNotified = false;
+let lastNotifiedTier: number | null = null;
+let lastDangerNotifyMs = 0;
+let lastDangerCap: number | null = null;
+let bannerDismissedTier: BatteryAlertLevel | null = null;
+let bannerDismissedAtMs = 0;
+let bannerDismissedCap: number | null = null;
+
+type DismissListener = () => void;
+const dismissListeners = new Set<DismissListener>();
+
+export function onBannerDismissChange(cb: DismissListener): () => void {
+    dismissListeners.add(cb);
+    return () => dismissListeners.delete(cb);
+}
+
+export function dismissBatteryBanner(level: BatteryAlertLevel, cap: number): void {
+    bannerDismissedTier = level;
+    bannerDismissedAtMs = Date.now();
+    bannerDismissedCap = cap;
+    dismissListeners.forEach((cb) => cb());
+}
+
+export function isBatteryBannerDismissed(): boolean {
+    return bannerDismissedTier !== null;
+}
+
+function clearBannerDismiss(): void {
+    if (bannerDismissedTier !== null) {
+        bannerDismissedTier = null;
+        bannerDismissedAtMs = 0;
+        bannerDismissedCap = null;
+        dismissListeners.forEach((cb) => cb());
+    }
+}
+
+function pickLowTier(cap: number): 5 | 10 | 15 | 20 | null {
+    if (cap <= 5) return 5;
+    if (cap <= 10) return 10;
+    if (cap <= 15) return 15;
+    if (cap <= 20) return 20;
+    return null;
+}
+
+function maybeNotifyLowBattery(
+    batName: string,
+    cap: number,
+    dispStatus: string,
+    acOnline: boolean,
+    gaugeAnomaly: boolean,
+    remainingShort: string,
+): void {
+    const discharging = !acOnline && dispStatus === "Discharging";
+    const nowMs = Date.now();
+
+    if (!discharging) {
+        if (lastNotifiedTier !== null) {
+            // Replace any persistent critical low-battery notification with a brief charging notice.
+            Notifications.getDefault().sendNotification({
+                urgency: AstalNotifd.Urgency.LOW,
+                appIcon: "battery-good-charging-symbolic",
+                replaceId: "sysfs-battery-low",
+                summary: "充電を開始しました",
+                body: `${batName}: ${cap}%（AC 接続中）`,
+            }).catch(() => {});
+            lastNotifiedTier = null;
+            lastDangerNotifyMs = 0;
+            lastDangerCap = null;
+        }
+        clearBannerDismiss();
+        return;
+    }
+
+    if (gaugeAnomaly) {
+        return;
+    }
+
+    // Hysteresis: if reported percentage climbs back well above the previous tier, allow re-triggering.
+    if (lastNotifiedTier !== null && cap >= lastNotifiedTier + HYSTERESIS_PCT) {
+        if (cap > 20 + HYSTERESIS_PCT) {
+            lastNotifiedTier = null;
+        } else if (cap > 15 + HYSTERESIS_PCT && lastNotifiedTier <= 15) {
+            lastNotifiedTier = 20;
+        } else if (cap > 10 + HYSTERESIS_PCT && lastNotifiedTier <= 10) {
+            lastNotifiedTier = 15;
+        } else if (cap > 5 + HYSTERESIS_PCT && lastNotifiedTier <= 5) {
+            lastNotifiedTier = 10;
+        }
+    }
+
+    const tier = pickLowTier(cap);
+    if (tier === null) {
+        clearBannerDismiss();
+        return;
+    }
+
+    const etaSuffix = remainingShort ? `（残り約 ${remainingShort}）` : "";
+    const crossedLowerTier = lastNotifiedTier === null || tier < lastNotifiedTier;
+    const dangerRepeat = tier === 5 && (
+        (lastDangerCap !== null && cap < lastDangerCap)
+        || (nowMs - lastDangerNotifyMs >= DANGER_REPEAT_MS)
+    );
+
+    if (!crossedLowerTier && !dangerRepeat) {
+        return;
+    }
+
+    lastNotifiedTier = tier;
+
+    if (tier === 5) {
+        lastDangerNotifyMs = nowMs;
+        lastDangerCap = cap;
+        clearBannerDismiss();
+        Notifications.getDefault().sendNotification({
+            urgency: AstalNotifd.Urgency.CRITICAL,
+            appIcon: "battery-caution-symbolic",
+            replaceId: "sysfs-battery-low",
+            summary: `バッテリー危険: ${cap}% — まもなく強制シャットダウン！`,
+            body: `今すぐ充電器を接続してください${etaSuffix}`,
+        }).catch(() => {});
+        playAlertSound("alarm-clock-elapsed.oga");
+    } else if (tier === 10) {
+        clearBannerDismiss();
+        Notifications.getDefault().sendNotification({
+            urgency: AstalNotifd.Urgency.CRITICAL,
+            appIcon: "battery-caution-symbolic",
+            replaceId: "sysfs-battery-low",
+            summary: `バッテリー低下: ${cap}%`,
+            body: `充電器を接続してください${etaSuffix}`,
+        }).catch(() => {});
+        playAlertSound("dialog-warning.oga");
+    } else if (tier === 15) {
+        Notifications.getDefault().sendNotification({
+            urgency: AstalNotifd.Urgency.NORMAL,
+            appIcon: "battery-low-symbolic",
+            replaceId: "sysfs-battery-low",
+            summary: `バッテリー残量 ${cap}%`,
+            body: `充電をおすすめします${etaSuffix}`,
+        }).catch(() => {});
+        playAlertSound("dialog-warning.oga");
+    } else if (tier === 20) {
+        Notifications.getDefault().sendNotification({
+            urgency: AstalNotifd.Urgency.NORMAL,
+            appIcon: "battery-low-symbolic",
+            replaceId: "sysfs-battery-low",
+            summary: `バッテリー残量 ${cap}%`,
+            body: `そろそろ充電をおすすめします${etaSuffix}`,
+        }).catch(() => {});
+        playAlertSound("dialog-information.oga");
+    }
+}
 
 export function readSysfsBattery(): SysfsBatteryState {
     const root = GLib.getenv("COLORSHELL_POWER_SUPPLY_DIR") || "/sys/class/power_supply";
@@ -290,11 +467,12 @@ export function readSysfsBattery(): SysfsBatteryState {
     }
 
     let powerLine = "";
+    let remainingShort = "";
     if (hasPower && (pwUnit === "W" || vRef > 0)) {
         const sign = dispStatus === "Charging" ? "+" : dispStatus === "Discharging" ? "-" : "";
         let etaStr = "";
         if (remHours > 0) {
-            const totalMin = Math.round(remHours * 60);
+            const totalMin = Math.max(1, Math.round(remHours * 60));
             const hh = Math.floor(totalMin / 60);
             const mm = totalMin % 60;
             const dur = hh > 0 ? `${hh}時間${mm}分` : `${mm}分`;
@@ -304,6 +482,7 @@ export function readSysfsBattery(): SysfsBatteryState {
                 etaStr = `  満充電まで ${dur} (${etaTs})`;
             } else if (dispStatus === "Discharging") {
                 etaStr = `  残り ${dur} (${etaTs})`;
+                remainingShort = dur;
             }
         }
         powerLine = `電力: ${sign}${pwW.toFixed(2)} W${etaStr}`;
@@ -330,6 +509,20 @@ export function readSysfsBattery(): SysfsBatteryState {
         anomalyNotified = false;
     }
 
+    maybeNotifyLowBattery(batName, cap, dispStatus, acOnline, gaugeAnomaly, remainingShort);
+
+    const discharging = !acOnline && dispStatus === "Discharging";
+    let alertLevel: BatteryAlertLevel = "none";
+    if (!gaugeAnomaly && discharging) {
+        if (cap <= 5) {
+            alertLevel = "danger";
+        } else if (cap <= 10) {
+            alertLevel = "critical";
+        } else if (cap <= 20) {
+            alertLevel = "warning";
+        }
+    }
+
     const tipParts = [headline];
     if (voltageLine) tipParts.push(voltageLine);
     if (capacityLine) tipParts.push(capacityLine);
@@ -339,17 +532,46 @@ export function readSysfsBattery(): SysfsBatteryState {
     const classes = ["battery", dispStatus.toLowerCase().replace(/\s+/g, "-")];
     if (gaugeAnomaly) {
         classes.push("anomaly");
-    } else if (cap <= 15 && dispStatus === "Discharging") {
+    } else if (alertLevel === "danger") {
+        classes.push("critical", "danger");
+    } else if (alertLevel === "critical") {
         classes.push("critical");
-    } else if (cap <= 30 && dispStatus === "Discharging") {
+    } else if (alertLevel === "warning") {
         classes.push("warning");
     }
 
-    const barLabel = gaugeAnomaly
-        ? `${cap}%!`
-        : dispStatus === "Charging"
-            ? `${cap}%`
-            : `${cap}%`;
+    let barLabel = `${cap}%`;
+    if (gaugeAnomaly) {
+        barLabel = `${cap}%!`;
+    } else if (alertLevel === "danger") {
+        barLabel = remainingShort ? `!${cap}% ${remainingShort}` : `!${cap}%`;
+    } else if (alertLevel === "critical") {
+        barLabel = remainingShort ? `${cap}% ${remainingShort}` : `${cap}%`;
+    }
+
+    const etaParens = remainingShort ? `（あと約 ${remainingShort}）` : "";
+    let alertTitle = "";
+    let alertDetail = "";
+    if (alertLevel === "danger") {
+        alertTitle = `バッテリー危険 ${cap}%${etaParens}`;
+        alertDetail = "まもなく強制シャットダウン！今すぐ充電器を接続してください";
+    } else if (alertLevel === "critical") {
+        alertTitle = `バッテリー残り ${cap}%${etaParens}`;
+        alertDetail = "充電器を接続してください";
+    }
+
+    const isBannerEligible = alertLevel === "critical" || alertLevel === "danger";
+    const isDismissed = bannerDismissedTier !== null
+        && (
+            (alertLevel === "critical" && bannerDismissedTier === "critical")
+            || (
+                alertLevel === "danger"
+                && bannerDismissedTier === "danger"
+                && (bannerDismissedCap === null || cap >= bannerDismissedCap)
+                && Date.now() - bannerDismissedAtMs < DANGER_REPEAT_MS
+            )
+        );
+    const bannerVisible = isBannerEligible && !isDismissed;
 
     return {
         present: true,
@@ -367,6 +589,11 @@ export function readSysfsBattery(): SysfsBatteryState {
         noteLine,
         gaugeAnomaly,
         tooltip: tipParts.join("\n"),
+        alertLevel,
+        remainingShort,
+        alertTitle,
+        alertDetail,
+        bannerVisible,
     };
 }
 

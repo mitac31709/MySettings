@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "tailscale-magicdns-with-warp" ];
+  system.nixos.tags = [ "low-battery-alerts" ];
 }

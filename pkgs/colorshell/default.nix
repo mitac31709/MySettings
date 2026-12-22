@@ -63,6 +63,8 @@ baseColorshell.overrideAttrs (old: {
     cp ${./src/window/agent-run/index.tsx} src/window/agent-run/index.tsx
     mkdir -p src/window/side-bar
     cp ${./src/window/side-bar/index.tsx} src/window/side-bar/index.tsx
+    mkdir -p src/window/battery-alert
+    cp ${./src/window/battery-alert/index.tsx} src/window/battery-alert/index.tsx
 
     cp ${./src/window/center-window/index.tsx} src/window/center-window/index.tsx
 
@@ -89,19 +91,19 @@ baseColorshell.overrideAttrs (old: {
     substituteInPlace src/windows.ts \
       --replace-fail \
         'import { Bar } from "./window/bar";' \
-        $'import { Bar } from "./window/bar";\nimport { SideBar } from "./window/side-bar";' \
+        $'import { Bar } from "./window/bar";\nimport { SideBar } from "./window/side-bar";\nimport { BatteryAlertBanner } from "./window/battery-alert";' \
       --replace-fail \
         'import { OSD } from "./window/osd";' \
         $'import { OSD } from "./window/osd";\nimport { AgentRunCard } from "./window/agent-run";' \
       --replace-fail \
         '"bar": Bar,' \
-        $'"bar": Bar,\n    "side-bar": SideBar,' \
+        $'"bar": Bar,\n    "side-bar": SideBar,\n    "battery-alert": BatteryAlertBanner,' \
       --replace-fail \
         '"osd": OSD,' \
         $'"osd": OSD,\n    "agent-run": AgentRunCard,' \
       --replace-fail \
         $'    if(!Windows.getDefault().isOpen("bar"))\n        Windows.getDefault().open("bar");' \
-        $'    if(!Windows.getDefault().isOpen("bar"))\n        Windows.getDefault().open("bar");\n\n    if(!Windows.getDefault().isOpen("side-bar"))\n        Windows.getDefault().open("side-bar");'
+        $'    if(!Windows.getDefault().isOpen("bar"))\n        Windows.getDefault().open("bar");\n\n    if(!Windows.getDefault().isOpen("side-bar"))\n        Windows.getDefault().open("side-bar");\n\n    if(!Windows.getDefault().isOpen("battery-alert"))\n        Windows.getDefault().open("battery-alert");'
 
     substituteInPlace src/window/bar/widgets/Tray.tsx \
       --replace-fail \
@@ -227,6 +229,8 @@ baseColorshell.overrideAttrs (old: {
     cat ${./css/main-extra.css} >> data/css/main.css
     printf '\n' >> data/css/main.css
     cat ${./css/agent-run-extra.css} >> data/css/main.css
+    printf '\n' >> data/css/main.css
+    cat ${./css/battery-alert-extra.css} >> data/css/main.css
 
     printf '\n' >> data/css/osd.css
     cat ${./css/osd-extra.css} >> data/css/osd.css
@@ -234,12 +238,12 @@ baseColorshell.overrideAttrs (old: {
     substituteInPlace data/config/hyprland/rules.lua \
       --replace-fail \
         'floating-notifications|top-bar)$' \
-        'floating-notifications|top-bar|side-bar)$'
+        'floating-notifications|top-bar|side-bar|battery-alert)$'
 
     substituteInPlace data/config/hyprland/rules.conf \
       --replace-fail \
         'match:namespace = top-bar|control-center|center-window|runner|floating-notifications' \
-        'match:namespace = top-bar|side-bar|control-center|center-window|runner|floating-notifications'
+        'match:namespace = top-bar|side-bar|battery-alert|control-center|center-window|runner|floating-notifications'
 
     printf '\n' >> data/css/bar.css
     cat ${./css/bar-extra.css} >> data/css/bar.css

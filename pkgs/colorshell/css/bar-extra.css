@@ -300,13 +300,39 @@
 }
 
 /* Sysfs battery state highlights */
+.bar-container .status .battery {
+  border-radius: 7px;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+.bar-container .status .battery.warning {
+  background: rgba(245, 158, 11, 0.22);
+  padding: 1px 6px;
+}
 .bar-container .status .battery.warning image,
 .bar-container .status .battery.warning label {
-  color: #f0b866;
+  color: #fbbf24;
+  font-weight: 700;
+}
+.bar-container .status .battery.critical {
+  background: #dc2626;
+  padding: 1px 7px;
 }
 .bar-container .status .battery.critical image,
 .bar-container .status .battery.critical label {
-  color: #f06d7d;
+  color: #ffffff;
+  font-weight: 800;
+}
+.bar-container .status .battery.critical.pulse-dim {
+  background: #7f1d1d;
+}
+.bar-container .status .battery.danger {
+  background: #ef4444;
+  border: 1px solid #fecaca;
+  padding: 1px 7px;
+}
+.bar-container .status .battery.danger.pulse-dim {
+  background: #7f1d1d;
+  border-color: #ffffff;
 }
 .bar-container .status .battery.anomaly image,
 .bar-container .status .battery.anomaly label {
