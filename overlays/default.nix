@@ -92,6 +92,8 @@ final: prev: {
   croodenater-video = final.callPackage ../pkgs/croodenater-video { };
   # Helium: privacy-first Chromium-based web browser (imputnet/helium).
   helium = final.callPackage ../pkgs/helium { };
+  # Rusty Teams: native Microsoft Teams client (danieldaeschle/rusty-teams).
+  rusty-teams = final.callPackage ../pkgs/rusty-teams { };
   # Hyprshell v4.11.0-alpha.2 for live window previews (nixpkgs ships 4.10.9).
   hyprshell = inputs.hyprshell.packages.${prev.stdenv.hostPlatform.system}.hyprshell;
 }

@@ -767,6 +767,8 @@ in
       # Activity / work history trackers (ActivityWatch: modules/home/apps/activitywatch.nix, WhatPulse: modules/home/apps/whatpulse.nix).
       screenpipe
       discord
+      # Native Microsoft Teams client (`teams`; pkgs/rusty-teams).
+      rusty-teams
       # ESP32 / Arduino CLI flash & board package manager.
       arduino-cli
       # Espressif ROM / flash probe (chip-id, flash-id, …).

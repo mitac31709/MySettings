@@ -175,6 +175,16 @@ else
   fail_fetch "helium release fetch failed"
 fi
 
+rt_cur="$(pkg_attr rusty-teams version)"
+if rt_json="$(gh_curl https://api.github.com/repos/danieldaeschle/rusty-teams/releases/latest 2>/dev/null)"; then
+  rt_ver="$(printf '%s\n' "$rt_json" | jq -r '.tag_name // empty' | sed 's/^v//')"
+  if [[ -n "$rt_ver" && -n "$rt_cur" && "$rt_ver" != "$rt_cur" ]]; then
+    note $'\uf086' "teams" "Rusty Teams ${rt_cur}→${rt_ver}"
+  fi
+else
+  fail_fetch "rusty-teams release fetch failed"
+fi
+
 # --- Global npm CLI packages if locally installed (dsh / dsh-tui) ---
 npm_global_dir="${XDG_DATA_HOME:-${HOME}/.local/share}/npm-global"
 if [[ ! -d "$npm_global_dir" && -d "${HOME}/.npm-global" ]]; then

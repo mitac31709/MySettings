@@ -46,6 +46,8 @@ in
       parsec = "gui parsecd";
       lutris = "gui lutris";
       trayscale = "gui trayscale";
+      teams = "gui teams";
+      rusty-teams = "gui teams";
     };
     # Top ~10 lines: command output; bottom: btop. Usage: runbtop <cmd> [args...]
     # rebuild: sudo on this TTY first; then nh os switch (build tree + ETA).

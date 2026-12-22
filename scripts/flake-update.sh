@@ -189,7 +189,7 @@ else
   printf 'UniClipboard already %s\nGrok Bot already %s\nOrca IDE already %s\n' "$uc_ver" "$grok_bot_ver" "$orca_ver"
 fi
 
-echo "==> Checking custom pkgs/ (Meltype / Antigravity / wol-pc / ibis-office / helium; JQuake pinned at 1.8.4)"
+echo "==> Checking custom pkgs/ (Meltype / Antigravity / wol-pc / ibis-office / helium / rusty-teams; JQuake pinned at 1.8.4)"
 
 # --- Meltype ---
 mel_cur="$(pkg_attr meltype version)"
@@ -350,6 +350,36 @@ if [[ "$helium_ver" != "$helium_cur" ]]; then
 ' "$helium_ver"
 else
   echo "helium already ${helium_ver}"
+fi
+
+# --- rusty-teams ---
+rt_cur="$(pkg_attr rusty-teams version)"
+rt_tag="$(gh_curl https://api.github.com/repos/danieldaeschle/rusty-teams/releases/latest | jq -r '.tag_name // empty')"
+rt_ver="${rt_tag#v}"
+if [[ -z "$rt_ver" ]]; then
+  echo "flake-update: could not parse rusty-teams latest release" >&2
+  exit 1
+fi
+if [[ "$rt_ver" != "$rt_cur" ]]; then
+  echo "rusty-teams: prefetching ${rt_cur} -> ${rt_ver}..."
+  rt_hash="$(prefetch_hash "https://github.com/danieldaeschle/rusty-teams/releases/download/v${rt_ver}/rusty-teams-${rt_ver}-linux-x86_64.deb")"
+  if [[ -z "$rt_hash" ]]; then
+    echo "flake-update: failed to prefetch rusty-teams ${rt_ver}" >&2
+    exit 1
+  fi
+  rt_tmp="$(mktemp "$root/pkgs/rusty-teams/.default.nix.tmp.XXXXXX")"
+  cp "$root/pkgs/rusty-teams/default.nix" "$rt_tmp"
+  if ! (
+    replace_nix_attr "$rt_tmp" "" "version" "$rt_ver" "rusty-teams version"
+    replace_nix_attr "$rt_tmp" 'src[[:space:]]*=[[:space:]]*fetchurl[[:space:]]*\{' "hash" "$rt_hash" "rusty-teams hash"
+  ); then
+    rm -f "$rt_tmp"
+    exit 1
+  fi
+  mv "$rt_tmp" "$root/pkgs/rusty-teams/default.nix"
+  printf 'rusty-teams → %s\n' "$rt_ver"
+else
+  echo "rusty-teams already ${rt_ver}"
 fi
 
 echo "==> Running nix flake update (all inputs including bootvine)"
