@@ -73,7 +73,7 @@ in
 
   # Dynamic linker for prebuilt Python wheels (ctranslate2/onnxruntime/av/numpy) & Hermes.
   # nixpkgs defaults already include stdenv.cc.cc, zlib, openssl, curl, libxml2, xz, bzip2.
-  # libX11/libXi/libxkbcommon: Hermes cua-driver (computer-use) prebuilt binary.
+  # libX11/libXi/libxkbcommon/libXtst: Hermes cua-driver (computer-use) prebuilt binary.
   programs.nix-ld = {
     enable = true;
     libraries = with pkgs; [
@@ -84,6 +84,7 @@ in
       icu
       xorg.libX11
       xorg.libXi
+      xorg.libXtst
       libxkbcommon
     ];
   };
