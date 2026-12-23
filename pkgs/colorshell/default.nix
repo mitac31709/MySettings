@@ -127,6 +127,31 @@ baseColorshell.overrideAttrs (old: {
         '<Tray />' \
         $'<AgentRun />\n                    <ResticBackup />\n                    <SystemStats />\n                    <Overlay />\n                    <PowerSave />\n                    <KeepAwake />\n                    <XLikes />\n                    <PovoOasis />'
 
+    # Collapse newlines and enforce single-line mode on top-bar Media & FocusedClient labels.
+    # Multi-line MPRIS titles (e.g. X/Twitter video posts via browser) otherwise expand the
+    # top-bar Gtk.Window vertically (~85px) and gtk4-layer-shell keeps the enlarged height.
+    substituteInPlace src/window/bar/widgets/Media.tsx \
+      --replace-fail \
+        'title => title ?? tr("media.no_title")' \
+        'title => (title ?? tr("media.no_title")).replace(/\s+/g, " ").trim()' \
+      --replace-fail \
+        'maxWidthChars={20} ellipsize={Pango.EllipsizeMode.END}' \
+        'maxWidthChars={20} ellipsize={Pango.EllipsizeMode.END} singleLineMode' \
+      --replace-fail \
+        'artist => artist ?? tr("media.no_artist")' \
+        'artist => (artist ?? tr("media.no_artist")).replace(/\s+/g, " ").trim()' \
+      --replace-fail \
+        'maxWidthChars={18} ellipsize={Pango.EllipsizeMode.END}' \
+        'maxWidthChars={18} ellipsize={Pango.EllipsizeMode.END} singleLineMode'
+
+    substituteInPlace src/window/bar/widgets/FocusedClient.tsx \
+      --replace-fail \
+        'label={createBinding(focusedClient, "class")}' \
+        'label={createBinding(focusedClient, "class").as((s) => (s ?? "").replace(/\s+/g, " ").trim())} singleLineMode' \
+      --replace-fail \
+        'label={createBinding(focusedClient, "title")}' \
+        'label={createBinding(focusedClient, "title").as((s) => (s ?? "").replace(/\s+/g, " ").trim())} singleLineMode'
+
     substituteInPlace src/widget/Notification.tsx \
       --replace-fail \
         '@register({ GTypeName: "ClshNotification" })' \

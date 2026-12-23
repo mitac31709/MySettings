@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "autoupgrade-podman-prune" ];
+  system.nixos.tags = [ "colorshell-bar-single-line" ];
 }
