@@ -108,6 +108,44 @@ in
     ];
   };
 
+  # On-demand SMB mounts from galleria (automounted on first access, idle-unmounted after 300s).
+  # D:\Web = WebMirror site data (24.7GB), E:\Prog\twitter-likejs-download\downloads = viewer media.
+  fileSystems."/mnt/galleria-web" = {
+    device = "//192.168.1.33/D/Web";
+    fsType = "cifs";
+    options = [
+      "credentials=${winCredsPath}"
+      "uid=mitac"
+      "gid=users"
+      "dir_mode=0775"
+      "file_mode=0664"
+      "iocharset=utf8"
+      "nofail"
+      "_netdev"
+      "x-systemd.automount"
+      "x-systemd.mount-timeout=15s"
+      "x-systemd.idle-timeout=300s"
+    ];
+  };
+
+  fileSystems."/mnt/galleria-tlj-downloads" = {
+    device = "//192.168.1.33/E/Prog/twitter-likejs-download/downloads";
+    fsType = "cifs";
+    options = [
+      "credentials=${winCredsPath}"
+      "uid=mitac"
+      "gid=users"
+      "dir_mode=0775"
+      "file_mode=0664"
+      "iocharset=utf8"
+      "nofail"
+      "_netdev"
+      "x-systemd.automount"
+      "x-systemd.mount-timeout=15s"
+      "x-systemd.idle-timeout=300s"
+    ];
+  };
+
   # Restored home-directory services (ConditionPathExists keeps first boot clean before restore).
   systemd.services = {
     # TODO: Discord bot token lives under ~/siesta-bot/.env (read by godotenv from WorkingDirectory).

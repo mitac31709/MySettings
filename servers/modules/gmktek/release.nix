@@ -5,5 +5,6 @@ _:
   system.nixos.tags = [
     "hermes-native-cleanup"
     "vivaldi-sync"
+    "galleria-smb-mounts"
   ];
 }
