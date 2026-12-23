@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "low-battery-alerts" ];
+  system.nixos.tags = [ "colab-loyal-puli-30b" ];
 }

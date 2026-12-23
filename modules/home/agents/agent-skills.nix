@@ -225,6 +225,15 @@ let
                   context: 32768,
                   output: 8192
                 }
+              },
+              "loyal-puli-30b": {
+                name: "Loyal Puli 30B Ternary (Colab On-Demand)",
+                tool_call: true,
+                reasoning: true,
+                limit: {
+                  context: 32768,
+                  output: 8192
+                }
               }
             }
           }

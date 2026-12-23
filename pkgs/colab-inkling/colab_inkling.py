@@ -61,6 +61,7 @@ class ModelSpec:
     gguf_file: str
     draft_gguf: str | None = None
     mmproj_gguf: str | None = None
+    backend: str = "llama-server"
 
 
 DEFAULT_MODEL_SPECS: dict[str, ModelSpec] = {
@@ -78,17 +79,28 @@ DEFAULT_MODEL_SPECS: dict[str, ModelSpec] = {
         draft_gguf=None,
         mmproj_gguf="mmproj-model-bf16.gguf",
     ),
+    "loyal-puli-30b": ModelSpec(
+        model_id="loyal-puli-30b",
+        hf_repo="LoyalAI/Loyal-Puli-30B",
+        gguf_file="",
+        backend="puli",
+    ),
 }
 
 MODEL_ALIASES: dict[str, str] = {
     "inkling-2-mini": "inkling-2-mini",
     "huihui-qwen3.8-27b-abliterated": "huihui-qwen3.8-27b-abliterated",
     "huihui-ai/Huihui-Qwen3.8-27B-abliterated": "huihui-qwen3.8-27b-abliterated",
+    "loyal-puli-30b": "loyal-puli-30b",
+    "LoyalAI/Loyal-Puli-30B": "loyal-puli-30b",
+    "loyalai/loyal-puli-30b": "loyal-puli-30b",
+    "puli": "loyal-puli-30b",
 }
 
 EXPOSED_MODELS: tuple[str, ...] = (
     "inkling-2-mini",
     "huihui-qwen3.8-27b-abliterated",
+    "loyal-puli-30b",
 )
 
 
@@ -207,6 +219,818 @@ def resolve_colab_cmd(cfg: Config) -> list[str]:
     )
 
 
+def _build_remote_puli_server_code() -> str:
+    """Return the standalone OpenAI-compatible HTTP server for Loyal Puli 30B on CUDA."""
+    return r'''#!/usr/bin/env python3
+"""OpenAI-compatible HTTP server wrapping LoyalAI/Loyal-Puli-30B packed CUDA runner."""
+
+import http.server
+import json
+import os
+import re
+import sys
+import threading
+import time
+import uuid
+
+MODEL_DIR = os.environ["PULI_MODEL_DIR"]
+MODEL_ID = os.environ.get("PULI_MODEL_ID", "loyal-puli-30b")
+PORT = int(os.environ.get("PULI_PORT", "11434"))
+CTX_LEN = int(os.environ.get("PULI_CTX_LEN", "32768"))
+PREFILL_CHUNK = int(os.environ.get("PULI_PREFILL", "1024"))
+
+_INVOKE_RE = re.compile(
+    r'<atem:invoke\s+name="([^"]+)">(.*?)</atem:invoke>',
+    re.DOTALL,
+)
+_PARAM_RE = re.compile(
+    r'<atem:parameter\s+name="([^"]+)">(.*?)</atem:parameter>',
+    re.DOTALL,
+)
+_CHANNEL_RE = re.compile(
+    r"(?:^|<\|start\|>assistant)\s*to=([^\s<]+)<\|message\|>(.*?)(?=<\|eom\|>|<\|eot\|>|<\|end_of_text\|>|\Z)",
+    re.DOTALL,
+)
+_SPECIAL_MARKERS = ("<|eom|>", "<|eot|>", "<|end_of_text|>", "<|start|>")
+
+
+def _param_type_map(tools):
+    out = {}
+    if not tools:
+        return out
+    for tool in tools:
+        fn = tool.get("function", tool) if isinstance(tool, dict) else {}
+        name = fn.get("name")
+        params = fn.get("parameters") or {}
+        props = params.get("properties") if isinstance(params, dict) else None
+        if name and isinstance(props, dict):
+            out[name] = {
+                k: v.get("type") for k, v in props.items() if isinstance(v, dict)
+            }
+    return out
+
+
+def parse_atem_tool_calls(body, tools=None):
+    type_map = _param_type_map(tools)
+    calls = []
+    for inv in _INVOKE_RE.finditer(body):
+        fn_name = inv.group(1).strip()
+        inner = inv.group(2)
+        fn_types = type_map.get(fn_name, {})
+        args = {}
+        for pm in _PARAM_RE.finditer(inner):
+            pname = pm.group(1)
+            raw_val = pm.group(2)
+            expected = fn_types.get(pname)
+            if expected == "string":
+                args[pname] = raw_val
+            else:
+                stripped = raw_val.strip()
+                try:
+                    args[pname] = json.loads(stripped)
+                except Exception:
+                    args[pname] = raw_val
+        calls.append(
+            {
+                "id": f"call_{uuid.uuid4().hex[:12]}",
+                "type": "function",
+                "function": {
+                    "name": fn_name,
+                    "arguments": json.dumps(args, ensure_ascii=False),
+                },
+            }
+        )
+    return calls
+
+
+def parse_atem_output(raw, tools=None):
+    reasoning_parts = []
+    content_parts = []
+    tool_calls = []
+    matched = False
+    for m in _CHANNEL_RE.finditer(raw):
+        matched = True
+        recipient = m.group(1).strip()
+        body = m.group(2)
+        if recipient == "self":
+            if body:
+                reasoning_parts.append(body)
+        elif recipient == "user":
+            if body:
+                content_parts.append(body)
+        else:
+            parsed = parse_atem_tool_calls(body, tools=tools)
+            if parsed:
+                tool_calls.extend(parsed)
+            elif body.strip():
+                content_parts.append(body)
+    if not matched:
+        cleaned = raw
+        for tok in _SPECIAL_MARKERS:
+            cleaned = cleaned.replace(tok, "")
+        content_parts.append(cleaned)
+    return {
+        "reasoning_content": "\n".join(reasoning_parts) if reasoning_parts else None,
+        "content": "".join(content_parts),
+        "tool_calls": tool_calls,
+    }
+
+
+def normalize_messages(messages):
+    normalized = []
+    for msg in messages or []:
+        if not isinstance(msg, dict):
+            continue
+        item = dict(msg)
+        if not item.get("reasoning_content") and item.get("reasoning"):
+            item["reasoning_content"] = item["reasoning"]
+        if item.get("tool_calls"):
+            fixed_calls = []
+            for tc in item["tool_calls"]:
+                if not isinstance(tc, dict):
+                    continue
+                tc_copy = dict(tc)
+                fn = dict(tc_copy.get("function") or {})
+                args = fn.get("arguments")
+                if isinstance(args, str):
+                    try:
+                        parsed = json.loads(args) if args.strip() else {}
+                        fn["arguments"] = parsed if isinstance(parsed, dict) else {"value": parsed}
+                    except Exception:
+                        fn["arguments"] = {"raw": args}
+                elif args is None:
+                    fn["arguments"] = {}
+                tc_copy["function"] = fn
+                fixed_calls.append(tc_copy)
+            item["tool_calls"] = fixed_calls
+        normalized.append(item)
+    return normalized
+
+
+def resolve_strength(req_body):
+    effort = req_body.get("reasoning_effort")
+    if not effort and isinstance(req_body.get("reasoning"), dict):
+        effort = req_body["reasoning"].get("effort")
+    if isinstance(effort, str):
+        low = effort.strip().lower()
+        if low in ("low", "medium", "high", "xhigh"):
+            return low
+        if low in ("minimal", "none"):
+            return "low"
+    return "low"
+
+
+class _AtemStreamParser:
+    """Incremental parser for Muse Glimmer ATEM channels during token streaming."""
+
+    def __init__(self, tools=None):
+        self.tools = tools
+        self.state = "header"  # header | body
+        self.channel = "user"
+        self.buf = ""
+        self.tool_buf = ""
+        self.tool_calls = []
+
+    def _emit_events(self, text):
+        if not text:
+            return []
+        if self.channel == "self":
+            return [("reasoning_content", text)]
+        if self.channel == "user":
+            return [("content", text)]
+        self.tool_buf += text
+        return []
+
+    def _finish_channel(self):
+        events = []
+        if self.channel not in ("self", "user") and self.tool_buf:
+            calls = parse_atem_tool_calls(self.tool_buf, tools=self.tools)
+            if calls:
+                self.tool_calls.extend(calls)
+                events.append(("tool_calls", calls))
+            elif self.tool_buf.strip():
+                events.append(("content", self.tool_buf))
+            self.tool_buf = ""
+        return events
+
+    def feed(self, chunk):
+        self.buf += chunk
+        events = []
+        while self.buf:
+            if self.state == "header":
+                msg_idx = self.buf.find("<|message|>")
+                if msg_idx == -1:
+                    if len(self.buf) > 96 and "to=" not in self.buf:
+                        self.channel = "user"
+                        self.state = "body"
+                        continue
+                    break
+                header = self.buf[:msg_idx]
+                self.buf = self.buf[msg_idx + len("<|message|>"):]
+                m = re.search(r"to=([^\s<]+)", header)
+                self.channel = m.group(1).strip() if m else "user"
+                self.state = "body"
+            else:
+                stop_pos = -1
+                stop_tok = ""
+                for tok in ("<|eom|>", "<|eot|>", "<|end_of_text|>"):
+                    idx = self.buf.find(tok)
+                    if idx != -1 and (stop_pos == -1 or idx < stop_pos):
+                        stop_pos = idx
+                        stop_tok = tok
+                if stop_pos != -1:
+                    events.extend(self._emit_events(self.buf[:stop_pos]))
+                    events.extend(self._finish_channel())
+                    self.buf = self.buf[stop_pos + len(stop_tok):]
+                    self.state = "header"
+                    continue
+                lt_idx = self.buf.rfind("<")
+                if lt_idx != -1:
+                    tail = self.buf[lt_idx:]
+                    if (tail == "<" or tail.startswith("<|")) and len(tail) < 16:
+                        safe = self.buf[:lt_idx]
+                        self.buf = tail
+                        events.extend(self._emit_events(safe))
+                        break
+                safe = self.buf
+                self.buf = ""
+                events.extend(self._emit_events(safe))
+                break
+        return events
+
+    def flush(self):
+        events = []
+        if self.state == "body" and self.buf:
+            events.extend(self._emit_events(self.buf))
+            self.buf = ""
+        events.extend(self._finish_channel())
+        return events
+
+
+def main():
+    os.chdir(MODEL_DIR)
+    if MODEL_DIR not in sys.path:
+        sys.path.insert(0, MODEL_DIR)
+
+    import torch
+    from transformers import AutoTokenizer
+    import chat as puli_chat
+    from streaming import Stream
+
+    print(f"[puli-server] Loading tokenizer and packed weights from {MODEL_DIR}...", flush=True)
+    tokenizer = AutoTokenizer.from_pretrained(MODEL_DIR, local_files_only=True)
+    model, head = puli_chat.load()
+    infer_lock = threading.Lock()
+    max_ctx = min(CTX_LEN, int(model.config.max_position_embeddings))
+    print(f"[puli-server] Loaded {MODEL_ID} on CUDA (max_ctx={max_ctx})", flush=True)
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        protocol_version = "HTTP/1.1"
+
+        def log_message(self, fmt, *args):
+            print(f"[puli-server] {self.address_string()} - {fmt % args}", flush=True)
+
+        def _send_json(self, status, payload):
+            body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_GET(self):
+            path = self.path.split("?", 1)[0]
+            if path in ("/health", "/healthz"):
+                self._send_json(200, {"status": "ok", "model": MODEL_ID, "backend": "puli"})
+                return
+            if path == "/v1/models":
+                self._send_json(
+                    200,
+                    {
+                        "object": "list",
+                        "data": [
+                            {
+                                "id": MODEL_ID,
+                                "object": "model",
+                                "created": int(time.time()),
+                                "owned_by": "loyal-ai",
+                            }
+                        ],
+                    },
+                )
+                return
+            self._send_json(404, {"error": {"message": f"Not found: {path}"}})
+
+        def do_POST(self):
+            path = self.path.split("?", 1)[0]
+            if path != "/v1/chat/completions":
+                self._send_json(404, {"error": {"message": f"Not found: {path}"}})
+                return
+            length = int(self.headers.get("Content-Length", "0"))
+            raw_body = self.rfile.read(length) if length > 0 else b"{}"
+            try:
+                req = json.loads(raw_body.decode("utf-8"))
+            except Exception as exc:
+                self._send_json(400, {"error": {"message": f"Invalid JSON: {exc}"}})
+                return
+
+            messages = normalize_messages(req.get("messages"))
+            tools = req.get("tools") or None
+            strength = resolve_strength(req)
+            stream_mode = bool(req.get("stream", False))
+            req_max = req.get("max_completion_tokens") or req.get("max_tokens") or 4096
+            try:
+                req_max = int(req_max)
+            except Exception:
+                req_max = 4096
+
+            tmpl_kwargs = {
+                "tokenize": True,
+                "return_dict": False,
+                "reasoning_strength": strength,
+                "add_generation_prompt": True,
+            }
+            if tools:
+                tmpl_kwargs["tools"] = tools
+
+            try:
+                prompt_ids = tokenizer.apply_chat_template(messages, **tmpl_kwargs)
+            except Exception as exc:
+                self._send_json(400, {"error": {"message": f"Chat template error: {exc}"}})
+                return
+
+            prompt_len = len(prompt_ids)
+            free = max_ctx - prompt_len
+            if free <= 0:
+                self._send_json(
+                    400,
+                    {"error": {"message": f"Prompt ({prompt_len} tokens) exceeds context window ({max_ctx})"}},
+                )
+                return
+            budget = max(1, min(req_max, free))
+            cmpl_id = f"chatcmpl-{uuid.uuid4().hex[:16]}"
+            created = int(time.time())
+
+            if stream_mode:
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Connection", "close")
+                self.end_headers()
+
+                def send_sse(payload):
+                    data = f"data: {json.dumps(payload, ensure_ascii=False)}\n\n".encode("utf-8")
+                    self.wfile.write(data)
+                    self.wfile.flush()
+
+                send_sse(
+                    {
+                        "id": cmpl_id,
+                        "object": "chat.completion.chunk",
+                        "created": created,
+                        "model": MODEL_ID,
+                        "choices": [{"index": 0, "delta": {"role": "assistant"}, "finish_reason": None}],
+                    }
+                )
+
+                parser = _AtemStreamParser(tools=tools)
+                gen_tokens = []
+                prev_text = ""
+                tool_idx = 0
+                with infer_lock:
+                    ids_t = torch.tensor([prompt_ids], device="cuda")
+                    st = Stream(model, head, prompt_len + budget)
+                    for tok in st.generate(ids_t, budget, PREFILL_CHUNK, recover=False):
+                        gen_tokens.append(tok)
+                        full_text = tokenizer.decode(gen_tokens, skip_special_tokens=False)
+                        piece = full_text[len(prev_text):]
+                        prev_text = full_text
+                        if not piece:
+                            continue
+                        for kind, val in parser.feed(piece):
+                            if kind == "tool_calls":
+                                tc_deltas = []
+                                for tc in val:
+                                    tc_deltas.append({"index": tool_idx, **tc})
+                                    tool_idx += 1
+                                send_sse(
+                                    {
+                                        "id": cmpl_id,
+                                        "object": "chat.completion.chunk",
+                                        "created": created,
+                                        "model": MODEL_ID,
+                                        "choices": [{"index": 0, "delta": {"tool_calls": tc_deltas}, "finish_reason": None}],
+                                    }
+                                )
+                            else:
+                                send_sse(
+                                    {
+                                        "id": cmpl_id,
+                                        "object": "chat.completion.chunk",
+                                        "created": created,
+                                        "model": MODEL_ID,
+                                        "choices": [{"index": 0, "delta": {kind: val}, "finish_reason": None}],
+                                    }
+                                )
+                    for kind, val in parser.flush():
+                        if kind == "tool_calls":
+                            tc_deltas = []
+                            for tc in val:
+                                tc_deltas.append({"index": tool_idx, **tc})
+                                tool_idx += 1
+                            send_sse(
+                                {
+                                    "id": cmpl_id,
+                                    "object": "chat.completion.chunk",
+                                    "created": created,
+                                    "model": MODEL_ID,
+                                    "choices": [{"index": 0, "delta": {"tool_calls": tc_deltas}, "finish_reason": None}],
+                                }
+                            )
+                        else:
+                            send_sse(
+                                {
+                                    "id": cmpl_id,
+                                    "object": "chat.completion.chunk",
+                                    "created": created,
+                                    "model": MODEL_ID,
+                                    "choices": [{"index": 0, "delta": {kind: val}, "finish_reason": None}],
+                                }
+                            )
+
+                finish_reason = "tool_calls" if parser.tool_calls else ("length" if len(gen_tokens) >= budget else "stop")
+                send_sse(
+                    {
+                        "id": cmpl_id,
+                        "object": "chat.completion.chunk",
+                        "created": created,
+                        "model": MODEL_ID,
+                        "choices": [{"index": 0, "delta": {}, "finish_reason": finish_reason}],
+                        "usage": {
+                            "prompt_tokens": prompt_len,
+                            "completion_tokens": len(gen_tokens),
+                            "total_tokens": prompt_len + len(gen_tokens),
+                        },
+                    }
+                )
+                self.wfile.write(b"data: [DONE]\n\n")
+                self.wfile.flush()
+                return
+
+            with infer_lock:
+                ids_t = torch.tensor([prompt_ids], device="cuda")
+                st = Stream(model, head, prompt_len + budget)
+                gen_tokens = list(st.generate(ids_t, budget, PREFILL_CHUNK, recover=True))
+
+            raw_out = tokenizer.decode(gen_tokens, skip_special_tokens=False)
+            parsed = parse_atem_output(raw_out, tools=tools)
+            msg_out = {
+                "role": "assistant",
+                "content": parsed["content"] if parsed["content"] or not parsed["tool_calls"] else None,
+            }
+            if parsed["reasoning_content"]:
+                msg_out["reasoning_content"] = parsed["reasoning_content"]
+            if parsed["tool_calls"]:
+                msg_out["tool_calls"] = parsed["tool_calls"]
+            finish_reason = "tool_calls" if parsed["tool_calls"] else ("length" if len(gen_tokens) >= budget else "stop")
+            self._send_json(
+                200,
+                {
+                    "id": cmpl_id,
+                    "object": "chat.completion",
+                    "created": created,
+                    "model": MODEL_ID,
+                    "choices": [{"index": 0, "message": msg_out, "finish_reason": finish_reason}],
+                    "usage": {
+                        "prompt_tokens": prompt_len,
+                        "completion_tokens": len(gen_tokens),
+                        "total_tokens": prompt_len + len(gen_tokens),
+                    },
+                },
+            )
+
+    srv = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+    srv.daemon_threads = True
+    print(f"[puli-server] Listening on http://127.0.0.1:{PORT}", flush=True)
+    srv.serve_forever()
+
+
+if __name__ == "__main__":
+    main()
+'''
+
+
+def _build_remote_puli_bootstrap_script(
+    spec: ModelSpec,
+    remote_port: int,
+    context_length: int,
+    *,
+    idle_timeout: int = 900,
+    disconnect_timeout: int = 180,
+    hf_token: str = "",
+) -> str:
+    """Return a Python script that bootstraps Loyal Puli 30B packed CUDA server on Colab."""
+    server_code = _build_remote_puli_server_code()
+    return f"""import json, os, shutil, signal, subprocess, sys, time, urllib.request
+
+MODEL_ID = {spec.model_id!r}
+HF_REPO = {spec.hf_repo!r}
+PORT = {remote_port!r}
+CTX_OVERRIDE = {context_length!r}
+IDLE_TIMEOUT = {idle_timeout!r}
+DISCONNECT_TIMEOUT = {disconnect_timeout!r}
+HF_TOKEN_ARG = {hf_token!r}
+
+PID_FILE = "/tmp/llama-server.pid"
+STATE_FILE = "/tmp/llama-current-model.json"
+LOG_FILE = "/tmp/llama-server.log"
+SERVER_SCRIPT = "/tmp/puli_server.py"
+
+def detect_vram_mb():
+    try:
+        out = subprocess.check_output(
+            ["nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+        ).strip().splitlines()
+        return max(int(x.strip()) for x in out if x.strip().isdigit())
+    except Exception:
+        return 0
+
+def detect_ram_gb():
+    try:
+        return (os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")) / (1024 ** 3)
+    except Exception:
+        return 0.0
+
+def choose_models_dir():
+    ram_gb = detect_ram_gb()
+    if ram_gb >= 40.0:
+        ram_dir = "/tmp/llama_models"
+        os.makedirs(ram_dir, exist_ok=True)
+        mounted = False
+        try:
+            with open("/proc/mounts", "r", encoding="utf-8") as mf:
+                mounted = any(f" {{ram_dir}} tmpfs " in line for line in mf)
+        except Exception:
+            mounted = False
+        if not mounted:
+            res = subprocess.run(
+                ["mount", "-t", "tmpfs", "-o", "size=40G", "tmpfs", ram_dir],
+                capture_output=True,
+                text=True,
+            )
+            mounted = res.returncode == 0
+        if mounted:
+            return ram_dir, True
+    fallback = "/content/llama_models"
+    os.makedirs(fallback, exist_ok=True)
+    return fallback, False
+
+def server_health():
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{{PORT}}/health", timeout=2) as resp:
+            if resp.status == 200:
+                return json.loads(resp.read().decode("utf-8", errors="replace"))
+    except Exception:
+        return None
+    return None
+
+def current_state():
+    try:
+        with open(STATE_FILE, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return None
+
+def stop_existing_server():
+    if os.path.exists(PID_FILE):
+        try:
+            pid = int(open(PID_FILE, "r", encoding="utf-8").read().strip())
+            os.kill(pid, signal.SIGTERM)
+            for _ in range(20):
+                try:
+                    os.kill(pid, 0)
+                    time.sleep(0.25)
+                except OSError:
+                    break
+            else:
+                os.kill(pid, signal.SIGKILL)
+        except Exception:
+            pass
+        try:
+            os.remove(PID_FILE)
+        except OSError:
+            pass
+
+def prune_gguf_if_low(models_dir):
+    usage = shutil.disk_usage(models_dir)
+    if usage.free / (1024 ** 3) >= 15.0:
+        return
+    for name in os.listdir(models_dir):
+        if name.endswith(".gguf"):
+            try:
+                os.remove(os.path.join(models_dir, name))
+                print(f"[colab-inkling] Pruned {{name}} to make room for Loyal Puli 30B", flush=True)
+            except OSError:
+                pass
+
+def ensure_puli_deps():
+    check_code = "import torch, triton, safetensors, huggingface_hub; from transformers.models.muse_glimmer.modeling_muse_glimmer import MuseGlimmerTextModel"
+    if subprocess.run([sys.executable, "-c", check_code], capture_output=True).returncode == 0:
+        return
+    print("[colab-inkling] Installing/upgrading transformers & safetensors for Muse Glimmer...", flush=True)
+    subprocess.run(
+        [sys.executable, "-m", "pip", "install", "-q", "--upgrade", "transformers", "safetensors", "huggingface_hub"],
+        check=False,
+    )
+    if subprocess.run([sys.executable, "-c", check_code], capture_output=True).returncode == 0:
+        return
+    print("[colab-inkling] Installing transformers from git main for muse_glimmer support...", flush=True)
+    subprocess.run(
+        [sys.executable, "-m", "pip", "install", "-q", "--upgrade", "git+https://github.com/huggingface/transformers.git"],
+        check=True,
+    )
+    subprocess.run([sys.executable, "-c", check_code], check=True)
+
+def ensure_puli_weights(models_dir):
+    dest = os.path.join(models_dir, "Loyal-Puli-30B")
+    markers = ("chat.py", "embedding.st", "head.st", "scales.st", "layer-51.st")
+    if all(os.path.exists(os.path.join(dest, m)) for m in markers):
+        return dest
+    os.makedirs(dest, exist_ok=True)
+    print(f"[colab-inkling] Downloading {{HF_REPO}} (~6.9 GB) to {{dest}}...", flush=True)
+    os.environ.setdefault("HF_XET_HIGH_PERFORMANCE", "1")
+    os.environ.setdefault("HF_HUB_DISABLE_IMPLICIT_TOKEN", "1")
+    hf_tok = HF_TOKEN_ARG or os.environ.get("HF_TOKEN") or False
+    from huggingface_hub import snapshot_download
+    snapshot_download(repo_id=HF_REPO, local_dir=dest, token=hf_tok)
+    return dest
+
+# Fast-path: if puli server is already healthy and serving the exact requested model, skip.
+st = current_state()
+if st and st.get("model_id") == MODEL_ID and st.get("backend") == "puli" and server_health() is not None:
+    print(f"[colab-inkling] Already running: model={{MODEL_ID}} backend=puli ctx={{st.get('ctx_len')}}", flush=True)
+    sys.exit(0)
+
+vram_mb = detect_vram_mb()
+if CTX_OVERRIDE > 0:
+    ctx_len = CTX_OVERRIDE
+elif vram_mb >= 38000:
+    ctx_len = 65536
+elif vram_mb >= 20000:
+    ctx_len = 32768
+else:
+    ctx_len = 16384
+
+models_dir, is_tmpfs = choose_models_dir()
+prune_gguf_if_low(models_dir)
+ensure_puli_deps()
+puli_dir = ensure_puli_weights(models_dir)
+
+stop_existing_server()
+
+server_code = {server_code!r}
+with open(SERVER_SCRIPT, "w", encoding="utf-8") as sf:
+    sf.write(server_code)
+os.chmod(SERVER_SCRIPT, 0o755)
+
+env = os.environ.copy()
+env["PULI_MODEL_DIR"] = puli_dir
+env["PULI_MODEL_ID"] = MODEL_ID
+env["PULI_PORT"] = str(PORT)
+env["PULI_CTX_LEN"] = str(ctx_len)
+
+print(
+    f"[colab-inkling] Starting Loyal Puli 30B server (model={{MODEL_ID}}, VRAM={{vram_mb}}MB, ctx={{ctx_len}}, tmpfs={{is_tmpfs}})...",
+    flush=True,
+)
+log_f = open(LOG_FILE, "ab")
+proc = subprocess.Popen(
+    [sys.executable, SERVER_SCRIPT],
+    stdout=log_f,
+    stderr=subprocess.STDOUT,
+    env=env,
+    start_new_session=True,
+)
+with open(PID_FILE, "w", encoding="utf-8") as pf:
+    pf.write(str(proc.pid))
+
+deadline = time.monotonic() + 240
+ready = False
+while time.monotonic() < deadline:
+    if proc.poll() is not None:
+        tail = open(LOG_FILE, "r", encoding="utf-8", errors="replace").read()[-2000:]
+        raise RuntimeError(f"puli_server exited prematurely (code={{proc.returncode}}): {{tail}}")
+    if server_health() is not None:
+        ready = True
+        break
+    time.sleep(0.5)
+
+if not ready:
+    raise RuntimeError("puli_server did not become healthy within 240s")
+
+with open(STATE_FILE, "w", encoding="utf-8") as sf:
+    json.dump({{"model_id": MODEL_ID, "backend": "puli", "gguf_file": "", "ctx_len": ctx_len}}, sf)
+
+watchdog_code = '''import os, sys, time, urllib.request
+
+LOG_PATH = "/tmp/llama-server.log"
+OUT_LOG = "/tmp/colab-inkling-watchdog.log"
+DISCONNECT_TIMEOUT = {disconnect_timeout!r}
+IDLE_TIMEOUT = {idle_timeout!r}
+
+def log(msg):
+    with open(OUT_LOG, "a", encoding="utf-8") as f:
+        f.write(f"{{time.strftime('%Y-%m-%d %H:%M:%S')}} {{msg}}\\\\n")
+
+def unassign_runtime(reason):
+    log(f"Triggering self-unassign: {{reason}}")
+    tbe = os.environ.get("TBE_RUNTIME_ADDR", "").strip()
+    if tbe:
+        try:
+            req = urllib.request.Request(f"http://{{tbe}}/unassign", method="POST", data=b"")
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                log(f"TBE_RUNTIME_ADDR /unassign -> HTTP {{resp.status}}")
+        except Exception as exc:
+            log(f"TBE_RUNTIME_ADDR /unassign error: {{exc}}")
+    try:
+        from google.colab import runtime
+        runtime.unassign()
+        log("google.colab.runtime.unassign() called")
+    except Exception as exc:
+        log(f"google.colab.runtime.unassign() error: {{exc}}")
+
+now = time.monotonic()
+last_heartbeat = now
+last_inference = now
+pos = os.path.getsize(LOG_PATH) if os.path.exists(LOG_PATH) else 0
+log(f"Watchdog started (disconnect={{DISCONNECT_TIMEOUT}}s, idle={{IDLE_TIMEOUT}}s, tbe={{os.environ.get('TBE_RUNTIME_ADDR', '')}})")
+
+while True:
+    time.sleep(5)
+    now = time.monotonic()
+    try:
+        if os.path.exists(LOG_PATH):
+            size = os.path.getsize(LOG_PATH)
+            if size < pos:
+                pos = 0
+            if size > pos:
+                with open(LOG_PATH, "r", encoding="utf-8", errors="replace") as f:
+                    f.seek(pos)
+                    chunk = f.read()
+                    pos = f.tell()
+                for line in chunk.splitlines():
+                    if 'GET /health' in line or 'GET /v1/models' in line:
+                        last_heartbeat = now
+                    elif 'POST ' in line or 'slot ' in line or 'processing task' in line:
+                        last_heartbeat = now
+                        last_inference = now
+    except Exception as exc:
+        log(f"log read error: {{exc}}")
+
+    if DISCONNECT_TIMEOUT > 0 and (now - last_heartbeat) >= DISCONNECT_TIMEOUT:
+        unassign_runtime(f"no laptop heartbeat for {{int(now - last_heartbeat)}}s (>= {{DISCONNECT_TIMEOUT}}s)")
+        sys.exit(0)
+    if IDLE_TIMEOUT > 0 and (now - last_inference) >= (IDLE_TIMEOUT + 60):
+        unassign_runtime(f"no inference activity for {{int(now - last_inference)}}s (>= {{IDLE_TIMEOUT + 60}}s)")
+        sys.exit(0)
+'''
+
+wd_pid_file = "/tmp/colab-inkling-watchdog.pid"
+if os.path.exists(wd_pid_file):
+    try:
+        old_wd_pid = int(open(wd_pid_file, "r", encoding="utf-8").read().strip())
+        os.kill(old_wd_pid, signal.SIGTERM)
+    except Exception:
+        pass
+with open("/tmp/colab_inkling_watchdog.py", "w", encoding="utf-8") as wf:
+    wf.write(watchdog_code)
+wd_proc = subprocess.Popen(
+    [sys.executable, "/tmp/colab_inkling_watchdog.py"],
+    stdout=subprocess.DEVNULL,
+    stderr=subprocess.DEVNULL,
+    env=os.environ.copy(),
+    start_new_session=True,
+)
+with open(wd_pid_file, "w", encoding="utf-8") as pf:
+    pf.write(str(wd_proc.pid))
+
+try:
+    used = subprocess.check_output(
+        ["nvidia-smi", "--query-gpu=memory.used,memory.total", "--format=csv,noheader"],
+        text=True,
+        stderr=subprocess.DEVNULL,
+    ).strip()
+    print(f"[colab-inkling] GPU VRAM: {{used}}", flush=True)
+except Exception:
+    pass
+
+print(f"[colab-inkling] Ready: model={{MODEL_ID}} backend=puli vram_mb={{vram_mb}} ctx={{ctx_len}}", flush=True)
+"""
+
+
 def build_remote_bootstrap_script(
     spec: ModelSpec,
     remote_port: int,
@@ -221,6 +1045,15 @@ def build_remote_bootstrap_script(
     hf_token: str = "",
 ) -> str:
     """Return a Python script executed inside the Colab runtime via `colab exec`."""
+    if spec.backend == "puli":
+        return _build_remote_puli_bootstrap_script(
+            spec,
+            remote_port,
+            context_length,
+            idle_timeout=idle_timeout,
+            disconnect_timeout=disconnect_timeout,
+            hf_token=hf_token,
+        )
     draft_file = spec.draft_gguf if enable_draft else None
     mmproj_file = spec.mmproj_gguf if enable_vision else None
     return f"""import concurrent.futures, json, os, re, shutil, signal, subprocess, sys, time, urllib.request
@@ -878,12 +1711,19 @@ class ColabBackend:
                 if not tunnel_alive:
                     self._spawn_tunnel_locked(key_path)
 
-                LOG.info(
-                    "Bootstrapping Unsloth llama-server with %s (%s/%s) on Colab...",
-                    spec.model_id,
-                    spec.hf_repo,
-                    spec.gguf_file,
-                )
+                if spec.backend == "puli":
+                    LOG.info(
+                        "Bootstrapping Loyal Puli 30B CUDA server (%s, %s) on Colab...",
+                        spec.model_id,
+                        spec.hf_repo,
+                    )
+                else:
+                    LOG.info(
+                        "Bootstrapping Unsloth llama-server with %s (%s/%s) on Colab...",
+                        spec.model_id,
+                        spec.hf_repo,
+                        spec.gguf_file,
+                    )
                 bootstrap_py = build_remote_bootstrap_script(
                     spec,
                     self.cfg.remote_server_port,
@@ -1008,9 +1848,10 @@ class ColabBackend:
                 else:
                     elapsed = self._clock() - self._last_activity
                     idle_remaining = max(0, int(self.cfg.idle_timeout - elapsed))
+            active_spec = resolve_model_spec(self._active_model, self.cfg.model)
             return {
                 "status": "ok",
-                "backend": "llama-server",
+                "backend": active_spec.backend,
                 "state": self._state,
                 "session": self.cfg.session_name,
                 "gpu": self.cfg.gpu,

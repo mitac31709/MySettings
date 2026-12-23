@@ -201,6 +201,7 @@ class ColabInklingTest(unittest.TestCase):
         ids = [m["id"] for m in models["data"]]
         self.assertIn("inkling-2-mini", ids)
         self.assertIn("huihui-qwen3.8-27b-abliterated", ids)
+        self.assertIn("loyal-puli-30b", ids)
         self.assertEqual(self.commands, [])
 
     def test_bootstrap_script_contains_llama_server_optimizations(self) -> None:
@@ -303,6 +304,106 @@ class ColabInklingTest(unittest.TestCase):
         self.assertTrue(self.backend.check_idle())
         self.assertEqual(self.backend.status_dict()["state"], "stopped")
         self.assertTrue(any("stop" in c for c in self.commands))
+
+    def test_loyal_puli_30b_alias_bootstrap_and_atem_parsing(self) -> None:
+        req = urllib.request.Request(
+            self._url("/v1/chat/completions"),
+            data=json.dumps(
+                {"model": "LoyalAI/Loyal-Puli-30B", "messages": [{"role": "user", "content": "hi"}]}
+            ).encode(),
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req) as resp:
+            data = json.loads(resp.read().decode())
+        self.assertEqual(data["model"], "loyal-puli-30b")
+        self.assertEqual(self.backend.status_dict()["backend"], "puli")
+        self.assertTrue(any("LoyalAI/Loyal-Puli-30B" in s and "puli_server.py" in s for s in self.exec_scripts))
+
+        spec = colab_inkling.resolve_model_spec("puli", "inkling-2-mini")
+        self.assertEqual(spec.model_id, "loyal-puli-30b")
+        self.assertEqual(spec.backend, "puli")
+
+        script = colab_inkling.build_remote_bootstrap_script(
+            spec,
+            11434,
+            0,
+            idle_timeout=900,
+            disconnect_timeout=180,
+            hf_token="hf_puli_test",
+        )
+        compile(script, "puli_bootstrap.py", "exec")
+
+        server_code = colab_inkling._build_remote_puli_server_code()
+        compile(server_code, "puli_server.py", "exec")
+
+        ns: dict[str, Any] = {}
+        import os as _os
+        old_dir = _os.environ.get("PULI_MODEL_DIR")
+        _os.environ["PULI_MODEL_DIR"] = "/tmp/dummy-puli"
+        try:
+            exec(server_code, ns)
+        finally:
+            if old_dir is None:
+                _os.environ.pop("PULI_MODEL_DIR", None)
+            else:
+                _os.environ["PULI_MODEL_DIR"] = old_dir
+
+        tools = [
+            {
+                "type": "function",
+                "function": {
+                    "name": "read_file",
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "path": {"type": "string"},
+                            "limit": {"type": "integer"},
+                        },
+                    },
+                },
+            }
+        ]
+        raw = (
+            " to=self<|message|>Let me check the file.<|eom|>"
+            "<|start|>assistant to=read_file<|message|>"
+            '<atem:function_calls>\n<atem:invoke name="read_file">\n'
+            '<atem:parameter name="path">007</atem:parameter>\n'
+            '<atem:parameter name="limit">42</atem:parameter>\n'
+            "</atem:invoke>\n</atem:function_calls><|eot|>"
+        )
+        parsed = ns["parse_atem_output"](raw, tools=tools)
+        self.assertEqual(parsed["reasoning_content"], "Let me check the file.")
+        self.assertEqual(parsed["content"], "")
+        self.assertEqual(len(parsed["tool_calls"]), 1)
+        fn = parsed["tool_calls"][0]["function"]
+        self.assertEqual(fn["name"], "read_file")
+        self.assertEqual(json.loads(fn["arguments"]), {"path": "007", "limit": 42})
+
+        # Incremental stream parser across split special tokens
+        stream_parser = ns["_AtemStreamParser"](tools=tools)
+        stream_raw = " to=self<|message|>think<|eom|><|start|>assistant to=user<|message|>Hello world!<|eot|>"
+        events: list[tuple[str, Any]] = []
+        for i in range(0, len(stream_raw), 3):
+            events.extend(stream_parser.feed(stream_raw[i : i + 3]))
+        events.extend(stream_parser.flush())
+        reasoning = "".join(v for k, v in events if k == "reasoning_content")
+        content = "".join(v for k, v in events if k == "content")
+        self.assertEqual(reasoning, "think")
+        self.assertEqual(content, "Hello world!")
+
+        # normalize_messages turns JSON string tool arguments into dicts for Puli jinja template
+        norm = ns["normalize_messages"](
+            [
+                {
+                    "role": "assistant",
+                    "tool_calls": [
+                        {"id": "c1", "type": "function", "function": {"name": "f", "arguments": '{"a": 1}'}}
+                    ],
+                }
+            ]
+        )
+        self.assertEqual(norm[0]["tool_calls"][0]["function"]["arguments"], {"a": 1})
 
 
 if __name__ == "__main__":
