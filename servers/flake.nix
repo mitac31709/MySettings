@@ -9,7 +9,8 @@
   };
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    # Track the latest stable NixOS release for server stability.
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
     agenix = {
       url = "github:ryantm/agenix";
       inputs.nixpkgs.follows = "nixpkgs";

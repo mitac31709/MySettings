@@ -2,10 +2,5 @@
 _:
 
 {
-  system.nixos.tags = [
-    "hermes-native-cleanup"
-    "vivaldi-sync"
-    "galleria-smb-mounts"
-    "no-softether"
-  ];
+  system.nixos.tags = [ "nixos-26-11-stable" ];
 }
