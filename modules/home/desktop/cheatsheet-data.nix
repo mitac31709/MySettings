@@ -771,6 +771,12 @@
   }
   {
     section = "開発";
+    label = "Local LLM チャット（Loyal Puli 30B / Vulkan iGPU）";
+    run = "local-llm -m puli chat";
+    mode = "term";
+  }
+  {
+    section = "開発";
     label = "Local LLM 状態確認";
     run = "local-llm status";
     mode = "term";
@@ -821,6 +827,11 @@
     section = "開発";
     label = "Cursor: Tinymist プレビュー";
     keys = "コマンドパレット → Typst Preview";
+  }
+  {
+    section = "開発";
+    label = "Neovim: Typst 端末プレビュー / ブラウザ / PDF / Main";
+    keys = "<Space>cp / <Space>cB / <Space>ce / <Space>cP";
   }
   {
     section = "開発";

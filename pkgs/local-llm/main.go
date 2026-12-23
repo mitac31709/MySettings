@@ -19,6 +19,7 @@ type serverConfig struct {
 	port         int
 	phonePort    int
 	backend      string // "auto", "phone", "local"
+	model        string // "qwen3.5:4b", "loyal-puli-30b"
 	portExplicit bool
 	idleTimeout  int
 	ctxSize      int
@@ -49,6 +50,7 @@ func defaultCLIOptions() cliOptions {
 			port:        defaultPort,
 			phonePort:   defaultPhonePort,
 			backend:     defaultBackend,
+			model:       normalizeModel(defaultModel),
 			idleTimeout: defaultIdleSeconds,
 			ctxSize:     defaultCtxSize,
 		},
@@ -61,22 +63,27 @@ func defaultCLIOptions() cliOptions {
 }
 
 func printUsage(w io.Writer) {
-	fmt.Fprintf(w, `usage: local-llm [-h] [-V] [--port PORT] [--backend auto|phone|local]
+	fmt.Fprintf(w, `usage: local-llm [-h] [-V] [-m MODEL] [--port PORT] [--backend auto|phone|local]
                  [--idle-timeout SEC] [--ctx-size N] [--threads N] [-q]
                  [--thinking | --no-thinking]
-                 {ensure,web,ui,stop,status,daemon,ask,chat,logs,acp} ...
+                 {ensure,web,ui,stop,status,daemon,ask,chat,logs,bench,acp} ...
 
-On-demand llama.cpp server + CLI for Qwen3.5-4B (Q4_K_M)
+On-demand local LLM server + CLI (Qwen3.5-4B llama.cpp & Loyal Puli 30B Vulkan iGPU)
+
+Models (-m / --model, or LOCAL_LLM_MODEL):
+  qwen3.5:4b      Qwen3.5-4B Q4_K_M via llama-server (default)
+  loyal-puli-30b  Loyal Puli 30B ternary via Vulkan iGPU (alias: puli)
 
 Commands:
-  ensure          Download model if needed and start llama-server on demand
-  web, ui         Start llama-server and open built-in WebUI in browser
-  stop            Stop background llama-server immediately (free RAM)
+  ensure          Download model if needed and start local server on demand
+  web, ui         Start local server and open WebUI in browser
+  stop            Stop background local server immediately (free RAM/VRAM)
   status          Show model, API URL, server status, and RAM usage
   daemon          Internal foreground supervisor
   ask             One-shot prompt (args or stdin)
   chat            Interactive terminal chat
-  logs            Show llama-server logs
+  logs            Show server logs
+  bench           Benchmark selected model backend (e.g. local-llm -m puli bench)
   acp             Run Agent Client Protocol (ACP) stdio server (for T3 Code)
 `)
 }
@@ -95,7 +102,7 @@ func parseArgs(rawArgv []string, stdinIsTTY bool) (cliOptions, error) {
 	knownCmds := map[string]bool{
 		"ensure": true, "web": true, "ui": true, "stop": true,
 		"status": true, "daemon": true, "ask": true, "chat": true,
-		"logs": true, "acp": true, "-h": true, "--help": true,
+		"logs": true, "bench": true, "acp": true, "-h": true, "--help": true,
 		"-V": true, "--version": true,
 	}
 
@@ -174,6 +181,15 @@ func parseArgs(rawArgv []string, stdinIsTTY bool) (cliOptions, error) {
 			}
 			opts.cfg.port = n
 			opts.cfg.portExplicit = true
+		case "-m", "--model":
+			v, err := getVal()
+			if err != nil {
+				return opts, err
+			}
+			opts.cfg.model = normalizeModel(v)
+			if strings.HasSuffix(strings.ToLower(strings.TrimSpace(v)), "-thinking") {
+				opts.cfg.reasoning = "on"
+			}
 		case "--backend":
 			v, err := getVal()
 			if err != nil {
@@ -288,9 +304,10 @@ func cmdWeb(opts cliOptions) int {
 		return 1
 	}
 	url := fmt.Sprintf("http://127.0.0.1:%d/", activePort)
+	modelID := normalizeModel(opts.cfg.model)
 	fmt.Printf("Backend: %s\n", backend)
 	fmt.Printf("WebUI: %s\n", url)
-	fmt.Printf("OpenAI API: http://127.0.0.1:%d/v1 (model: %s)\n", activePort, defaultModelAlias)
+	fmt.Printf("OpenAI API: http://127.0.0.1:%d/v1 (model: %s)\n", activePort, modelID)
 	if opener, err := exec.LookPath("xdg-open"); err == nil {
 		if os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != "" {
 			cmd := exec.Command(opener, url)
@@ -322,7 +339,7 @@ func cmdAsk(opts cliOptions) int {
 		messages = append(messages, chatMessage{Role: "system", Content: opts.system})
 	}
 	messages = append(messages, chatMessage{Role: "user", Content: prompt})
-	if _, err := streamChatCompletion(context.Background(), activePort, messages, opts.maxTokens, opts.temperature, opts.cfg.reasoning == "on"); err != nil {
+	if _, err := streamChatCompletion(context.Background(), activePort, normalizeModel(opts.cfg.model), messages, opts.maxTokens, opts.temperature, opts.cfg.reasoning == "on"); err != nil {
 		fmt.Fprintf(os.Stderr, "Request error: %v\n", err)
 		return 1
 	}
@@ -389,7 +406,8 @@ func cmdChat(opts cliOptions) int {
 	if opts.system != "" {
 		messages = append(messages, chatMessage{Role: "system", Content: opts.system})
 	}
-	fmt.Fprintf(os.Stderr, "Connected to %s [%s] (127.0.0.1:%d). Commands: /clear, /stop, exit\n", defaultModelAlias, backend, activePort)
+	modelID := normalizeModel(opts.cfg.model)
+	fmt.Fprintf(os.Stderr, "Connected to %s [%s] (127.0.0.1:%d). Commands: /clear, /stop, exit\n", modelID, backend, activePort)
 
 	reader := bufio.NewReader(os.Stdin)
 	for {
@@ -423,7 +441,7 @@ func cmdChat(opts cliOptions) int {
 		}
 		messages = append(messages, chatMessage{Role: "user", Content: userInput})
 		ctx, stopSig := signal.NotifyContext(context.Background(), syscall.SIGINT)
-		reply, rerr := streamChatCompletion(ctx, activePort, messages, opts.maxTokens, opts.temperature, opts.cfg.reasoning == "on")
+		reply, rerr := streamChatCompletion(ctx, activePort, modelID, messages, opts.maxTokens, opts.temperature, opts.cfg.reasoning == "on")
 		stopSig()
 		if rerr != nil {
 			if errors.Is(rerr, context.Canceled) {
@@ -468,6 +486,29 @@ func cmdLogs(opts cliOptions) int {
 	if tail != "" {
 		fmt.Println(tail)
 	}
+	return 0
+}
+
+func cmdBench(opts cliOptions) int {
+	if isPuliModel(opts.cfg.model) {
+		puliBin, err := findBinary("LOCAL_LLM_PULI_BIN", "puli-local")
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "%v\n", err)
+			return 1
+		}
+		cmd := exec.Command(puliBin, "bench")
+		cmd.Stdout = os.Stdout
+		cmd.Stderr = os.Stderr
+		if err := cmd.Run(); err != nil {
+			var exitErr *exec.ExitError
+			if errors.As(err, &exitErr) {
+				return exitErr.ExitCode()
+			}
+			return 1
+		}
+		return 0
+	}
+	fmt.Fprintln(os.Stderr, "For Qwen3.5-4B, run `llama-bench -m ~/.cache/local-llm/Qwen3.5-4B-Q4_K_M.gguf`. For Loyal Puli 30B (Vulkan iGPU), run `local-llm -m puli bench`.")
 	return 0
 }
 
@@ -519,6 +560,8 @@ func main() {
 		code = cmdChat(opts)
 	case "logs":
 		code = cmdLogs(opts)
+	case "bench":
+		code = cmdBench(opts)
 	case "acp":
 		code = cmdACP(opts)
 	default:

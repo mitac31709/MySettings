@@ -157,3 +157,40 @@ func TestResolveActiveBackend(t *testing.T) {
 		t.Fatalf("auto with offline phone: got (%d, %q), want (18922, local)", gotPort, gotBackend)
 	}
 }
+
+func TestNormalizeModelAndPuliBackendRouting(t *testing.T) {
+	if got := normalizeModel("puli"); got != puliModelID {
+		t.Fatalf("normalizeModel(puli) = %q, want %q", got, puliModelID)
+	}
+	if got := normalizeModel("LoyalAI/Loyal-Puli-30B"); got != puliModelID {
+		t.Fatalf("normalizeModel(LoyalAI/Loyal-Puli-30B) = %q, want %q", got, puliModelID)
+	}
+	if got := normalizeModel("loyal-puli-30b-thinking"); got != puliModelID {
+		t.Fatalf("normalizeModel(loyal-puli-30b-thinking) = %q, want %q", got, puliModelID)
+	}
+
+	opts, err := parseArgs([]string{"-m", "puli", "bench"}, true)
+	if err != nil {
+		t.Fatalf("parseArgs -m puli bench: %v", err)
+	}
+	if opts.command != "bench" || opts.cfg.model != puliModelID {
+		t.Fatalf("got cmd=%q model=%q", opts.command, opts.cfg.model)
+	}
+
+	// Puli model stays on local Vulkan iGPU even when phone server is healthy in auto mode.
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/health" {
+			_, _ = w.Write([]byte(`{"status":"ok"}`))
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer ts.Close()
+	u, _ := url.Parse(ts.URL)
+	phonePort, _ := strconv.Atoi(u.Port())
+
+	gotPort, gotBackend := resolveActiveBackend(serverConfig{port: 18922, phonePort: phonePort, backend: "auto", model: puliModelID})
+	if gotPort != 18922 || gotBackend != "local" {
+		t.Fatalf("puli in auto mode: got (%d, %q), want (18922, local)", gotPort, gotBackend)
+	}
+}

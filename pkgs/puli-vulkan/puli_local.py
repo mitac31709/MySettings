@@ -589,7 +589,147 @@ def parse_atem_output(raw: str) -> dict[str, Any]:
     }
 
 
-def render_chat_prompt(model_dir: pathlib.Path, messages: list[dict[str, Any]], strength: str = "low") -> list[int]:
+def normalize_messages(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for msg in messages or []:
+        if not isinstance(msg, dict):
+            continue
+        item = dict(msg)
+        if not item.get("reasoning_content") and item.get("reasoning"):
+            item["reasoning_content"] = item["reasoning"]
+        if item.get("tool_calls"):
+            fixed = []
+            for tc in item["tool_calls"]:
+                if not isinstance(tc, dict):
+                    continue
+                tc_copy = dict(tc)
+                fn = dict(tc_copy.get("function") or {})
+                args = fn.get("arguments")
+                if isinstance(args, str):
+                    try:
+                        parsed = json.loads(args) if args.strip() else {}
+                        fn["arguments"] = parsed if isinstance(parsed, dict) else {"value": parsed}
+                    except Exception:
+                        fn["arguments"] = {"raw": args}
+                elif args is None:
+                    fn["arguments"] = {}
+                tc_copy["function"] = fn
+                fixed.append(tc_copy)
+            item["tool_calls"] = fixed
+        out.append(item)
+    return out
+
+
+class _AtemStreamParser:
+    """Incremental parser for Muse Glimmer ATEM channels during token streaming."""
+
+    def __init__(self) -> None:
+        self.state = "header"
+        self.channel = "user"
+        self.buf = ""
+        self.tool_buf = ""
+        self.tool_calls: list[dict[str, Any]] = []
+
+    def _emit(self, text: str) -> list[tuple[str, Any]]:
+        if not text:
+            return []
+        if self.channel == "self":
+            return [("reasoning_content", text)]
+        if self.channel == "user":
+            return [("content", text)]
+        self.tool_buf += text
+        return []
+
+    def _finish_channel(self) -> list[tuple[str, Any]]:
+        events: list[tuple[str, Any]] = []
+        if self.channel not in ("self", "user") and self.tool_buf:
+            calls: list[dict[str, Any]] = []
+            for inv in _INVOKE_RE.finditer(self.tool_buf):
+                args: dict[str, Any] = {}
+                for pm in _PARAM_RE.finditer(inv.group(2)):
+                    val = pm.group(2)
+                    try:
+                        args[pm.group(1)] = json.loads(val.strip())
+                    except Exception:
+                        args[pm.group(1)] = val
+                calls.append(
+                    {
+                        "id": f"call_{uuid.uuid4().hex[:12]}",
+                        "type": "function",
+                        "function": {
+                            "name": inv.group(1).strip(),
+                            "arguments": json.dumps(args, ensure_ascii=False),
+                        },
+                    }
+                )
+            if calls:
+                self.tool_calls.extend(calls)
+                events.append(("tool_calls", calls))
+            elif self.tool_buf.strip():
+                events.append(("content", self.tool_buf))
+            self.tool_buf = ""
+        return events
+
+    def feed(self, chunk: str) -> list[tuple[str, Any]]:
+        self.buf += chunk
+        events: list[tuple[str, Any]] = []
+        while self.buf:
+            if self.state == "header":
+                idx = self.buf.find("<|message|>")
+                if idx == -1:
+                    if len(self.buf) > 96 and "to=" not in self.buf:
+                        self.channel = "user"
+                        self.state = "body"
+                        continue
+                    break
+                header = self.buf[:idx]
+                self.buf = self.buf[idx + len("<|message|>") :]
+                m = re.search(r"to=([^\s<]+)", header)
+                self.channel = m.group(1).strip() if m else "user"
+                self.state = "body"
+            else:
+                stop_pos = -1
+                stop_tok = ""
+                for tok in ("<|eom|>", "<|eot|>", "<|end_of_text|>"):
+                    pos = self.buf.find(tok)
+                    if pos != -1 and (stop_pos == -1 or pos < stop_pos):
+                        stop_pos = pos
+                        stop_tok = tok
+                if stop_pos != -1:
+                    events.extend(self._emit(self.buf[:stop_pos]))
+                    events.extend(self._finish_channel())
+                    self.buf = self.buf[stop_pos + len(stop_tok) :]
+                    self.state = "header"
+                    continue
+                lt_idx = self.buf.rfind("<")
+                if lt_idx != -1:
+                    tail = self.buf[lt_idx:]
+                    if (tail == "<" or tail.startswith("<|")) and len(tail) < 16:
+                        safe = self.buf[:lt_idx]
+                        self.buf = tail
+                        events.extend(self._emit(safe))
+                        break
+                safe = self.buf
+                self.buf = ""
+                events.extend(self._emit(safe))
+                break
+        return events
+
+    def flush(self) -> list[tuple[str, Any]]:
+        events: list[tuple[str, Any]] = []
+        if self.state == "body" and self.buf:
+            events.extend(self._emit(self.buf))
+            self.buf = ""
+        events.extend(self._finish_channel())
+        return events
+
+
+def render_chat_prompt(
+    model_dir: pathlib.Path,
+    messages: list[dict[str, Any]],
+    strength: str = "low",
+    tools: list[dict[str, Any]] | None = None,
+) -> list[int]:
     from jinja2 import Environment
     from tokenizers import Tokenizer
 
@@ -599,7 +739,8 @@ def render_chat_prompt(model_dir: pathlib.Path, messages: list[dict[str, Any]], 
     env.filters["tojson"] = lambda v: json.dumps(v, ensure_ascii=False)
     tmpl = env.from_string(tmpl_src)
     rendered = tmpl.render(
-        messages=messages,
+        messages=normalize_messages(messages),
+        tools=tools or None,
         bos_token=tok_cfg.get("bos_token", "<|begin_of_text|>"),
         eos_token=tok_cfg.get("eos_token", "<|end_of_text|>"),
         reasoning_strength=strength,
@@ -760,11 +901,12 @@ def cmd_serve(args: argparse.Namespace) -> int:
     tok = Tokenizer.from_file(str(model_dir / "tokenizer.json"))
     model = PuliVulkanModel(model_dir, ctx_len=args.ctx_size, prefer_gpu=not args.cpu_vk)
     lock = threading.Lock()
+    state = {"busy": False}
 
     class Handler(http.server.BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
-        def _send_json(self, status: int, payload: dict[str, Any]) -> None:
+        def _send_json(self, status: int, payload: Any) -> None:
             body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
@@ -777,6 +919,9 @@ def cmd_serve(args: argparse.Namespace) -> int:
             path = self.path.split("?", 1)[0]
             if path in ("/health", "/healthz"):
                 self._send_json(200, {"status": "ok", "model": MODEL_ID, "backend": "puli-vulkan"})
+                return
+            if path == "/slots":
+                self._send_json(200, [{"id": 0, "is_processing": state["busy"]}])
                 return
             if path == "/v1/models":
                 self._send_json(
@@ -793,10 +938,122 @@ def cmd_serve(args: argparse.Namespace) -> int:
             length = int(self.headers.get("Content-Length", "0"))
             req = json.loads(self.rfile.read(length).decode("utf-8"))
             messages = req.get("messages") or []
+            tools = req.get("tools") or None
+            stream_mode = bool(req.get("stream", False))
             max_tokens = int(req.get("max_completion_tokens") or req.get("max_tokens") or 1024)
-            ids = render_chat_prompt(model_dir, messages, strength="low")
+            strength = args.strength
+            ids = render_chat_prompt(model_dir, messages, strength=strength, tools=tools)
+            cmpl_id = f"chatcmpl-{uuid.uuid4().hex[:12]}"
+            created = int(time.time())
+
+            if stream_mode:
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream; charset=utf-8")
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("Connection", "close")
+                self.end_headers()
+
+                def send_sse(payload: dict[str, Any]) -> None:
+                    data = f"data: {json.dumps(payload, ensure_ascii=False)}\n\n".encode("utf-8")
+                    self.wfile.write(data)
+                    self.wfile.flush()
+
+                send_sse(
+                    {
+                        "id": cmpl_id,
+                        "object": "chat.completion.chunk",
+                        "created": created,
+                        "model": MODEL_ID,
+                        "choices": [{"index": 0, "delta": {"role": "assistant"}, "finish_reason": None}],
+                    }
+                )
+                parser = _AtemStreamParser()
+                gen_tokens: list[int] = []
+                prev_text = ""
+                tool_idx = 0
+                with lock:
+                    state["busy"] = True
+                    try:
+                        for t in model.generate(ids, max_tokens=max_tokens):
+                            gen_tokens.append(t)
+                            full = tok.decode(gen_tokens, skip_special_tokens=False)
+                            piece = full[len(prev_text) :]
+                            prev_text = full
+                            if not piece:
+                                continue
+                            for kind, val in parser.feed(piece):
+                                if kind == "tool_calls":
+                                    deltas = []
+                                    for tc in val:
+                                        deltas.append({"index": tool_idx, **tc})
+                                        tool_idx += 1
+                                    send_sse(
+                                        {
+                                            "id": cmpl_id,
+                                            "object": "chat.completion.chunk",
+                                            "created": created,
+                                            "model": MODEL_ID,
+                                            "choices": [{"index": 0, "delta": {"tool_calls": deltas}, "finish_reason": None}],
+                                        }
+                                    )
+                                else:
+                                    send_sse(
+                                        {
+                                            "id": cmpl_id,
+                                            "object": "chat.completion.chunk",
+                                            "created": created,
+                                            "model": MODEL_ID,
+                                            "choices": [{"index": 0, "delta": {kind: val}, "finish_reason": None}],
+                                        }
+                                    )
+                        for kind, val in parser.flush():
+                            if kind == "tool_calls":
+                                deltas = []
+                                for tc in val:
+                                    deltas.append({"index": tool_idx, **tc})
+                                    tool_idx += 1
+                                send_sse(
+                                    {
+                                        "id": cmpl_id,
+                                        "object": "chat.completion.chunk",
+                                        "created": created,
+                                        "model": MODEL_ID,
+                                        "choices": [{"index": 0, "delta": {"tool_calls": deltas}, "finish_reason": None}],
+                                    }
+                                )
+                            else:
+                                send_sse(
+                                    {
+                                        "id": cmpl_id,
+                                        "object": "chat.completion.chunk",
+                                        "created": created,
+                                        "model": MODEL_ID,
+                                        "choices": [{"index": 0, "delta": {kind: val}, "finish_reason": None}],
+                                    }
+                                )
+                    finally:
+                        state["busy"] = False
+
+                finish_reason = "tool_calls" if parser.tool_calls else "stop"
+                send_sse(
+                    {
+                        "id": cmpl_id,
+                        "object": "chat.completion.chunk",
+                        "created": created,
+                        "model": MODEL_ID,
+                        "choices": [{"index": 0, "delta": {}, "finish_reason": finish_reason}],
+                    }
+                )
+                self.wfile.write(b"data: [DONE]\n\n")
+                self.wfile.flush()
+                return
+
             with lock:
-                gen = list(model.generate(ids, max_tokens=max_tokens))
+                state["busy"] = True
+                try:
+                    gen = list(model.generate(ids, max_tokens=max_tokens))
+                finally:
+                    state["busy"] = False
             raw = tok.decode(gen, skip_special_tokens=False)
             parsed = parse_atem_output(raw)
             msg: dict[str, Any] = {"role": "assistant", "content": parsed["content"]}
@@ -804,18 +1061,20 @@ def cmd_serve(args: argparse.Namespace) -> int:
                 msg["reasoning_content"] = parsed["reasoning_content"]
             if parsed["tool_calls"]:
                 msg["tool_calls"] = parsed["tool_calls"]
+            finish_reason = "tool_calls" if parsed["tool_calls"] else "stop"
             self._send_json(
                 200,
                 {
-                    "id": f"chatcmpl-{uuid.uuid4().hex[:12]}",
+                    "id": cmpl_id,
                     "object": "chat.completion",
-                    "created": int(time.time()),
+                    "created": created,
                     "model": MODEL_ID,
-                    "choices": [{"index": 0, "message": msg, "finish_reason": "stop"}],
+                    "choices": [{"index": 0, "message": msg, "finish_reason": finish_reason}],
                 },
             )
 
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    srv.daemon_threads = True
     print(f"[puli-local] OpenAI API listening on http://127.0.0.1:{args.port}/v1 (model={MODEL_ID})", flush=True)
     try:
         srv.serve_forever()
@@ -846,6 +1105,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p_srv = sub.add_parser("serve", help="Run OpenAI-compatible HTTP server")
     p_srv.add_argument("--port", type=int, default=DEFAULT_PORT)
+    p_srv.add_argument("--strength", choices=["low", "medium", "high", "xhigh"], default="low")
 
     args = ap.parse_args(argv)
     if args.cmd == "status":

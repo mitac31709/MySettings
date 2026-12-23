@@ -25,11 +25,13 @@ import (
 )
 
 const (
-	modelFilename = "Qwen3.5-4B-Q4_K_M.gguf"
-	modelURL      = "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/" + modelFilename
-	modelSize     = int64(2740937888)
-	modelSHA256   = "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4"
-	acpVersion    = "1.0.0"
+	modelFilename    = "Qwen3.5-4B-Q4_K_M.gguf"
+	modelURL         = "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/" + modelFilename
+	modelSize        = int64(2740937888)
+	modelSHA256      = "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4"
+	puliModelID      = "loyal-puli-30b"
+	puliModelDirName = "Loyal-Puli-30B"
+	acpVersion       = "1.0.0"
 )
 
 var (
@@ -39,8 +41,61 @@ var (
 	defaultIdleSeconds = envInt("LOCAL_LLM_IDLE_SECONDS", 600)
 	defaultCtxSize     = envInt("LOCAL_LLM_CTX_SIZE", 8192)
 	defaultModelAlias  = envStr("LOCAL_LLM_ALIAS", "qwen3.5:4b")
+	defaultModel       = envStr("LOCAL_LLM_MODEL", defaultModelAlias)
 	defaultReasoning   = envStr("LOCAL_LLM_REASONING", "off")
 )
+
+func normalizeModel(raw string) string {
+	s := strings.ToLower(strings.TrimSpace(raw))
+	switch s {
+	case "puli", "loyal-puli-30b", "loyal-puli-30b-thinking", "loyalai/loyal-puli-30b":
+		return puliModelID
+	default:
+		return defaultModelAlias
+	}
+}
+
+func isPuliModel(model string) bool {
+	return normalizeModel(model) == puliModelID
+}
+
+func puliModelDir(cacheDir string) string {
+	if custom := strings.TrimSpace(os.Getenv("PULI_MODEL_DIR")); custom != "" {
+		return expandUser(custom)
+	}
+	return filepath.Join(cacheDir, puliModelDirName)
+}
+
+func isPuliModelReady(cacheDir string) bool {
+	dir := puliModelDir(cacheDir)
+	for _, f := range []string{"config.json", "embedding.st", "head.st", "scales.st", "layer-51.st", "tokenizer.json"} {
+		st, err := os.Stat(filepath.Join(dir, f))
+		if err != nil || st.IsDir() {
+			return false
+		}
+	}
+	return true
+}
+
+func downloadPuliIfMissing(cacheDir string, quiet bool) (string, error) {
+	dir := puliModelDir(cacheDir)
+	if isPuliModelReady(cacheDir) {
+		return dir, nil
+	}
+	puliBin, err := findBinary("LOCAL_LLM_PULI_BIN", "puli-local")
+	if err != nil {
+		return "", err
+	}
+	cmd := exec.Command(puliBin, "--model-dir", dir, "download")
+	if !quiet {
+		cmd.Stdout = os.Stderr
+		cmd.Stderr = os.Stderr
+	}
+	if err := cmd.Run(); err != nil {
+		return "", fmt.Errorf("puli-local download failed: %w", err)
+	}
+	return dir, nil
+}
 
 func envInt(key string, fallback int) int {
 	v := strings.TrimSpace(os.Getenv(key))
@@ -367,6 +422,7 @@ type pidInfo struct {
 	CtxSize       int     `json:"ctx_size"`
 	Reasoning     string  `json:"reasoning"`
 	Model         string  `json:"model"`
+	ModelAlias    string  `json:"model_alias,omitempty"`
 	StartedAt     float64 `json:"started_at"`
 }
 
@@ -428,52 +484,83 @@ func runDaemon(cfg serverConfig, reasoning string) int {
 		fmt.Fprintf(os.Stderr, "cache dir error: %v\n", err)
 		return 1
 	}
-	modelPath, err := downloadModelIfMissing(cacheDir, true)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "model error: %v\n", err)
-		return 1
-	}
-	llamaBin, err := findBinary("LOCAL_LLM_LLAMA_SERVER", "llama-server")
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "%v\n", err)
-		return 1
-	}
-	threads := cfg.threads
-	if threads <= 0 {
-		threads = detectPhysicalCores()
-	}
-
+	modelAlias := normalizeModel(cfg.model)
 	logPath := filepath.Join(cacheDir, "llama-server.log")
 	touchLastUsed(cacheDir)
+
+	var modelPath string
+	var cmd *exec.Cmd
+	if isPuliModel(modelAlias) {
+		modelPath, err = downloadPuliIfMissing(cacheDir, true)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "puli model error: %v\n", err)
+			return 1
+		}
+		puliBin, err := findBinary("LOCAL_LLM_PULI_BIN", "puli-local")
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "%v\n", err)
+			return 1
+		}
+		ctxSize := cfg.ctxSize
+		if ctxSize <= 0 || ctxSize > 4096 {
+			ctxSize = 4096
+		}
+		strength := "low"
+		if reasoning == "on" {
+			strength = "medium"
+		}
+		cmd = exec.Command(
+			puliBin,
+			"--model-dir", modelPath,
+			"--ctx-size", strconv.Itoa(ctxSize),
+			"serve",
+			"--port", strconv.Itoa(cfg.port),
+			"--strength", strength,
+		)
+	} else {
+		modelPath, err = downloadModelIfMissing(cacheDir, true)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "model error: %v\n", err)
+			return 1
+		}
+		llamaBin, err := findBinary("LOCAL_LLM_LLAMA_SERVER", "llama-server")
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "%v\n", err)
+			return 1
+		}
+		threads := cfg.threads
+		if threads <= 0 {
+			threads = detectPhysicalCores()
+		}
+		cmd = exec.Command(
+			llamaBin,
+			"-m", modelPath,
+			"-c", strconv.Itoa(cfg.ctxSize),
+			"-np", "1",
+			"-t", strconv.Itoa(threads),
+			"-fa", "auto",
+			"-ctk", "q8_0",
+			"-ctv", "q8_0",
+			"--host", "127.0.0.1",
+			"--port", strconv.Itoa(cfg.port),
+			"--alias", defaultModelAlias,
+			"--jinja",
+			"--reasoning", reasoning,
+		)
+	}
 
 	llamaLog, err := os.Create(logPath)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "open log failed: %v\n", err)
 		return 1
 	}
-
-	cmd := exec.Command(
-		llamaBin,
-		"-m", modelPath,
-		"-c", strconv.Itoa(cfg.ctxSize),
-		"-np", "1",
-		"-t", strconv.Itoa(threads),
-		"-fa", "auto",
-		"-ctk", "q8_0",
-		"-ctv", "q8_0",
-		"--host", "127.0.0.1",
-		"--port", strconv.Itoa(cfg.port),
-		"--alias", defaultModelAlias,
-		"--jinja",
-		"--reasoning", reasoning,
-	)
 	cmd.Stdin = nil
 	cmd.Stdout = llamaLog
 	cmd.Stderr = llamaLog
 
 	if err := cmd.Start(); err != nil {
 		_ = llamaLog.Close()
-		fmt.Fprintf(os.Stderr, "failed to start llama-server: %v\n", err)
+		fmt.Fprintf(os.Stderr, "failed to start local server (%s): %v\n", modelAlias, err)
 		return 1
 	}
 	_ = llamaLog.Close()
@@ -485,6 +572,7 @@ func runDaemon(cfg serverConfig, reasoning string) int {
 		CtxSize:       cfg.ctxSize,
 		Reasoning:     reasoning,
 		Model:         modelPath,
+		ModelAlias:    modelAlias,
 		StartedAt:     float64(time.Now().UnixNano()) / 1e9,
 	})
 
@@ -570,6 +658,9 @@ func resolveActiveBackend(cfg serverConfig) (int, string) {
 	case "local":
 		return cfg.port, "local"
 	default:
+		if isPuliModel(cfg.model) {
+			return cfg.port, "local"
+		}
 		if !cfg.portExplicit && phonePort > 0 && isServerHealthy(phonePort, 300*time.Millisecond) {
 			return phonePort, "phone"
 		}
@@ -596,12 +687,26 @@ func ensureServer(cfg serverConfig) error {
 	if err != nil {
 		return err
 	}
+	desiredModel := normalizeModel(cfg.model)
 	if isServerHealthy(cfg.port, 600*time.Millisecond) {
 		info := readPidFile(cacheDir)
-		if cfg.reasoning != "" && info != nil && info.Reasoning != cfg.reasoning {
+		runningModel := defaultModelAlias
+		if info != nil && info.ModelAlias != "" {
+			runningModel = normalizeModel(info.ModelAlias)
+		}
+		needRestart := false
+		if info != nil && runningModel != desiredModel {
 			if !cfg.quiet {
-				fmt.Fprintf(os.Stderr, "Restarting llama-server to switch reasoning mode (%s -> %s) ...\n", info.Reasoning, cfg.reasoning)
+				fmt.Fprintf(os.Stderr, "Restarting local-llm server to switch model (%s -> %s) ...\n", runningModel, desiredModel)
 			}
+			needRestart = true
+		} else if cfg.reasoning != "" && info != nil && info.Reasoning != cfg.reasoning {
+			if !cfg.quiet {
+				fmt.Fprintf(os.Stderr, "Restarting local-llm server to switch reasoning mode (%s -> %s) ...\n", info.Reasoning, cfg.reasoning)
+			}
+			needRestart = true
+		}
+		if needRestart {
 			stopServer(cfg.port, true)
 		} else {
 			touchLastUsed(cacheDir)
@@ -613,8 +718,14 @@ func ensureServer(cfg serverConfig) error {
 	if desiredReasoning == "" {
 		desiredReasoning = defaultReasoning
 	}
-	if _, err := downloadModelIfMissing(cacheDir, cfg.quiet); err != nil {
-		return err
+	if isPuliModel(desiredModel) {
+		if _, err := downloadPuliIfMissing(cacheDir, cfg.quiet); err != nil {
+			return err
+		}
+	} else {
+		if _, err := downloadModelIfMissing(cacheDir, cfg.quiet); err != nil {
+			return err
+		}
 	}
 
 	lockFile, err := os.OpenFile(filepath.Join(cacheDir, "server.lock"), os.O_CREATE|os.O_RDWR, 0o644)
@@ -645,6 +756,7 @@ func ensureServer(cfg serverConfig) error {
 	}
 	args := []string{
 		"daemon",
+		"--model", desiredModel,
 		"--port", strconv.Itoa(cfg.port),
 		"--idle-timeout", strconv.Itoa(cfg.idleTimeout),
 		"--ctx-size", strconv.Itoa(cfg.ctxSize),
@@ -655,7 +767,11 @@ func ensureServer(cfg serverConfig) error {
 	}
 
 	if !cfg.quiet {
-		fmt.Fprintf(os.Stderr, "Starting llama-server (%s, ctx=%d, reasoning=%s) ...\n", defaultModelAlias, cfg.ctxSize, desiredReasoning)
+		backendLabel := "llama-server"
+		if isPuliModel(desiredModel) {
+			backendLabel = "puli-vulkan (iGPU)"
+		}
+		fmt.Fprintf(os.Stderr, "Starting %s (%s, ctx=%d, reasoning=%s) ...\n", backendLabel, desiredModel, cfg.ctxSize, desiredReasoning)
 	}
 
 	logFh, err := os.Create(daemonLogPath)
@@ -678,7 +794,11 @@ func ensureServer(cfg serverConfig) error {
 		doneCh <- cmd.Wait()
 	}()
 
-	deadline := time.Now().Add(90 * time.Second)
+	waitDur := 90 * time.Second
+	if isPuliModel(desiredModel) {
+		waitDur = 180 * time.Second
+	}
+	deadline := time.Now().Add(waitDur)
 	for time.Now().Before(deadline) {
 		if isServerHealthy(cfg.port, 600*time.Millisecond) {
 			touchLastUsed(cacheDir)
@@ -796,10 +916,16 @@ func statusServer(cfg serverConfig) int {
 	if phoneHealthy {
 		phoneState = "healthy"
 	}
+	selectedModel := normalizeModel(cfg.model)
+	puliState := "not downloaded"
+	if isPuliModelReady(cacheDir) {
+		puliState = "ready"
+	}
 	fmt.Printf("backend: %s (127.0.0.1:%d)\n", activeBackend, activePort)
 	fmt.Printf("phone:   %s (127.0.0.1:%d)\n", phoneState, phonePort)
 	fmt.Printf("model:   %s (%s)\n", modelPath, stateLabel)
-	fmt.Printf("alias:   %s\n", defaultModelAlias)
+	fmt.Printf("puli:    %s (%s)\n", puliModelDir(cacheDir), puliState)
+	fmt.Printf("alias:   %s\n", selectedModel)
 	fmt.Printf("webui:   http://127.0.0.1:%d/\n", activePort)
 	fmt.Printf("api:     http://127.0.0.1:%d/v1\n", activePort)
 	fmt.Printf("healthy: %s\n", healthyPy)
@@ -872,15 +998,18 @@ type sseChunk struct {
 	} `json:"choices"`
 }
 
-func streamChatCompletion(ctx context.Context, port int, messages []chatMessage, maxTokens int, temperature float64, showReasoning bool) (string, error) {
+func streamChatCompletion(ctx context.Context, port int, modelID string, messages []chatMessage, maxTokens int, temperature float64, showReasoning bool) (string, error) {
 	cacheDir, err := getCacheDir()
 	if err != nil {
 		return "", err
 	}
 	touchLastUsed(cacheDir)
 
+	if modelID == "" {
+		modelID = defaultModelAlias
+	}
 	payload := map[string]any{
-		"model":       defaultModelAlias,
+		"model":       modelID,
 		"messages":    messages,
 		"temperature": temperature,
 		"max_tokens":  maxTokens,

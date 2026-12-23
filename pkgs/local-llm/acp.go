@@ -45,6 +45,16 @@ var acpModels = []acpModelInfo{
 		Name:        "Qwen3.5-4B (Thinking)",
 		Description: "Local CPU Q4_K_M, reasoning enabled",
 	},
+	{
+		ModelID:     "loyal-puli-30b",
+		Name:        "Loyal Puli 30B (Vulkan iGPU)",
+		Description: "Local Intel iGPU Vulkan ternary 30B, low reasoning",
+	},
+	{
+		ModelID:     "loyal-puli-30b-thinking",
+		Name:        "Loyal Puli 30B (Vulkan iGPU, Thinking)",
+		Description: "Local Intel iGPU Vulkan ternary 30B, medium reasoning",
+	},
 }
 
 var acpModes = []acpModeInfo{
@@ -757,7 +767,7 @@ func (a *acpServer) streamCompletion(ctx context.Context, s *acpSession, port in
 		temp = 0.6
 	}
 	payload := map[string]any{
-		"model":       defaultModelAlias,
+		"model":       normalizeModel(s.modelID),
 		"messages":    messages,
 		"temperature": temp,
 		"max_tokens":  a.acpMaxTokens,
@@ -979,11 +989,12 @@ func (a *acpServer) runPrompt(reqID any, params map[string]any) {
 	}
 
 	ensureCfg := a.cfg
+	ensureCfg.model = normalizeModel(s.modelID)
 	ensureCfg.reasoning = s.reasoningFlag()
 	ensureCfg.quiet = true
 	activePort, _, err := ensureActiveServer(ensureCfg)
 	if err != nil {
-		a.sendError(reqID, -32603, fmt.Sprintf("Failed to start llama-server: %v", err), nil)
+		a.sendError(reqID, -32603, fmt.Sprintf("Failed to start local server (%s): %v", ensureCfg.model, err), nil)
 		return
 	}
 	if s.isCanceled() {
