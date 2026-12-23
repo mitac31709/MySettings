@@ -440,15 +440,19 @@ in
     # LazyVim plugins and treesitter parsers come from nixpkgs
     # (modules/home/core/lazy-plugins.nix). Mason stays disabled. LSP / format / search
     # CLIs stay here; nvim does not download them.
-    extraPackages = with pkgs; [
-      ripgrep
-      fd
-      lua-language-server
-      stylua
-      tinymist
-      typstyle
-      typst
-    ];
+    extraPackages =
+      (with pkgs; [
+        ripgrep
+        fd
+        lua-language-server
+        stylua
+        tinymist
+        typstyle
+        typst
+      ])
+      ++ [
+        lazyPlugins.tinymistKitty
+      ];
   };
 
   # Default terminal (Ctrl+Alt+T / Super+Return) — Nocturne Slate translucent theme.

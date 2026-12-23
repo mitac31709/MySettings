@@ -4,6 +4,8 @@
 # `install_dir/parser`, not in the plugin tree. See modules/home/core/nvim/lua/plugins/nix.lua.
 { pkgs, lib }:
 let
+  tinymistKitty = pkgs.callPackage ../../../pkgs/tinymist-kitty-nvim { };
+
   plugins = {
     "LazyVim" = pkgs.vimPlugins.LazyVim;
     "lazy.nvim" = pkgs.vimPlugins.lazy-nvim;
@@ -37,6 +39,7 @@ let
     "persistence.nvim" = pkgs.vimPlugins.persistence-nvim;
     "plenary.nvim" = pkgs.vimPlugins.plenary-nvim;
     "typst-preview.nvim" = pkgs.vimPlugins.typst-preview-nvim;
+    "tinymist-kitty.nvim" = tinymistKitty;
   };
 
   # LazyVim's default ensure_installed, plus nix and typst (this repo's docs).
@@ -79,4 +82,5 @@ in
     name = "nvim-treesitter-parsers";
     paths = treesitterGrammars.dependencies;
   };
+  inherit tinymistKitty;
 }

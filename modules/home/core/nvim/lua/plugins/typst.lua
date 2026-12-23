@@ -3,7 +3,8 @@
 --   - Auto-format on save via typstyle (LazyVim default + conform)
 --   - Auto-export PDF on save (exportPdf = "onSave")
 --   - System fonts enabled (systemFonts = true)
---   - Live browser preview via typst-preview.nvim (<leader>cp)
+--   - In-terminal live preview via tinymist-kitty.nvim (<leader>cp, Kitty graphics / Ghostty)
+--   - Optional browser preview fallback via typst-preview.nvim (<leader>cB)
 return {
   {
     "neovim/nvim-lspconfig",
@@ -24,6 +25,47 @@ return {
             systemFonts = true,
           },
         },
+      },
+    },
+  },
+
+  {
+    "Y-jiji/tinymist-kitty.nvim",
+    ft = "typst",
+    cmd = {
+      "TypstTermPreview",
+      "TypstTermPreviewStop",
+      "TypstTermPreviewToggle",
+      "TypstTermPreviewUpdate",
+    },
+    keys = {
+      {
+        "<leader>cp",
+        ft = "typst",
+        "<cmd>TypstTermPreviewToggle<cr>",
+        desc = "Toggle Typst Terminal Preview",
+      },
+    },
+    opts = {
+      binary = "typst-term-preview",
+      auto_start = false,
+      dpi = 96,
+      fit_mode = "width",
+    },
+    config = function(_, opts)
+      require("typst_term_preview").setup(opts)
+    end,
+  },
+
+  {
+    "chomosuke/typst-preview.nvim",
+    keys = {
+      { "<leader>cp", false },
+      {
+        "<leader>cB",
+        ft = "typst",
+        "<cmd>TypstPreviewToggle<cr>",
+        desc = "Toggle Typst Browser Preview",
       },
     },
   },
