@@ -21,5 +21,6 @@ in
     whatpulse = feature "WhatPulse app (Home Manager).";
     jquake = feature "JQuake earthquake early-warning app and its user service.";
     localLlm = feature "On-demand llama.cpp server manager (local-llm) and its user services.";
+    autoUpgrade = feature "Daily background flake-update + nixos-rebuild boot on AC power.";
   };
 }

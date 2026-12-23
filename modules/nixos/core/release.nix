@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "hermes-gmktek-only" ];
+  system.nixos.tags = [ "autoupgrade-podman-prune" ];
 }

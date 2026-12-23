@@ -427,6 +427,94 @@ in
     flake = machine.repoPath;
   };
 
+  # Daily background upgrade on AC power: run `flake-update` as `mitac`,
+  # commit clean updates locally (no push), then `nixos-rebuild boot` so the
+  # new generation activates on the next reboot with an exact commit revision.
+  # If the build fails, roll back the auto-commit so the tree stays clean.
+  systemd.services.my-settings-auto-upgrade = lib.mkIf config.mitac.features.autoUpgrade {
+    description = "Daily flake-update + nixos-rebuild boot for MySettings";
+    after = [ "network-online.target" ];
+    wants = [ "network-online.target" ];
+    unitConfig.ConditionACPower = true;
+    path = with pkgs; [
+      config.system.build.nixos-rebuild
+      coreutils
+      git
+      nix
+      util-linux
+    ];
+    serviceConfig = {
+      Type = "oneshot";
+      Nice = 19;
+      IOSchedulingClass = "idle";
+      ExecStart = pkgs.writeShellScript "my-settings-auto-upgrade" ''
+        set -euo pipefail
+        repo=${lib.escapeShellArg machine.repoPath}
+        host=${lib.escapeShellArg flakeTarget}
+        flake_update=${lib.escapeShellArg (lib.getExe config.home-manager.users.mitac.mitac.scripts.flakeUpdate)}
+        hiragino_dir=${lib.escapeShellArg machine.hiraginoDir}
+        lolifox_archive=${lib.escapeShellArg machine.lolifoxArchive}
+
+        if [ ! -d "$repo/.git" ]; then
+          echo "auto-upgrade: repo not found at $repo; skipping"
+          exit 0
+        fi
+
+        as_mitac() {
+          runuser -u mitac -- env HOME=/home/mitac USER=mitac "$@"
+        }
+
+        branch="$(as_mitac git -C "$repo" branch --show-current)"
+        if [ "$branch" != "main" ]; then
+          echo "auto-upgrade: checkout is on '$branch' (expected main); skipping"
+          exit 0
+        fi
+
+        if ! as_mitac git -C "$repo" diff --quiet || ! as_mitac git -C "$repo" diff --cached --quiet; then
+          echo "auto-upgrade: working tree has uncommitted changes; skipping"
+          exit 0
+        fi
+
+        # Run flake-update non-interactively as mitac (preserves ownership and GH token access).
+        if ! as_mitac "$flake_update" < /dev/null; then
+          echo "auto-upgrade: flake-update failed; restoring partial edits" >&2
+          as_mitac git -C "$repo" checkout -- flake.nix flake.lock pkgs/ || true
+          exit 1
+        fi
+
+        created_commit=0
+        if ! as_mitac git -C "$repo" diff --quiet -- flake.nix flake.lock pkgs/; then
+          as_mitac git -C "$repo" add -- flake.nix flake.lock pkgs/
+          as_mitac git -C "$repo" commit -m "chore(flake): auto-update"
+          created_commit=1
+        fi
+
+        rebuild_args=(boot --flake "''${repo}#''${host}" --no-write-lock-file)
+        if [ -d "$hiragino_dir" ] || [ -f "$lolifox_archive" ]; then
+          rebuild_args+=(--impure)
+        fi
+
+        if ! nixos-rebuild "''${rebuild_args[@]}"; then
+          if [ "$created_commit" -eq 1 ]; then
+            echo "auto-upgrade: nixos-rebuild boot failed; reverting auto-commit" >&2
+            as_mitac git -C "$repo" reset --hard HEAD~1
+          fi
+          exit 1
+        fi
+      '';
+    };
+  };
+
+  systemd.timers.my-settings-auto-upgrade = lib.mkIf config.mitac.features.autoUpgrade {
+    description = "Daily timer for MySettings flake-update + nixos-rebuild boot";
+    wantedBy = [ "timers.target" ];
+    timerConfig = {
+      OnCalendar = "daily";
+      RandomizedDelaySec = "45min";
+      Persistent = true;
+    };
+  };
+
   users.users.mitac = {
     isNormalUser = true;
     description = "mitac";
@@ -718,6 +806,11 @@ in
     enable = true;
     # Enable container DNS on user-defined networks (required for podman-compose).
     defaultNetwork.settings.dns_enabled = true;
+    # Prune unused images/containers/networks weekly so container state doesn't accumulate.
+    autoPrune = {
+      enable = true;
+      dates = "weekly";
+    };
   };
 
   # LocalSend (LAN file transfer); opens TCP/UDP 53317 by default.
