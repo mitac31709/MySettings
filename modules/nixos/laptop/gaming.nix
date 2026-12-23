@@ -4,7 +4,7 @@
 # - Gamescope: AMD FSR 1.0 upscaling (720p/540p -> 1080p) + frame pacing for iGPU
 # - MangoHud & Vulkan tools: live FPS / frametime / thermal diagnostics
 # - PAM limits: raise memlock/nice/rtprio so Wine/Proton/DXVK/GameMode never hit 8 MiB cap
-# - Gamepad udev rules: hardware.steam-hardware for DualSense/Switch Pro/Xbox/etc.
+# - Steam: standalone Steam client (`programs.steam.enable`, FHS + gamepad udev rules)
 # - USB SSD I/O tuning: cap read_ahead_kb to 256 KB and use `none` scheduler on `/mnt/games`
 { lib, pkgs, ... }:
 
@@ -43,8 +43,8 @@ let
   '';
 in
 {
-  # Keep gamepad udev rules without installing the standalone Steam client.
-  hardware.steam-hardware.enable = true;
+  # Standalone Steam client (32-bit libs, FHS, `steam://` handler, and steam-hardware udev rules).
+  programs.steam.enable = true;
 
   programs.gamemode = {
     enable = true;

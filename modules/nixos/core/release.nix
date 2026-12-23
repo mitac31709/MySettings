@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "colab-loyal-puli-30b" ];
+  system.nixos.tags = [ "restore-steam" ];
 }

@@ -352,6 +352,7 @@ flake-update          # 一括チェック & 更新 → rebuild 確認
 - **ChatGPT** — 公式 Linux デスクトップ（Codex 含む、nixpkgs `chatgpt`）。アプリメニュー / `chatgpt`
 - **Node.js / pnpm** — `node` / `npm` / `pnpm`（グローバル npm は `~/.local/share/npm-global`）
 - **Parsec** — `parsec-bin`（Intel VA-API / `intel-media-driver` でハードウェアエンコード）。ホテル等で `-6023/-11010` になるときは Tailscale 経由（下記）
+- **Steam** — `programs.steam.enable`（直接起動・`steam://` ハンドラ対応）
 - **Lutris** — ゲーム一元管理ランチャー（Steam / GOG / Epic / Amazon / Wine・Proton / エミュレータ対応、`home.packages`、FHS 内に Wine Staging / Winetricks / GameMode / Gamescope / MangoHud / umu-launcher を同梱）
 - **KVM / QEMU (`virt-manager`)** — `virtualisation.libvirtd`（`qemu_kvm`・UEFI/OVMF・`swtpm`・`virtiofsd`）＋ `programs.virt-manager` ＋ `virtualisation.spiceUSBRedirection`（`mitac` を `libvirtd`・`kvm` グループへ追加）
 - **ActivityWatch** — `modules/home/apps/activitywatch.nix` で `aw-server`（Web UI: `http://127.0.0.1:5600`）と Hyprland 向け Wayland watcher（`awatcher`、`graphical-session.target` 起動）を常駐。vaio では `modules/home/apps/dosei-aw.nix` が 15 分ごとに YouTube / X の利用区間だけを `~/dosei-aw/out/YYYY-MM-DD.json` へ書き出し、Syncthing（sendonly、folder id `dosei-aw-vaio`）で gmktek へ送る
