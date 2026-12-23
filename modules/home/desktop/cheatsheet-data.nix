@@ -729,21 +729,9 @@
   }
   {
     section = "開発";
-    label = "Hermes";
-    run = "hermes";
-    mode = "term";
-  }
-  {
-    section = "開発";
-    label = "Hermes 初回セットアップ";
-    run = "hermes setup";
-    mode = "term";
-  }
-  {
-    section = "開発";
-    label = "Hermes ACP 確認";
-    run = "hermes acp --check";
-    mode = "term";
+    label = "Hermes Desktop (GMKTek)";
+    run = "hermes-desktop";
+    mode = "exec";
   }
   {
     section = "開発";

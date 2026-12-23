@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "fix-battery-alert-startup" ];
+  system.nixos.tags = [ "hermes-gmktek-only" ];
 }

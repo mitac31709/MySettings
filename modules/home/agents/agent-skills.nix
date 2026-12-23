@@ -1,7 +1,7 @@
 # Declarative AI agent skills & Ponytail plugin configuration.
 # Sources are pinned via flake inputs (updated together by `flake-update`) and
 # fanned out to ~/.agents/skills, Claude Code, Codex, OpenCode, Cursor,
-# Antigravity CLI / T3 Code, and Hermes Agent.
+# and Antigravity CLI / T3 Code.
 {
   inputs,
   lib,
@@ -76,7 +76,6 @@ let
     ".agents/skills"
     ".config/claude/skills"
     ".gemini/config/skills"
-    ".local/share/hermes/skills"
   ];
 
   skillFiles = lib.foldl' (
@@ -106,7 +105,6 @@ let
   });
 
   managedDirs = (lib.concatMap (dir: map (name: "${dir}/${name}") skillNames) skillTargetDirs) ++ [
-    ".local/share/hermes/plugins/ponytail"
     ".gemini/config/plugins/ponytail"
   ];
 
@@ -128,7 +126,6 @@ let
       xdg_data="''${XDG_DATA_HOME:-$HOME/.local/share}"
       claude_dir="''${CLAUDE_CONFIG_DIR:-$xdg_config/claude}"
       codex_dir="''${CODEX_HOME:-$xdg_config/codex}"
-      hermes_dir="''${HERMES_HOME:-$xdg_data/hermes}"
       t3_home="''${T3CODE_HOME:-$xdg_data/t3}"
 
       atomic_write_stdin() {
@@ -274,40 +271,7 @@ let
       }
       sync_codex_config
 
-      # 5. Hermes Agent ($HERMES_HOME/config.yaml)
-      sync_hermes_config() {
-        local path="$hermes_dir/config.yaml"
-        if [[ -L "$path" || ! -d "$hermes_dir" ]]; then
-          return 0
-        fi
-        local data='{}'
-        if [[ -f "$path" && -s "$path" ]]; then
-          data="$(yq -o json '.' "$path")"
-          if ! jq -e 'type == "object" or type == "null"' <<<"$data" >/dev/null; then
-            return 0
-          fi
-          data="$(jq -c '. // {}' <<<"$data")"
-        fi
-        if jq -e '(.plugins | type == "object") and ((.plugins.enabled // []) | type == "array") and ((.plugins.enabled // []) | index("ponytail") != null)' <<<"$data" >/dev/null; then
-          return 0
-        fi
-        if [[ ! -f "$path" ]] || ! grep -qE '^plugins[[:space:]]*:' "$path"; then
-          {
-            if [[ -f "$path" && -s "$path" ]]; then
-              awk '{ lines[NR] = $0 } END { last = NR; while (last > 0 && lines[last] == "") last--; for (i = 1; i <= last; i++) print lines[i] }' "$path"
-            fi
-            printf 'plugins:\n  enabled:\n    - ponytail\n'
-          } | atomic_write_stdin "$path"
-        else
-          yq '
-            .plugins = ((.plugins | select(tag == "!!map")) // {})
-            | .plugins.enabled = ((.plugins.enabled // []) + ["ponytail"])
-          ' "$path" | atomic_write_stdin "$path"
-        fi
-      }
-      sync_hermes_config
-
-      # 6. T3 Code Antigravity provider skills & global rule ($T3CODE_HOME/userdata/providers/antigravity/*/config)
+      # 5. T3 Code Antigravity provider skills & global rule ($T3CODE_HOME/userdata/providers/antigravity/*/config)
       sync_t3_antigravity_skills() {
         local -a roots=("$t3_home")
         if [[ "$HOME/.t3" != "$t3_home" ]]; then
@@ -357,11 +321,7 @@ in
       skillFiles
       // globalRuleFiles
       // {
-        # Hermes Agent & Antigravity CLI native plugin directories from the pinned flake input.
-        ".local/share/hermes/plugins/ponytail" = {
-          source = inputs.ponytail;
-          force = true;
-        };
+        # Antigravity CLI native plugin directory from the pinned flake input.
         ".gemini/config/plugins/ponytail" = {
           source = inputs.ponytail;
           force = true;

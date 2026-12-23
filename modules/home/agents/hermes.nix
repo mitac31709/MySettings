@@ -1,5 +1,5 @@
-# Hermes Agent CLI + Desktop (Nous Research).
-# State lives in ~/.local/share/hermes; Desktop defaults to GMKTek over SSH.
+# Hermes Desktop client only (Nous Research); local Hermes Agent CLI/ACP/gateway are disabled.
+# Connects to the GMKTek server over SSH; Desktop registry lives in ~/.local/share/hermes.
 {
   config,
   inputs,
@@ -24,16 +24,11 @@ in
   imports = [ inputs.hermes-agent.homeManagerModules.default ];
 
   programs.hermes-agent = {
-    enable = true;
+    enable = false;
     desktop.enable = true;
   };
 
   services.hermes-agent.hermesHome = hermesHome;
-  # Export HERMES_HOME to systemd --user / GUI apps (e.g. T3 Code launching `hermes acp`).
-  systemd.user.sessionVariables.HERMES_HOME = config.services.hermes-agent.hermesHome;
-
-  # ACP extra so `hermes acp` / `hermes-acp` work with T3 Code.
-  services.hermes-agent.extraDependencyGroups = [ "acp" ];
 
   # Ensure Hermes Desktop's saved-gateways registry includes GMKTek (SSH via id_wsl_builder)
   # and sets it as primary when no remote primary is configured yet.
