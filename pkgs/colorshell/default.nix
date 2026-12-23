@@ -91,7 +91,7 @@ baseColorshell.overrideAttrs (old: {
     substituteInPlace src/windows.ts \
       --replace-fail \
         'import { Bar } from "./window/bar";' \
-        $'import { Bar } from "./window/bar";\nimport { SideBar } from "./window/side-bar";\nimport { BatteryAlertBanner } from "./window/battery-alert";' \
+        $'import { Bar } from "./window/bar";\nimport { SideBar } from "./window/side-bar";\nimport { BatteryAlertBanner, initBatteryAlert } from "./window/battery-alert";' \
       --replace-fail \
         'import { OSD } from "./window/osd";' \
         $'import { OSD } from "./window/osd";\nimport { AgentRunCard } from "./window/agent-run";' \
@@ -103,7 +103,7 @@ baseColorshell.overrideAttrs (old: {
         $'"osd": OSD,\n    "agent-run": AgentRunCard,' \
       --replace-fail \
         $'    if(!Windows.getDefault().isOpen("bar"))\n        Windows.getDefault().open("bar");' \
-        $'    if(!Windows.getDefault().isOpen("bar"))\n        Windows.getDefault().open("bar");\n\n    if(!Windows.getDefault().isOpen("side-bar"))\n        Windows.getDefault().open("side-bar");\n\n    if(!Windows.getDefault().isOpen("battery-alert"))\n        Windows.getDefault().open("battery-alert");'
+        $'    if(!Windows.getDefault().isOpen("bar"))\n        Windows.getDefault().open("bar");\n\n    if(!Windows.getDefault().isOpen("side-bar"))\n        Windows.getDefault().open("side-bar");\n\n    initBatteryAlert();'
 
     substituteInPlace src/window/bar/widgets/Tray.tsx \
       --replace-fail \

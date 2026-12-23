@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "nvim-typst-preview" ];
+  system.nixos.tags = [ "fix-battery-alert-startup" ];
 }

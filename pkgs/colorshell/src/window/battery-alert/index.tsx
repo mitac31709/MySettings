@@ -1,12 +1,40 @@
 import { Astal, Gtk } from "ags/gtk4";
 import GLib from "gi://GLib?version=2.0";
 import Windows from "..";
+import { createSubscription } from "../../modules/utils";
 import {
     dismissBatteryBanner,
     isBatteryBannerDismissed,
     onBannerDismissChange,
     sysfsBattery,
 } from "../../modules/sysfs-battery";
+
+let batteryAlertInitialized = false;
+
+function syncBatteryAlertWindow(): void {
+    const b = sysfsBattery.peek();
+    const shouldOpen = b.bannerVisible && !isBatteryBannerDismissed();
+    const windows = Windows.getDefault();
+
+    if (shouldOpen) {
+        if (!windows.isOpen("battery-alert")) {
+            windows.open("battery-alert");
+        }
+    } else if (windows.isOpen("battery-alert")) {
+        windows.close("battery-alert");
+    }
+}
+
+export function initBatteryAlert(): void {
+    if (batteryAlertInitialized) {
+        return;
+    }
+    batteryAlertInitialized = true;
+
+    syncBatteryAlertWindow();
+    createSubscription(sysfsBattery, syncBatteryAlertWindow);
+    onBannerDismissChange(syncBatteryAlertWindow);
+}
 
 export const BatteryAlertBanner = Windows.forMonitors(() => {
     return (
@@ -18,17 +46,6 @@ export const BatteryAlertBanner = Windows.forMonitors(() => {
             exclusivity={Astal.Exclusivity.IGNORE}
             marginTop={48}
             canFocus={false}
-            visible={sysfsBattery((b) => b.bannerVisible)}
-            $={(win) => {
-                const syncVisibility = () => {
-                    const b = sysfsBattery.peek();
-                    win.visible = b.bannerVisible && !isBatteryBannerDismissed();
-                };
-                const unsubDismiss = onBannerDismissChange(syncVisibility);
-                win.connect("destroy", () => {
-                    unsubDismiss();
-                });
-            }}
         >
             <Gtk.Box
                 class={sysfsBattery((b) => `battery-alert-banner ${b.alertLevel}`)}
