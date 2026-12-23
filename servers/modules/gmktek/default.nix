@@ -61,7 +61,10 @@ in
     uid = 1000;
     extraGroups = [ "docker" ];
     openssh.authorizedKeys = {
-      keyFiles = [ ../../secrets/id-wsl-builder.pub ];
+      keyFiles = [
+        ../../secrets/id-wsl-builder.pub
+        ../../secrets/vaio-id-ed25519.pub
+      ];
       keys = [
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINA+Viz0A1SfEl0MwqyLjLicGL+8tTGntansBGu/K8RX grokbot-box"
         "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGPC4hGzSF3S6BzLUPeHAO5TGPR3xRWefQpgpmrUYL9J"
