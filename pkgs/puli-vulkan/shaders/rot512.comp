@@ -1,0 +1,71 @@
+#version 450
+
+// Sign/scale flip + 512-point normalized Walsh-Hadamard transform.
+// Matches codec.py rot(x * d) and puli_mlx.py HK kernel.
+// Dispatch: (tokens * (K / 512), 1, 1), local_size_x = 64.
+
+layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
+
+layout(std430, binding = 0) readonly buffer InX { float X[]; };
+layout(std430, binding = 1) readonly buffer InD { float D[]; };
+layout(std430, binding = 2) writeonly buffer OutY { float Y[]; };
+
+layout(push_constant) uniform Params {
+    uint K;
+} params;
+
+shared float z[512];
+
+#define R8 \
+    for (uint h = 4u; h > 0u; h >>= 1u) { \
+        for (uint k = 0u; k < 8u; k++) { \
+            if ((k & h) == 0u) { \
+                float p = v[k]; \
+                float q = v[k + h]; \
+                v[k] = p + q; \
+                v[k + h] = p - q; \
+            } \
+        } \
+    }
+
+void main() {
+    uint i = gl_LocalInvocationID.x;
+    uint blk = gl_WorkGroupID.x;
+    uint blocks_per_tok = params.K >> 9u;
+    uint tok = blk / blocks_per_tok;
+    uint b = blk % blocks_per_tok;
+    uint x_base = tok * params.K + (b << 9u);
+    uint d_base = b << 9u;
+
+    float v[8];
+    for (uint k = 0u; k < 8u; k++) {
+        uint idx = i + (k << 6u);
+        v[k] = X[x_base + idx] * D[d_base + idx];
+    }
+    R8
+    for (uint k = 0u; k < 8u; k++) {
+        z[i + (k << 6u)] = v[k];
+    }
+    barrier();
+
+    uint o = ((i >> 3u) << 6u) + (i & 7u);
+    for (uint k = 0u; k < 8u; k++) {
+        v[k] = z[o + (k << 3u)];
+    }
+    R8
+    for (uint k = 0u; k < 8u; k++) {
+        z[o + (k << 3u)] = v[k];
+    }
+    barrier();
+
+    uint row8 = i << 3u;
+    for (uint k = 0u; k < 8u; k++) {
+        v[k] = z[row8 + k];
+    }
+    R8
+    const float INV_SQRT_512 = 0.044194173824159216;
+    uint y_base = blk << 9u;
+    for (uint k = 0u; k < 8u; k++) {
+        Y[y_base + row8 + k] = v[k] * INV_SQRT_512;
+    }
+}

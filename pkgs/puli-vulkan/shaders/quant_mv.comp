@@ -1,0 +1,97 @@
+#version 450
+#extension GL_KHR_shader_subgroup_basic : require
+#extension GL_KHR_shader_subgroup_arithmetic : require
+#extension GL_EXT_shader_8bit_storage : require
+#extension GL_EXT_shader_16bit_storage : require
+#extension GL_EXT_shader_explicit_arithmetic_types_int8 : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+
+// 4-bit (lm_head) and signed 8-bit (protected v_proj) group-64 matrix multiply.
+// - bits == 4: 2 weights per uint8 (low nibble = even, high nibble = odd),
+//              w = (float(nibble) - 7.5) * float(S[row, col/64])
+// - bits == 8: 1 weight per int8 (stored as uint8 bit pattern),
+//              w = float(int8_t(byte)) * float(S[row, col/64])
+// Dispatch: (M, 1, 1) with local_size_x = 32.
+
+layout(local_size_x = 32, local_size_y = 1, local_size_z = 1) in;
+
+layout(std430, binding = 0) readonly buffer InX { vec4 X[]; };
+layout(std430, binding = 1) readonly buffer InQ { uint8_t Q[]; };
+layout(std430, binding = 2) readonly buffer InS { float16_t S[]; };
+layout(std430, binding = 3) writeonly buffer OutY { float Y[]; };
+
+layout(push_constant) uniform Params {
+    uint M;
+    uint K;
+    uint W;    // batch tokens (1..8)
+    uint bits; // 4 or 8
+} params;
+
+shared float sbuf[32];
+
+void main() {
+    uint row = gl_WorkGroupID.x;
+    if (row >= params.M) return;
+
+    uint lane = gl_LocalInvocationID.x;
+    uint k4  = params.K >> 2u;  // K / 4 (in vec4 units)
+    uint k64 = params.K >> 6u;  // K / 64 (scale groups)
+
+    float acc[8];
+    for (uint t = 0u; t < 8u; t++) {
+        acc[t] = 0.0;
+    }
+
+    if (params.bits == 4u) {
+        uint q_row = row * (params.K >> 1u);
+        uint s_row = row * k64;
+        // Each step processes 4 weights = 2 bytes = 1 vec4 of X.
+        for (uint g = lane; g < k4; g += 32u) {
+            uint b0 = uint(Q[q_row + (g << 1u) + 0u]);
+            uint b1 = uint(Q[q_row + (g << 1u) + 1u]);
+            vec4 w = vec4(
+                float(b0 & 15u) - 7.5,
+                float(b0 >> 4u) - 7.5,
+                float(b1 & 15u) - 7.5,
+                float(b1 >> 4u) - 7.5
+            );
+            float sc = float(S[s_row + (g >> 4u)]);
+            for (uint t = 0u; t < params.W; t++) {
+                acc[t] += dot(w, X[t * k4 + g]) * sc;
+            }
+        }
+    } else {
+        uint q_row = row * params.K;
+        uint s_row = row * k64;
+        // Each step processes 4 weights = 4 signed int8 bytes = 1 vec4 of X.
+        for (uint g = lane; g < k4; g += 32u) {
+            uint base = q_row + (g << 2u);
+            vec4 w = vec4(
+                float(int(int8_t(Q[base + 0u]))),
+                float(int(int8_t(Q[base + 1u]))),
+                float(int(int8_t(Q[base + 2u]))),
+                float(int(int8_t(Q[base + 3u])))
+            );
+            float sc = float(S[s_row + (g >> 4u)]);
+            for (uint t = 0u; t < params.W; t++) {
+                acc[t] += dot(w, X[t * k4 + g]) * sc;
+            }
+        }
+    }
+
+    for (uint t = 0u; t < params.W; t++) {
+        float sg = subgroupAdd(acc[t]);
+        if (gl_SubgroupInvocationID == 0u) {
+            sbuf[gl_SubgroupID] = sg;
+        }
+        barrier();
+        if (lane == 0u) {
+            float total = 0.0;
+            for (uint i = 0u; i < gl_NumSubgroups; i++) {
+                total += sbuf[i];
+            }
+            Y[t * params.M + row] = total;
+        }
+        barrier();
+    }
+}

@@ -23,11 +23,19 @@ let
       exec ${lib.getExe pkgs.local-llm} "$@"
     '';
   };
+  puliLocal = pkgs.writeShellApplication {
+    name = "puli-local";
+    text = ''
+      export SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt
+      exec ${lib.getExe pkgs.puli-vulkan} "$@"
+    '';
+  };
 in
 lib.mkIf osConfig.mitac.features.localLlm {
   home.packages = [
     pkgs.llama-cpp
     localLlm
+    puliLocal
   ];
 
   xdg.dataFile."applications/local-llm.desktop".text = ''

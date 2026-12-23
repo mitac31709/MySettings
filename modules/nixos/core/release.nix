@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "restore-steam" ];
+  system.nixos.tags = [ "puli-vulkan-igpu" ];
 }

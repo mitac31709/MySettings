@@ -71,6 +71,8 @@ final: prev: {
   vivaldi-extensions-repair = final.callPackage ../pkgs/vivaldi-extensions-repair { };
   # On-demand llama.cpp server manager, CLI, and T3 Code ACP stdio server.
   local-llm = final.callPackage ../pkgs/local-llm { };
+  # Local Intel iGPU / Vulkan Compute runner for Loyal Puli 30B (`puli-local`).
+  puli-vulkan = final.callPackage ../pkgs/puli-vulkan { };
   # On-demand Google Colab Inkling 2 Mini OpenAI-compatible proxy and CLI.
   colab-inkling = final.callPackage ../pkgs/colab-inkling { };
   # API-based povo Data Oasis and data management client (local Web UI + CLI).

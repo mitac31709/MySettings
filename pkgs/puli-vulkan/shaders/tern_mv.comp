@@ -1,0 +1,147 @@
+#version 450
+#extension GL_KHR_shader_subgroup_basic : require
+#extension GL_KHR_shader_subgroup_arithmetic : require
+#extension GL_EXT_shader_8bit_storage : require
+#extension GL_EXT_shader_16bit_storage : require
+#extension GL_EXT_shader_explicit_arithmetic_types_int8 : require
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+
+// Ternary 2-bit packed matrix-vector / small-batch matrix multiply.
+// Processes ROWS=4 output rows per workgroup to reuse X loads in registers.
+// Dispatch: ((M + 3) / 4, 1, 1) with local_size_x = 32.
+
+layout(local_size_x = 32, local_size_y = 1, local_size_z = 1) in;
+
+layout(std430, binding = 0) readonly buffer InX { vec4 X[]; };
+layout(std430, binding = 1) readonly buffer InQ { uint Q[]; };
+layout(std430, binding = 2) readonly buffer InG { uint8_t G[]; };
+layout(std430, binding = 3) readonly buffer InS { float16_t S[]; };
+layout(std430, binding = 4) writeonly buffer OutY { float Y[]; };
+
+layout(push_constant) uniform Params {
+    uint M;
+    uint K;
+    uint W; // batch tokens (1..8)
+} params;
+
+const float GAIN_LUT[4] = float[4](0.62, 0.86, 1.12, 1.48);
+shared float sbuf[32];
+
+float dot16_tern(uint w, vec4 x0, vec4 x1, vec4 x2, vec4 x3) {
+    vec4 w0 = vec4(
+        float((w >>  0u) & 3u) - 1.0,
+        float((w >>  2u) & 3u) - 1.0,
+        float((w >>  4u) & 3u) - 1.0,
+        float((w >>  6u) & 3u) - 1.0
+    );
+    vec4 w1 = vec4(
+        float((w >>  8u) & 3u) - 1.0,
+        float((w >> 10u) & 3u) - 1.0,
+        float((w >> 12u) & 3u) - 1.0,
+        float((w >> 14u) & 3u) - 1.0
+    );
+    vec4 w2 = vec4(
+        float((w >> 16u) & 3u) - 1.0,
+        float((w >> 18u) & 3u) - 1.0,
+        float((w >> 20u) & 3u) - 1.0,
+        float((w >> 22u) & 3u) - 1.0
+    );
+    vec4 w3 = vec4(
+        float((w >> 24u) & 3u) - 1.0,
+        float((w >> 26u) & 3u) - 1.0,
+        float((w >> 28u) & 3u) - 1.0,
+        float((w >> 30u) & 3u) - 1.0
+    );
+    return dot(w0, x0) + dot(w1, x1) + dot(w2, x2) + dot(w3, x3);
+}
+
+void main() {
+    uint first = gl_WorkGroupID.x * 4u;
+    if (first >= params.M) return;
+
+    uint lane = gl_LocalInvocationID.x;
+    uint k16  = params.K >> 4u;
+    uint k4   = params.K >> 2u;
+    uint k64  = params.K >> 6u;
+    uint k128 = params.K >> 7u;
+
+    // Fast path for single-token decode (W == 1): 4 rows share X loads.
+    if (params.W == 1u) {
+        float acc0 = 0.0, acc1 = 0.0, acc2 = 0.0, acc3 = 0.0;
+        uint r0 = first;
+        uint r1 = min(first + 1u, params.M - 1u);
+        uint r2 = min(first + 2u, params.M - 1u);
+        uint r3 = min(first + 3u, params.M - 1u);
+
+        for (uint c = lane; c < k16; c += 32u) {
+            uint xb = c << 2u;
+            vec4 x0 = X[xb + 0u];
+            vec4 x1 = X[xb + 1u];
+            vec4 x2 = X[xb + 2u];
+            vec4 x3 = X[xb + 3u];
+            uint gcol = c >> 2u;
+            uint gsh  = (c & 3u) << 1u;
+            uint scol = c >> 3u;
+
+            float f0 = GAIN_LUT[(uint(G[r0 * k64 + gcol]) >> gsh) & 3u] * float(S[r0 * k128 + scol]);
+            acc0 += dot16_tern(Q[r0 * k16 + c], x0, x1, x2, x3) * f0;
+
+            float f1 = GAIN_LUT[(uint(G[r1 * k64 + gcol]) >> gsh) & 3u] * float(S[r1 * k128 + scol]);
+            acc1 += dot16_tern(Q[r1 * k16 + c], x0, x1, x2, x3) * f1;
+
+            float f2 = GAIN_LUT[(uint(G[r2 * k64 + gcol]) >> gsh) & 3u] * float(S[r2 * k128 + scol]);
+            acc2 += dot16_tern(Q[r2 * k16 + c], x0, x1, x2, x3) * f2;
+
+            float f3 = GAIN_LUT[(uint(G[r3 * k64 + gcol]) >> gsh) & 3u] * float(S[r3 * k128 + scol]);
+            acc3 += dot16_tern(Q[r3 * k16 + c], x0, x1, x2, x3) * f3;
+        }
+
+        float vals[4] = float[4](acc0, acc1, acc2, acc3);
+        for (uint i = 0u; i < 4u; i++) {
+            float sg = subgroupAdd(vals[i]);
+            if (gl_SubgroupInvocationID == 0u) sbuf[gl_SubgroupID] = sg;
+            barrier();
+            if (lane == 0u && first + i < params.M) {
+                float total = 0.0;
+                for (uint s = 0u; s < gl_NumSubgroups; s++) total += sbuf[s];
+                Y[first + i] = total;
+            }
+            barrier();
+        }
+        return;
+    }
+
+    // Multi-token prefill path (W in 2..8): loop over the 4 rows.
+    for (uint i = 0u; i < 4u; i++) {
+        uint row = first + i;
+        if (row >= params.M) break;
+        uint q_row = row * k16;
+        uint g_row = row * k64;
+        uint s_row = row * k128;
+
+        float acc[8];
+        for (uint t = 0u; t < 8u; t++) acc[t] = 0.0;
+
+        for (uint c = lane; c < k16; c += 32u) {
+            uint w = Q[q_row + c];
+            uint gbyte = uint(G[g_row + (c >> 2u)]);
+            float factor = GAIN_LUT[(gbyte >> ((c & 3u) << 1u)) & 3u] * float(S[s_row + (c >> 3u)]);
+            uint x_off = c << 2u;
+            for (uint t = 0u; t < params.W; t++) {
+                uint xb = t * k4 + x_off;
+                acc[t] += dot16_tern(w, X[xb + 0u], X[xb + 1u], X[xb + 2u], X[xb + 3u]) * factor;
+            }
+        }
+        for (uint t = 0u; t < params.W; t++) {
+            float sg = subgroupAdd(acc[t]);
+            if (gl_SubgroupInvocationID == 0u) sbuf[gl_SubgroupID] = sg;
+            barrier();
+            if (lane == 0u) {
+                float total = 0.0;
+                for (uint s = 0u; s < gl_NumSubgroups; s++) total += sbuf[s];
+                Y[t * params.M + row] = total;
+            }
+            barrier();
+        }
+    }
+}
