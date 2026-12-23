@@ -7,14 +7,14 @@ alwaysApply: true
 
 ## やらないこと（通常禁止）
 
-- `nix eval .#nixosConfigurations.mitac.options…`
+- `nix eval .#nixosConfigurations.chromebook.options…`（`vaio` / 旧別名 `mitac` も同様）
 - 特に `options.home-manager.users`（および末尾 `.` での属性探索）— オプション木全体の評価で極端に重い
 
 ## 代わりにやること
 
 - **解決後の値**が欲しい: 狭い `config.…` だけ eval する  
-  例: `nix eval .#nixosConfigurations.mitac.config.networking.hostName`  
-  例: `nix eval .#nixosConfigurations.mitac.config.home-manager.users.mitac.programs.yazi.enable`
+  例: `nix eval .#nixosConfigurations.chromebook.config.networking.hostName`  
+  例: `nix eval .#nixosConfigurations.vaio.config.home-manager.users.mitac.programs.yazi.enable`
 - **オプション定義**（型・説明・デフォルト）が欲しい: `nix eval` せず、flake の home-manager / nixpkgs モジュール源を `rg` / Read する
 
 ## どうしても options が必要なとき
@@ -23,7 +23,7 @@ alwaysApply: true
 2. 必ず低優先度で実行する（対話シェルのエイリアスに依存しない）:
 
 ```bash
-nice -n 19 ionice -c3 nix eval '.#nixosConfigurations.mitac.options.…'
+nice -n 19 ionice -c3 nix eval '.#nixosConfigurations.chromebook.options.…'
 ```
 
 対話シェルでは `nix-eval-low`（同じ nice/ionice）を使ってよい。

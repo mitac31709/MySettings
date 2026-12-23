@@ -65,13 +65,15 @@ servers/
 
 ## 決めたこと
 
-- **サーバーの flake は分けたままにする。** ルートの nixpkgs（27.05 系）と、サーバーの nixpkgs
-  （gmktek は 26.11 系、Pi は nixos-raspberrypi が固定する 26.05 系）は版が違う。1 つにまとめると、
-  サーバーのパッケージがデスクトップの更新と一緒に動いてしまう。分けておけば、サーバーは別の頻度で上げられる。
+- **サーバーの flake は分けたまま安定版を追う。** ルートの nixpkgs（`nixos-unstable`）と、サーバーの nixpkgs
+  （gmktek は安定版 `nixos-26.11`、Pi は `nixos-raspberrypi` が固定する安定版系）は役割と更新頻度が違う。
+  分けておけば、サーバーはデスクトップの更新に巻き込まれず安定運用できる。
   rebuild のコマンドも今のまま（`servers#gmktek`、`servers#raspberrypi`）。
 - **Home Manager の読み込み順は変えない。** リスト型のオプションは読み込み順に並ぶので、順番を変えると生成物が変わる。
-- **自動アップグレード（system.autoUpgrade）は入れない。** 適用はみたっくが `rebuild` するときだけにして、
-  何が変わったかを毎回確かめられるようにする。
+- **デスクトップの自動アップグレード（`my-settings-auto-upgrade`）を有効化する（`mitac.features.autoUpgrade`）。**
+  AC 電源接続時・`main` ブランチがクリーンなときのみ低優先度で `mitac` として `flake-update` を実行し、
+  差分があればローカルコミット（`chore(flake): auto-update`、push なし）したうえで `nixos-rebuild boot` を実行する。
+  作業中のセッションは切らず次回起動時に反映し、ビルド失敗時は自動コミットを巻き戻す。
 - **raspberrypi（2026-12-05 の判断）:**
   - `mitac.server.features.shimesaba = false;` で開発環境（code-server、PostgreSQL、Drogon）を止める。
     ユーザーと `/home/shimesaba` は残す。バックアップは、PostgreSQL が動いているときは `pg_dumpall`、

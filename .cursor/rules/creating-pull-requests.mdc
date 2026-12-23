@@ -1,6 +1,6 @@
 ---
 description: PR 作成時は gh を使い、差分把握→push→gh pr create の手順に従う
-alwaysApply: true
+alwaysApply: false
 ---
 
 # Creating pull requests

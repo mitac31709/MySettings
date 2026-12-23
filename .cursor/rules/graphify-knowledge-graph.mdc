@@ -1,6 +1,6 @@
 ---
 description: Graphify と Cursor 検索を用途で使い分ける
-alwaysApply: true
+alwaysApply: false
 ---
 
 # graphify knowledge graph context
