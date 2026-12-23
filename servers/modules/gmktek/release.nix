@@ -2,5 +2,8 @@
 _:
 
 {
-  system.nixos.tags = [ "hermes-native-cleanup" ];
+  system.nixos.tags = [
+    "hermes-native-cleanup"
+    "vivaldi-sync"
+  ];
 }

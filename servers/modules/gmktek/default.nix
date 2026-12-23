@@ -281,6 +281,8 @@ in
     rsync
     e2fsprogs # chattr/lsattr (nodatacow check for ~/immich-app/postgres on btrfs)
     chromium # Hermes browser_exec fallback
+    vivaldi # Vivaldi Sync receiver on Bot Desktop :20 (browsing-history sync for Hermes)
+    nodejs # twitter-likejs-download viewer (node src/viewer/server.js, :3847)
     tilionFortress # Hermes browser_exec stealth Chromium engine (`fortress-browser` / `tilion`)
     bitwarden-cli # Hermes browser_vault (Bitwarden EU)
     lectureAsr
