@@ -98,6 +98,13 @@ in
       };
       # `git pull` で origin/main を取り込むとき、マージコミットを作らずにリベースする。
       pull.rebase = true;
+      # `.gitattributes` で指定した `modules/nixos/core/release.nix` の
+      # `system.nixos.tags` 競合を自動解決する（%B 優先: merge 時は取り込む側、
+      # rebase 時は適用中の自分のコミット側、cherry-pick 時は対象コミット側）。
+      merge.nixos-tags = {
+        name = "Auto-resolve system.nixos.tags conflicts";
+        driver = "git merge-file -q --theirs %A %O %B";
+      };
       # Origin CLI credential helper (also mirrored by `origin login` in ~/.gitconfig).
       credential = {
         "https://origin.cursor.com".helper = [

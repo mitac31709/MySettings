@@ -1,0 +1,3 @@
+# Auto-resolve `system.nixos.tags` conflicts during merge/rebase/cherry-pick.
+# The `merge.nixos-tags` driver is declared in modules/home/core/programs.nix.
+modules/nixos/core/release.nix merge=nixos-tags
