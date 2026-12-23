@@ -36,6 +36,7 @@ let
     "lualine.nvim" = pkgs.vimPlugins.lualine-nvim;
     "persistence.nvim" = pkgs.vimPlugins.persistence-nvim;
     "plenary.nvim" = pkgs.vimPlugins.plenary-nvim;
+    "typst-preview.nvim" = pkgs.vimPlugins.typst-preview-nvim;
   };
 
   # LazyVim's default ensure_installed, plus nix and typst (this repo's docs).

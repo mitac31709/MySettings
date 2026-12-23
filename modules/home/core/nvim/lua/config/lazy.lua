@@ -9,6 +9,8 @@ require("lazy").setup({
   spec = {
     -- add LazyVim and import its plugins
     { "LazyVim/LazyVim", import = "lazyvim.plugins" },
+    -- LazyVim language extras (plugins pinned in modules/home/core/lazy-plugins.nix)
+    { import = "lazyvim.plugins.extras.lang.typst" },
     -- import/override with your plugins
     { import = "plugins" },
   },

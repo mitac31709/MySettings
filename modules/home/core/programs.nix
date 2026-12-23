@@ -445,6 +445,9 @@ in
       fd
       lua-language-server
       stylua
+      tinymist
+      typstyle
+      typst
     ];
   };
 

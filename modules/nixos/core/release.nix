@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "puli-vulkan-igpu" ];
+  system.nixos.tags = [ "nvim-typst-preview" ];
 }
