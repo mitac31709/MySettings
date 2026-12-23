@@ -6,5 +6,6 @@ _:
     "hermes-native-cleanup"
     "vivaldi-sync"
     "galleria-smb-mounts"
+    "no-softether"
   ];
 }

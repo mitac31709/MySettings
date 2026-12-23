@@ -57,11 +57,9 @@
     ];
   };
 
-  # SoftEther VPN Server (nixpkgs 4.44-9807-rtm; config in /var/lib/softether/vpnserver/).
-  services.softether = {
-    enable = true;
-    vpnserver.enable = true;
-  };
+  # SoftEther VPN Server — disabled 2026-12-23 (unused; was holding 0.0.0.0:443 and blocking
+  # tailscale serve/funnel on HTTPS 443). Config remains in /var/lib/softether/vpnserver/.
+  # Re-enable: services.softether = { enable = true; vpnserver.enable = true; };
 
   # AdGuard Home from nixpkgs (state in /var/lib/AdGuardHome, DynamicUser).
   # settings = null keeps AdGuardHome.yaml fully mutable: the restored ~/AdGuardHome had no
