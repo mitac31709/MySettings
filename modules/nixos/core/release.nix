@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "colorshell-bar-single-line" ];
+  system.nixos.tags = [ "vaio-i8042-nomux" ];
 }
