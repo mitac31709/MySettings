@@ -50,6 +50,7 @@ in
     ./containers.nix
     ./hermes.nix
     ./backup.nix
+    ./workspace.nix
     ./release.nix
   ];
 

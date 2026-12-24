@@ -138,10 +138,28 @@ in
     exclude = [
       "/home/${homeUser}/.cache"
       "/home/${homeUser}/**/node_modules"
+      "/home/${homeUser}/**/__pycache__"
+      "/home/${homeUser}/**/.venv"
       "/home/${homeUser}/.npm"
       "/home/${homeUser}/.bash_history"
       "/home/${homeUser}/.config/gh/hosts.yml"
       "/home/${homeUser}/.config/rclone/rclone.conf"
+      # 共有ワークスペースの一時領域・重い再生成可能な成果物はバックアップ対象外。
+      "/home/${homeUser}/scratch"
+      "/home/${homeUser}/artifacts"
+      # AI ツール・開発ツールのキャッシュや再取得可能なバイナリ群。
+      "/home/${homeUser}/.hermes/cache"
+      "/home/${homeUser}/.hermes/tools"
+      "/home/${homeUser}/.hermes/browser-profiles"
+      "/home/${homeUser}/.hermes/installs"
+      "/home/${homeUser}/.t3/runtime"
+      "/home/${homeUser}/.t3/caches"
+      "/home/${homeUser}/.cursor-server"
+      "/home/${homeUser}/.gradle"
+      "/home/${homeUser}/.android"
+      "/home/${homeUser}/Android"
+      "/home/${homeUser}/.local/share/pnpm"
+      "/home/${homeUser}/.local/share/uv"
       # 稼働中の Postgres データファイルはコピーせず、backupPrepareCommand の dump を使う。
       "/home/${homeUser}/immich-app/postgres"
     ];

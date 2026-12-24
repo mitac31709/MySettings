@@ -2,5 +2,8 @@
 _:
 
 {
-  system.nixos.tags = [ "nixos-26-11-stable" ];
+  system.nixos.tags = [
+    "nixos-26-11-stable"
+    "workspace-cleanup"
+  ];
 }
