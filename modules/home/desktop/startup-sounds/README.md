@@ -30,3 +30,15 @@
 ## ゲーム起動音
 
 - `genshin-impact-main-theme.ogg` — 原神「Genshin Impact Main Theme」（ログイン画面のメインテーマ）。[Internet Archive の OST コレクション](https://archive.org/details/genshin-impact-music-collection) の音源から、静かな導入のあとにメロディーが入る約30秒を切り出して音量を揃えたもの
+
+## 駅の発車メロディー
+
+JR東日本の定番発車メロディーを前後無音トリミング・音量正規化（-16 LUFS）して収録しています。
+
+- `train-jr-sh1-3.ogg` — JR-SH1-3（[発車メロディーJR-SH1-3](https://youtu.be/5snLQMOpdYQ)）
+- `train-jr-sh2-3.ogg` — JR-SH2-3（[発車メロディーJR-SH2-3](https://youtu.be/PbDb8XCppRo)）
+- `train-jr-sh3-3.ogg` — JR-SH3-3（[発車メロディーJR-SH3-3](https://youtu.be/UdGjwRUH0s4)）
+- `train-seseragi.ogg` — せせらぎ（[山手線 発車メロディー せせらぎ 高音質](https://youtu.be/hlDbtezeBxM)）
+- `train-haru.ogg` — 春（[春 new version](https://youtu.be/grs61zBjg9s)）
+- `train-water-crown.ogg` — Water Crown（[Water Crown](https://youtu.be/VNLsVVGyhew)）
+- `train-gota-del-vient.ogg` — Gota del Vient（[Gota del Vient](https://youtu.be/NX7LKayAhnE)）

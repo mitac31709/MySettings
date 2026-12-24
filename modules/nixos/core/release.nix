@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "vaio-i8042-nomux" ];
+  system.nixos.tags = [ "startup-sound-train-melodies" ];
 }
