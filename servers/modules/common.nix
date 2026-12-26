@@ -1,17 +1,36 @@
 # Settings every server host shares (gmktek and raspberrypi).
 # Host-specific modules live in modules/<host>/; put a setting here only when
 # both hosts want exactly the same value.
-{ config, lib, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 
 {
   imports = [ ./features.nix ];
 
   time.timeZone = "Asia/Tokyo";
 
-  nix.settings.experimental-features = [
-    "nix-command"
-    "flakes"
+  nix.settings = {
+    experimental-features = [
+      "nix-command"
+      "flakes"
+    ];
+    trusted-users = [
+      "root"
+      "@wheel"
+    ];
+  };
+
+  environment.systemPackages = with pkgs; [
+    jq
+    ripgrep
   ];
+
+  users.users.mitac.openssh.authorizedKeys.keyFiles =
+    lib.optional (builtins.pathExists ../secrets/vaio-id-ed25519.pub) ../secrets/vaio-id-ed25519.pub;
 
   environment.shellAliases = {
     generations = "nixos-rebuild list-generations";

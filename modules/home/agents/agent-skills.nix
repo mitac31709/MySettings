@@ -109,6 +109,8 @@ let
   ];
 
   ponytailRoot = "${inputs.ponytail}";
+  opencodeProviders = import ../../../servers/lib/opencode-providers.nix;
+  colabInklingJson = builtins.toJSON opencodeProviders."colab-inkling";
 
   syncScript = pkgs.writeShellApplication {
     name = "agent-skills-sync-declared-config";
@@ -121,6 +123,7 @@ let
     ];
     text = ''
       ponytail_root=${lib.escapeShellArg ponytailRoot}
+      colab_inkling_json=${lib.escapeShellArg colabInklingJson}
       skill_names=(${lib.concatMapStringsSep " " lib.escapeShellArg skillNames})
       xdg_config="''${XDG_CONFIG_HOME:-$HOME/.config}"
       xdg_data="''${XDG_DATA_HOME:-$HOME/.local/share}"
@@ -196,45 +199,8 @@ let
           + [$root + "/.opencode/plugins"]
         )
         | .provider = (.provider // {})
-        | .provider["colab-inkling"] = {
-            npm: "@ai-sdk/openai-compatible",
-            name: "Google Colab (Inkling 2 Mini)",
-            options: {
-              baseURL: "http://127.0.0.1:18924/v1",
-              apiKey: "colab-local",
-              timeout: 600000
-            },
-            models: {
-              "inkling-2-mini": {
-                name: "Inkling 2 Mini (Colab On-Demand)",
-                tool_call: true,
-                reasoning: true,
-                limit: {
-                  context: 32768,
-                  output: 8192
-                }
-              },
-              "huihui-qwen3.8-27b-abliterated": {
-                name: "Huihui Qwen3.8 27B Abliterated (Colab On-Demand)",
-                tool_call: true,
-                reasoning: true,
-                limit: {
-                  context: 32768,
-                  output: 8192
-                }
-              },
-              "loyal-puli-30b": {
-                name: "Loyal Puli 30B Ternary (Colab On-Demand)",
-                tool_call: true,
-                reasoning: true,
-                limit: {
-                  context: 32768,
-                  output: 8192
-                }
-              }
-            }
-          }
-      ' --arg root "$ponytail_root"
+        | .provider["colab-inkling"] = $colabInkling
+      ' --arg root "$ponytail_root" --argjson colabInkling "$colab_inkling_json"
 
       # 3. Claude Code ($CLAUDE_CONFIG_DIR/settings.json)
       sync_json_file "$claude_dir/settings.json" '

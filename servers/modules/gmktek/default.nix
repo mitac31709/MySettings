@@ -48,7 +48,11 @@ in
     ./base.nix
     ./network.nix
     ./containers.nix
-    ./hermes.nix
+    # Temporarily disabled during OpenClaw migration (kept for rollback insurance).
+    # ./hermes.nix
+    ./openclaw.nix
+    ./opencode.nix
+    ./services.nix
     ./backup.nix
     ./workspace.nix
     ./release.nix
