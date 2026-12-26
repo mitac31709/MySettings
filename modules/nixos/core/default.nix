@@ -184,28 +184,14 @@ in
   networking.networkmanager.enable = true;
   # Avoid blocking graphical.target for ~6s waiting for network-online at boot.
   systemd.services.NetworkManager-wait-online.enable = false;
-  # Use systemd-resolved so NetworkManager and Tailscale coordinate per-interface
-  # DNS via D-Bus instead of fighting over /etc/resolv.conf.
+  # Use systemd-resolved so NetworkManager, Tailscale, and Cloudflare WARP
+  # coordinate per-interface DNS instead of fighting over /etc/resolv.conf.
+  # NixOS's default nsswitch order (`resolve [!UNAVAIL=return]` before `dns`)
+  # routes Tailscale MagicDNS (`tailscale0`: short hostnames, `*.ts.net`, CGNAT
+  # PTR — including Funnel-enabled hosts) to 100.100.100.100 while
+  # `tailscale-warp-coexist.service` registers `CloudflareWARP` (`127.0.2.2` /
+  # `127.0.2.3`, `~.`) in systemd-resolved whenever WARP connects.
   services.resolved.enable = true;
-  # Query `dns` (/etc/resolv.conf) before `resolve` (systemd-resolved):
-  # Cloudflare WARP (warp-svc) fails to parse NixOS's hyphen-less systemd D-Bus
-  # version (e.g. `262.2`) and falls back to overwriting /etc/resolv.conf with
-  # 127.0.2.2. Putting `dns` first keeps WARP's `connectivity-check.warp-svc.`
-  # and normal DoH lookups working while falling back to `resolve` for names
-  # WARP does not know—notably Tailscale MagicDNS (short hostnames, `*.ts.net`,
-  # and 100.64.0.0/10 reverse lookups registered on `tailscale0` in resolved).
-  system.nssDatabases.hosts = lib.mkForce (
-    [
-      "mymachines"
-      "files"
-    ]
-    ++ lib.optionals config.services.avahi.nssmdns4 [ "mdns4_minimal [NOTFOUND=return]" ]
-    ++ [
-      "myhostname"
-      "dns"
-      "resolve [!UNAVAIL=return]"
-    ]
-  );
 
   # Avoid leaving networking down if activation stops NM then fails mid-switch
   # (seen with switch-to-configuration exit 101).
@@ -772,8 +758,60 @@ in
   # does not fail when reconciling non-default flags on `tailscale up`.
   services.tailscale = {
     enable = true;
+    openFirewall = true;
     extraSetFlags = [ "--operator=mitac" ];
     extraUpFlags = [ "--operator=mitac" ];
+  };
+
+  # Coexistence glue for Tailscale + Cloudflare WARP:
+  # 1. WARP installs `pref 5209: not fwmark 0x100cf lookup 65743` (v4/v6),
+  #    which shadows Tailscale's `pref 5210: fwmark 0x80000/0xff0000 lookup main`
+  #    and hijacks Tailscale's own WireGuard/DERP/control packets into WARP.
+  #    Adding `pref 5200` for Tailscale's fwmark keeps underlay traffic on `main`.
+  # 2. `warp-svc` fails to parse NixOS's hyphen-less systemd version (`262.2`)
+  #    and skips systemd-resolved D-Bus setup. Registering `CloudflareWARP`
+  #    (`127.0.2.2` / `127.0.2.3`, `~.`) in systemd-resolved whenever the TUN
+  #    device appears lets WARP DoH + `connectivity-check.warp-svc.` work while
+  #    `tailscale0` keeps higher-priority MagicDNS for `*.ts.net` and short names.
+  systemd.services.tailscale-warp-coexist = {
+    description = "Configure routing and systemd-resolved for Tailscale + Cloudflare WARP coexistence";
+    after = [ "systemd-resolved.service" ];
+    wantedBy = [
+      "multi-user.target"
+      "systemd-resolved.service"
+    ];
+    path = [
+      pkgs.coreutils
+      pkgs.gnugrep
+      pkgs.iproute2
+      pkgs.systemd
+    ];
+    serviceConfig = {
+      Type = "oneshot";
+    };
+    script = ''
+      set -euo pipefail
+      for fam in -4 -6; do
+        if ! ip "$fam" rule show pref 5200 | grep -q 'fwmark 0x80000/0xff0000 lookup main'; then
+          ip "$fam" rule add pref 5200 fwmark 0x80000/0xff0000 lookup main
+        fi
+      done
+
+      if ip link show dev CloudflareWARP >/dev/null 2>&1; then
+        for _ in $(seq 1 25); do
+          if ip -o link show dev CloudflareWARP 2>/dev/null | grep -q 'UP'; then
+            break
+          fi
+          sleep 0.2
+        done
+        if ip link show dev CloudflareWARP >/dev/null 2>&1; then
+          resolvectl dns CloudflareWARP 127.0.2.2 127.0.2.3
+          resolvectl domain CloudflareWARP '~.'
+          resolvectl default-route CloudflareWARP yes
+          resolvectl flush-caches
+        fi
+      fi
+    '';
   };
 
   # During heavy `switch-to-configuration` runs, PID 1 can stall >5s and cause
@@ -918,7 +956,9 @@ in
   services.input-remapper.enable = true;
 
   # Ensure Nubia / RedMagic USB devices (VID 19d2) are accessible to the logged-in user via uaccess.
+  # Trigger Tailscale+WARP DNS/routing glue whenever warp-svc creates CloudflareWARP.
   services.udev.extraRules = ''
     SUBSYSTEM=="usb", ATTR{idVendor}=="19d2", MODE="0660", TAG+="uaccess"
+    ACTION=="add", SUBSYSTEM=="net", KERNEL=="CloudflareWARP", TAG+="systemd", ENV{SYSTEMD_WANTS}="tailscale-warp-coexist.service"
   '';
 }

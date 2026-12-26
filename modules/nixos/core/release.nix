@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "startup-sound-train-melodies" ];
+  system.nixos.tags = [ "tailscale-warp-coexist" ];
 }

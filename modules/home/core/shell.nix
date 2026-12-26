@@ -163,11 +163,10 @@ in
         esac
       }
 
-      # Launch Parsec after clearing WARP and checking Tailscale to the host.
+      # Launch Parsec after verifying Tailscale reachability to the host.
       # Host (Windows) must set app_custom_address to its Tailscale IP — see README.
       parsec-ts() {
         local host="''${1:-galleria-mitac}"
-        warp-cli --accept-tos disconnect >/dev/null 2>&1 || warp-cli disconnect >/dev/null 2>&1 || true
         printf 'Tailscale ping %s …\n' "$host"
         if ! tailscale ping -c 2 -timeout 5s "$host"; then
           printf '到達できません。ホストの電源・Tailscale・WOL を確認してください。\n' >&2

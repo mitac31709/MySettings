@@ -1111,7 +1111,7 @@
   }
   {
     section = "ネット・BT・WARP";
-    label = "Parsec via Tailscale（WARP 切＋ping）";
+    label = "Parsec via Tailscale（ping＋起動）";
     run = "parsec-ts";
     mode = "term";
   }
