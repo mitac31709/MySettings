@@ -1553,6 +1553,9 @@ class ColabBackend:
         self._last_error: str | None = None
         self._last_activity: float = 0.0
         self._last_tunnel_ok: float = 0.0
+        self._alloc_failures: int = 0
+        self._alloc_circuit_open_until: float = 0.0
+        self._alloc_cooldown_sec: float = 600.0
         self._active_requests: int = 0
         self._tunnel_proc: subprocess.Popen[Any] | None = None
         self._active_model: str | None = None
@@ -1741,17 +1744,43 @@ class ColabBackend:
             try:
                 key_path = self.ensure_ssh_key()
                 if not self._session_exists():
+                    now_alloc = self._clock()
+                    if now_alloc < self._alloc_circuit_open_until:
+                        rem = int(self._alloc_circuit_open_until - now_alloc)
+                        raise RuntimeError(
+                            f"Colab allocation circuit breaker open ({rem}s cooldown remaining) "
+                            "to protect the account from anti-abuse blocks after repeated 503/refusal errors."
+                        )
                     LOG.info(
                         "Provisioning Colab runtime (session=%s, gpu=%s)...",
                         self.cfg.session_name,
                         self.cfg.gpu,
                     )
                     self._active_model = None
-                    self._run_colab(
-                        ["new", "-s", self.cfg.session_name, "--gpu", self.cfg.gpu],
-                        timeout=self.cfg.session_timeout,
-                        check=True,
-                    )
+                    try:
+                        self._run_colab(
+                            ["new", "-s", self.cfg.session_name, "--gpu", self.cfg.gpu],
+                            timeout=self.cfg.session_timeout,
+                            check=True,
+                        )
+                    except Exception as alloc_exc:
+                        msg = str(alloc_exc)
+                        is_hard_block = "outcome" in msg and "5" in msg
+                        is_alloc_err = any(
+                            k in msg for k in ("HTTP 503", "Allocation refused", "precondition failed")
+                        )
+                        if is_hard_block or is_alloc_err:
+                            self._alloc_failures += 1
+                            if is_hard_block or self._alloc_failures >= 2:
+                                self._alloc_circuit_open_until = self._clock() + self._alloc_cooldown_sec
+                                LOG.warning(
+                                    "Tripped Colab allocation circuit breaker for %ds after %d consecutive failure(s).",
+                                    int(self._alloc_cooldown_sec),
+                                    self._alloc_failures,
+                                )
+                        raise
+                    self._alloc_failures = 0
+                    self._alloc_circuit_open_until = 0.0
                 else:
                     LOG.info("Reusing existing Colab session %s", self.cfg.session_name)
 
