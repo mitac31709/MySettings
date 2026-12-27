@@ -154,6 +154,8 @@ in
       "/home/${homeUser}/.hermes/installs"
       "/home/${homeUser}/.openclaw/cache"
       "/home/${homeUser}/.openclaw/logs"
+      "/home/${homeUser}/.openclaw/tmp"
+      "/home/${homeUser}/.openclaw/sandboxes"
       "/home/${homeUser}/.t3/runtime"
       "/home/${homeUser}/.t3/caches"
       "/home/${homeUser}/.cursor-server"

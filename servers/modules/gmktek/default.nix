@@ -48,8 +48,6 @@ in
     ./base.nix
     ./network.nix
     ./containers.nix
-    # Temporarily disabled during OpenClaw migration (kept for rollback insurance).
-    # ./hermes.nix
     ./openclaw.nix
     ./honcho.nix
     ./opencode.nix
@@ -80,9 +78,9 @@ in
   };
   users.users.root.openssh.authorizedKeys.keyFiles = [ ../../secrets/id-wsl-builder.pub ];
 
-  # Dynamic linker for prebuilt Python wheels (ctranslate2/onnxruntime/av/numpy) & Hermes.
+  # Dynamic linker for prebuilt Python wheels (ctranslate2/onnxruntime/av/numpy) & CLI binaries.
   # nixpkgs defaults already include stdenv.cc.cc, zlib, openssl, curl, libxml2, xz, bzip2.
-  # libX11/libXi/libxkbcommon/libXtst: Hermes cua-driver (computer-use) prebuilt binary.
+  # libX11/libXi/libxkbcommon/libXtst: GUI/X11 automation binaries on Bot Desktop.
   programs.nix-ld = {
     enable = true;
     libraries = with pkgs; [
@@ -327,14 +325,15 @@ in
     docker-compose
     rsync
     e2fsprogs # chattr/lsattr (nodatacow check for ~/immich-app/postgres on btrfs)
-    chromium # Hermes browser_exec fallback
-    vivaldi # Vivaldi Sync receiver on Bot Desktop :20 (browsing-history sync for Hermes)
+    ffmpeg # lecture-rec / lecture-clip-denoised / denoise_lecture / siesta-bot
+    chromium # OpenClaw managed browser fallback
+    vivaldi # Vivaldi Sync receiver on Bot Desktop :99 (browsing-history sync)
     nodejs # twitter-likejs-download viewer (node src/viewer/server.js, :3847)
-    tilionFortress # Hermes browser_exec stealth Chromium engine (`fortress-browser` / `tilion`)
-    bitwarden-cli # Hermes browser_vault (Bitwarden EU)
+    tilionFortress # OpenClaw managed stealth Chromium engine (`fortress-browser` / `tilion`)
+    bitwarden-cli # Bitwarden EU CLI (`bw`)
     lectureAsr
 
-    # Hermes Bot Screen (hermes computer-use screen): TigerVNC Xvnc + minimal Xfce.
+    # Bot Desktop (headless TigerVNC Xvnc + minimal Xfce).
     # Deliberately NOT the xfce4 metapackage (screensaver/power/polkit lock a headless desktop).
     tigervnc # Xvnc
     xfce4-panel

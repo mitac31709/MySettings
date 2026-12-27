@@ -23,7 +23,7 @@ modules/
     core/                    シェル、CLI、Neovim、secrets、flake-tools
     desktop/                 Hyprland のセッション、壁紙、起動音、クリップボード、端末間共有
     apps/                    個別の GUI アプリ（Meltype、JQuake、Vivaldi、活動記録）
-    agents/                  AI エージェントのツール（Cursor、Grok Bot、T3 Code、Hermes、local LLM、skills）
+    agents/                  AI エージェントのツール（Cursor、Grok Bot、T3 Code、OpenClaw、local LLM、skills）
 pkgs/                        自作パッケージ
 lib/                         テーマ、マシンごとのパス、lan-mouse の定義
 secrets/                     デスクトップ用の agenix の暗号文

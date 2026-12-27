@@ -46,11 +46,11 @@ let
     // {
       "ops-advisor" = ./skills/ops-advisor;
       "power-improve-loop" = ./skills/power-improve-loop;
-      "interrupt-resume" = ../../../servers/modules/gmktek/hermes-skills/interrupt-resume;
-      "math-explainer-video" = ../../../servers/modules/gmktek/hermes-skills/math-explainer-video;
-      "nix-config-refactor" = ../../../servers/modules/gmktek/hermes-skills/nix-config-refactor;
-      "pick-tools-from-stars" = ../../../servers/modules/gmktek/hermes-skills/pick-tools-from-stars;
-      "teiki-test-materials" = ../../../servers/modules/gmktek/hermes-skills/teiki-test-materials;
+      "interrupt-resume" = ../../../servers/modules/gmktek/agent-skills/interrupt-resume;
+      "math-explainer-video" = ../../../servers/modules/gmktek/agent-skills/math-explainer-video;
+      "nix-config-refactor" = ../../../servers/modules/gmktek/agent-skills/nix-config-refactor;
+      "pick-tools-from-stars" = ../../../servers/modules/gmktek/agent-skills/pick-tools-from-stars;
+      "teiki-test-materials" = ../../../servers/modules/gmktek/agent-skills/teiki-test-materials;
     };
 
   opsAdvisorCollect = pkgs.writeShellApplication {

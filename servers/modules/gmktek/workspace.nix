@@ -37,6 +37,7 @@ let
       ARTIFACTS="$HOME_DIR/artifacts"
       PROJECTS="$HOME_DIR/projects"
       REPOS="$HOME_DIR/repos"
+      OPENCLAW="$HOME_DIR/.openclaw"
       HERMES="$HOME_DIR/.hermes"
       T3="$HOME_DIR/.t3"
       FLAG_FILE="${flagFile}"
@@ -55,7 +56,7 @@ let
         scratch              ~/scratch の古いファイルを削除（既定: 7日超）
         artifacts            ~/artifacts の古いファイルを削除（既定: 30日超）
         tmp                  /tmp の mitac 所有の古いファイルを削除（既定: 3日超）
-        caches               再生成可能なツールキャッシュを整理（Hermes/uv/pnpm/Docker）
+        caches               再生成可能なツールキャッシュを整理（OpenClaw/uv/pnpm/Docker）
         all                  scratch / tmp / caches を順に対話整理（artifacts は明示実行のみ）
         -h | --help          このヘルプを表示
 
@@ -127,9 +128,12 @@ let
         tmp_mitac_cnt="$(find /tmp -mindepth 1 -maxdepth 1 -user "$USER" 2>/dev/null | wc -l)"
         tmp_mitac_old="$(find /tmp -mindepth 1 -maxdepth 1 -user "$USER" -mtime +3 2>/dev/null | wc -l)"
         printf '  %-24s %8s  (mitac: %s items, >3d: %s)\n' '/tmp' "$(dir_size /tmp)" "$tmp_mitac_cnt" "$tmp_mitac_old"
-        printf '  ~/%-22s %8s\n' '.hermes/cache' "$(dir_size "$HERMES/cache")"
-        printf '  ~/%-22s %8s\n' '.hermes/cache/scratch' "$(dir_size "$HERMES/cache/scratch")"
-        printf '  ~/%-22s %8s\n' '.hermes/tools' "$(dir_size "$HERMES/tools")"
+        printf '  ~/%-22s %8s\n' '.openclaw/cache' "$(dir_size "$OPENCLAW/cache")"
+        printf '  ~/%-22s %8s\n' '.openclaw/tmp' "$(dir_size "$OPENCLAW/tmp")"
+        if [ -d "$HERMES" ]; then
+          printf '  ~/%-22s %8s\n' '.hermes/cache (legacy)' "$(dir_size "$HERMES/cache")"
+          printf '  ~/%-22s %8s\n' '.hermes/tools (legacy)' "$(dir_size "$HERMES/tools")"
+        fi
         printf '  ~/%-22s %8s\n' '.t3' "$(dir_size "$T3")"
         printf '  ~/%-22s %8s\n' '.cursor-server' "$(dir_size "$HOME_DIR/.cursor-server")"
         printf '  ~/%-22s %8s\n' '.cache' "$(dir_size "$HOME_DIR/.cache")"
@@ -152,13 +156,14 @@ let
           docker system df 2>/dev/null | sed 's/^/  /' || echo "  (docker inaccessible)"
         fi
 
-        local scratch_kb artifacts_kb hermes_cache_kb total_mb
+        local scratch_kb artifacts_kb openclaw_cache_kb hermes_cache_kb total_mb
         scratch_kb="$(dir_kb "$SCRATCH")"
         artifacts_kb="$(dir_kb "$ARTIFACTS")"
+        openclaw_cache_kb="$(dir_kb "$OPENCLAW/cache")"
         hermes_cache_kb="$(dir_kb "$HERMES/cache")"
-        total_mb=$(( (scratch_kb + artifacts_kb + hermes_cache_kb) / 1024 ))
+        total_mb=$(( (scratch_kb + artifacts_kb + openclaw_cache_kb + hermes_cache_kb) / 1024 ))
 
-        printf '\nSummary: scratch+artifacts+hermes-cache = %d MB, root = %s%%\n' "$total_mb" "$root_pct"
+        printf '\nSummary: scratch+artifacts+ai-cache = %d MB, root = %s%%\n' "$total_mb" "$root_pct"
         printf 'Hint: cleanup dry-run で対象確認、cleanup scratch / cleanup tmp / cleanup caches で整理できます。\n'
 
         # Update advisory flag when invoked by the report timer or user.
@@ -219,6 +224,15 @@ let
 
       prune_caches() {
         echo "[caches] 再生成可能なキャッシュを整理します。"
+        local -a openclaw_sub=(
+          "$OPENCLAW/cache/shell-snapshots"
+          "$OPENCLAW/logs"
+        )
+        for sub in "''${openclaw_sub[@]}"; do
+          if [ -d "$sub" ]; then
+            prune_dir_by_age "openclaw:$(basename "$sub")" "$sub" "''${DAYS:-7}" 0
+          fi
+        done
         local -a hermes_sub=(
           "$HERMES/cache/scratch"
           "$HERMES/cache/terminal-output"
