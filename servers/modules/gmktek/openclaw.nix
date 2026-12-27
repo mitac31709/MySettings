@@ -252,11 +252,18 @@ let
       load.watch = true;
     };
 
+    acp = {
+      defaultAgent = "main";
+    };
+
     agents = {
       ownership = "explicit";
       defaults = {
         model = frontModel;
         subagents.model = subagentModel;
+        authInheritance.agentId = "main";
+        heartbeat.agentId = "main";
+        sessionStore.agentId = "main";
         systemAgent.agentId = "main";
         userTimezone = "Asia/Tokyo";
       };
@@ -376,7 +383,20 @@ let
           guildId = discordGuildId;
         };
       }
+      {
+        type = "route";
+        agentId = "main";
+        comment = "Default Discord fallback route to main";
+        match = {
+          channel = "discord";
+          accountId = "*";
+        };
+      }
     ];
+
+    talk = {
+      agentId = "main";
+    };
 
     plugins = {
       load.paths = [
