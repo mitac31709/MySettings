@@ -165,6 +165,11 @@ let
     ];
 
     plugins = {
+      load = {
+        paths = [
+          "${stateDir}/plugins/openclaw-honcho/node_modules/@honcho-ai/openclaw-honcho"
+        ];
+      };
       entries = {
         memory-core = {
           enabled = true;
@@ -174,6 +179,17 @@ let
               timezone = "Asia/Tokyo";
               frequency = "0 3 * * *";
             };
+          };
+        };
+        "openclaw-honcho" = {
+          enabled = true;
+          hooks = {
+            allowConversationAccess = true;
+          };
+          config = {
+            baseUrl = "http://127.0.0.1:8010";
+            workspaceId = "openclaw";
+            peerName = "mitac";
           };
         };
       };
@@ -262,6 +278,7 @@ in
     after = [
       "network-online.target"
       "docker.service"
+      "honcho.service"
     ];
     wants = [ "network-online.target" ];
     wantedBy = [ "multi-user.target" ];

@@ -51,6 +51,7 @@ in
     # Temporarily disabled during OpenClaw migration (kept for rollback insurance).
     # ./hermes.nix
     ./openclaw.nix
+    ./honcho.nix
     ./opencode.nix
     ./services.nix
     ./backup.nix
