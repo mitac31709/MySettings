@@ -37,6 +37,8 @@
     ];
   };
 
+  security.sudo.wheelNeedsPassword = false;
+
   # Preserve Ubuntu PATH additions (~/bin scripts, ~/.local/bin for uv/Hermes).
   environment.localBinInPath = true;
   environment.extraInit = ''export PATH="$HOME/bin:$PATH"'';
