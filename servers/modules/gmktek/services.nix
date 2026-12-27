@@ -197,14 +197,14 @@ in
       description = "WebMirror static site (Basic auth, :8080)";
       wantedBy = [ "multi-user.target" ];
       unitConfig.ConditionPathExists = "${homeDir}/webmirror/server.py";
-      path = [ pkgs.openssh ];
+      path = [ pkgs.httrack ];
       serviceConfig = {
         User = user;
         Group = group;
         WorkingDirectory = "${homeDir}/webmirror";
         Environment = [
           "HOME=${homeDir}"
-          "WEBMIRROR_WEB_ROOT=/mnt/galleria-web"
+          "WEBMIRROR_WEB_ROOT=${homeDir}/webmirror/Web"
         ];
         ExecStart = "${homeDir}/webmirror/.venv/bin/python ${homeDir}/webmirror/server.py";
         Restart = "on-failure";
@@ -222,11 +222,28 @@ in
         WorkingDirectory = "${homeDir}/webmirror";
         Environment = [
           "HOME=${homeDir}"
-          "WEBMIRROR_WEB_ROOT=/mnt/galleria-web"
+          "WEBMIRROR_WEB_ROOT=${homeDir}/webmirror/Web"
         ];
         ExecStart = "${homeDir}/webmirror/.venv/bin/python ${homeDir}/webmirror/mcp_server.py";
         Restart = "on-failure";
         RestartSec = 10;
+      };
+    };
+
+    webmirror-resume = {
+      description = "WebMirror daily resume download (01:00)";
+      unitConfig.ConditionPathExists = "${homeDir}/webmirror/fetch_new.py";
+      path = [ pkgs.httrack ];
+      serviceConfig = {
+        Type = "oneshot";
+        User = user;
+        Group = group;
+        WorkingDirectory = "${homeDir}/webmirror";
+        Environment = [
+          "HOME=${homeDir}"
+          "WEBMIRROR_WEB_ROOT=${homeDir}/webmirror/Web"
+        ];
+        ExecStart = "${homeDir}/webmirror/.venv/bin/python ${homeDir}/webmirror/fetch_new.py --resume-if-needed --wait";
       };
     };
 
@@ -332,6 +349,15 @@ in
       timerConfig = {
         OnCalendar = "hourly";
         RandomizedDelaySec = 120;
+        Persistent = true;
+      };
+    };
+
+    webmirror-resume = {
+      description = "WebMirror daily resume download (01:00 JST)";
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        OnCalendar = "*-*-* 01:00:00 Asia/Tokyo";
         Persistent = true;
       };
     };

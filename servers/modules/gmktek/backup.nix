@@ -164,6 +164,9 @@ in
       "/home/${homeUser}/.local/share/uv"
       # 稼働中の Postgres データファイルはコピーせず、backupPrepareCommand の dump を使う。
       "/home/${homeUser}/immich-app/postgres"
+      # WebMirror のミラー画像本体 (~22GB) と httrack キャッシュバックアップは再取得可能なため除外。
+      "/home/${homeUser}/webmirror/Web/subs"
+      "/home/${homeUser}/webmirror/Web/_tools/hts-cache-backup-*"
     ];
     initialize = true;
     pruneOpts = [

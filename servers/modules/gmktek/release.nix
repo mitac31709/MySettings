@@ -5,5 +5,6 @@ _:
   system.nixos.tags = [
     "nixos-26-11-stable"
     "openclaw-opencode"
+    "webmirror-local"
   ];
 }
