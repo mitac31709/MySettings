@@ -89,19 +89,20 @@ let
   );
 
   frontModel = {
-    primary = "fireworks/auto";
+    primary = "openrouter/meta/muse-ember-1.1";
     fallbacks = [
-      "openrouter/meta/muse-ember-1.1"
       "google/gemini-4-helium"
       "sakura/preview/GLM-5.3-Flash"
       "google/gemini-4-neon"
+      "fireworks/auto"
     ];
   };
 
   subagentModel = {
-    primary = "fireworks/deepseek-v4p1-flash-1214";
+    primary = "openrouter/meta/muse-ember-1.1";
     fallbacks = [
-      "openrouter/meta/muse-ember-1.1"
+      "google/gemini-4-helium"
+      "fireworks/deepseek-v4p1-flash-1214"
     ];
   };
 
