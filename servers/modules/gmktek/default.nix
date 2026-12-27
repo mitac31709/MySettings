@@ -91,9 +91,9 @@ in
       libxcrypt
       glib
       icu
-      xorg.libX11
-      xorg.libXi
-      xorg.libXtst
+      libx11
+      libxi
+      libxtst
       libxkbcommon
     ];
   };
@@ -343,12 +343,12 @@ in
     xfce4-settings
     xfce4-terminal
     dbus # dbus-run-session
-    xorg.xsetroot
-    xorg.xset
-    xorg.xdpyinfo
-    xorg.xprop
-    xorg.xauth
-    xorg.setxkbmap
+    xsetroot
+    xset
+    xdpyinfo
+    xprop
+    xauth
+    setxkbmap
     dejavu_fonts
   ];
 }
