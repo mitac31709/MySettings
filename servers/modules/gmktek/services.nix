@@ -197,6 +197,7 @@ in
       description = "WebMirror static site (Basic auth, :8080)";
       wantedBy = [ "multi-user.target" ];
       unitConfig.ConditionPathExists = "${homeDir}/webmirror/server.py";
+      path = [ pkgs.openssh ];
       serviceConfig = {
         User = user;
         Group = group;
