@@ -450,3 +450,22 @@
 .bar-container .status .network-status.mobile.weak .mobile-label {
   color: #f0b866;
 }
+
+/* Show Desktop toggle button at the right end of top bar */
+.bar-container .show-desktop {
+  min-width: 24px;
+  padding: 0 7px;
+}
+.bar-container .show-desktop image {
+  -gtk-icon-size: 14px;
+  color: var(--fg-disabled);
+}
+.bar-container .show-desktop:hover image {
+  color: var(--fg-primary);
+}
+.bar-container .show-desktop.active {
+  background: var(--bg-primary);
+}
+.bar-container .show-desktop.active image {
+  color: var(--fg-primary);
+}

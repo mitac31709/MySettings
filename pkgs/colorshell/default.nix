@@ -17,6 +17,7 @@
 # - 2-13: Apple iCloud Calendar (CalDAV) event marks & daily agenda in CenterWindow
 # - 2-14: Mobile hotspot toggle, client count & QR launcher in bar Status and Control Center PageNetwork
 # - 2-15: MySettings applied-state pill under Updates (watches XDG_RUNTIME_DIR/my-settings-status.json; right-click re-check, left-click rebuild)
+# - 2-16: Show Desktop toggle button at the right end of top bar
 {
   baseColorshell,
   glib,
@@ -59,6 +60,7 @@ baseColorshell.overrideAttrs (old: {
     cp ${./src/window/bar/widgets/AgentRun.tsx} src/window/bar/widgets/AgentRun.tsx
     cp ${./src/window/bar/widgets/XLikes.tsx} src/window/bar/widgets/XLikes.tsx
     cp ${./src/window/bar/widgets/PovoOasis.tsx} src/window/bar/widgets/PovoOasis.tsx
+    cp ${./src/window/bar/widgets/ShowDesktop.tsx} src/window/bar/widgets/ShowDesktop.tsx
     mkdir -p src/window/agent-run
     cp ${./src/window/agent-run/index.tsx} src/window/agent-run/index.tsx
     mkdir -p src/window/side-bar
@@ -119,13 +121,16 @@ baseColorshell.overrideAttrs (old: {
         'heightRequest={42}' \
       --replace-fail \
         'import { Tray } from "./widgets/Tray";' \
-        $'import { Cheatsheet } from "./widgets/Cheatsheet";\nimport { ResticBackup } from "./widgets/ResticBackup";\nimport { SystemStats } from "./widgets/SystemStats";\nimport { KeepAwake } from "./widgets/KeepAwake";\nimport { PowerSave } from "./widgets/PowerSave";\nimport { Overlay } from "./widgets/Overlay";\nimport { AgentRun } from "./widgets/AgentRun";\nimport { XLikes } from "./widgets/XLikes";\nimport { PovoOasis } from "./widgets/PovoOasis";' \
+        $'import { Cheatsheet } from "./widgets/Cheatsheet";\nimport { ResticBackup } from "./widgets/ResticBackup";\nimport { SystemStats } from "./widgets/SystemStats";\nimport { KeepAwake } from "./widgets/KeepAwake";\nimport { PowerSave } from "./widgets/PowerSave";\nimport { Overlay } from "./widgets/Overlay";\nimport { AgentRun } from "./widgets/AgentRun";\nimport { XLikes } from "./widgets/XLikes";\nimport { PovoOasis } from "./widgets/PovoOasis";\nimport { ShowDesktop } from "./widgets/ShowDesktop";' \
       --replace-fail \
         '<Apps />' \
         $'<Apps />\n                    <Cheatsheet />' \
       --replace-fail \
         '<Tray />' \
-        $'<AgentRun />\n                    <ResticBackup />\n                    <SystemStats />\n                    <Overlay />\n                    <PowerSave />\n                    <KeepAwake />\n                    <XLikes />\n                    <PovoOasis />'
+        $'<AgentRun />\n                    <ResticBackup />\n                    <SystemStats />\n                    <Overlay />\n                    <PowerSave />\n                    <KeepAwake />\n                    <XLikes />\n                    <PovoOasis />' \
+      --replace-fail \
+        '<Status />' \
+        $'<Status />\n                    <ShowDesktop />'
 
     substituteInPlace src/widget/Notification.tsx \
       --replace-fail \

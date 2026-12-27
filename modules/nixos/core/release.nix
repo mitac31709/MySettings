@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "openclaw-desktop-client" ];
+  system.nixos.tags = [ "colorshell-show-desktop" ];
 }
