@@ -197,7 +197,10 @@ in
       description = "WebMirror static site (Basic auth, :8080)";
       wantedBy = [ "multi-user.target" ];
       unitConfig.ConditionPathExists = "${homeDir}/webmirror/server.py";
-      path = [ pkgs.httrack ];
+      path = [
+        pkgs.httrack
+        pkgs.usque
+      ];
       serviceConfig = {
         User = user;
         Group = group;
@@ -233,7 +236,10 @@ in
     webmirror-resume = {
       description = "WebMirror daily resume download (01:00)";
       unitConfig.ConditionPathExists = "${homeDir}/webmirror/fetch_new.py";
-      path = [ pkgs.httrack ];
+      path = [
+        pkgs.httrack
+        pkgs.usque
+      ];
       serviceConfig = {
         Type = "oneshot";
         User = user;
