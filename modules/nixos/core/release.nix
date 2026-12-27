@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "colorshell-show-desktop" ];
+  system.nixos.tags = [ "t3code-self-managed" ];
 }

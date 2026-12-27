@@ -1,7 +1,5 @@
-# Small user service that speaks t3code 0.1.11's orchestration v2 RPC and writes
+# Small user service that speaks T3 Code's orchestration v2 RPC and writes
 # $XDG_RUNTIME_DIR/agent-run-status.json for the Colorshell agent-run card.
-# The protocol is pinned: modules/home/desktop/hyprland.nix refuses to evaluate when
-# pkgs.t3code.version is not 0.1.11.
 {
   lib,
   buildGoModule,

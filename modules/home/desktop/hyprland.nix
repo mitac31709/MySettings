@@ -52,16 +52,11 @@ let
   colorshellPkg = pkgs.callPackage ../../../pkgs/colorshell {
     baseColorshell = inputs.colorshell.packages.${pkgs.stdenv.hostPlatform.system}.colorshell;
   };
-  # pkgs/agent-run-status speaks the t3code 0.1.11 orchestration v2 RPC. A version
-  # bump that moves t3code fails evaluation here instead of shipping a silent mismatch.
-  agentRunStatus =
-    if pkgs.t3code.version != "0.1.11" then
-      throw "agent-run-status expects t3code 0.1.11, but pkgs.t3code is ${pkgs.t3code.version}. Update pkgs/agent-run-status before bumping t3code."
-    else
-      pkgs.callPackage ../../../pkgs/agent-run-status { };
+  # pkgs/agent-run-status speaks the T3 Code orchestration v2 RPC.
+  agentRunStatus = pkgs.callPackage ../../../pkgs/agent-run-status { };
   agentRunBin = lib.getExe agentRunStatus;
-  t3Bin = "${pkgs.t3code}/bin/t3";
-  t3DesktopBin = "${pkgs.t3code}/bin/t3code-desktop";
+  t3Bin = "${config.home.homeDirectory}/.local/bin/t3";
+  t3DesktopBin = "${config.home.profileDirectory}/bin/t3code-open-web";
   xdgOpenBin = lib.getExe' pkgs.xdg-utils "xdg-open";
   colorshellBin = lib.getExe config.programs.colorshell.package;
   ghosttyBin = "${pkgs.ghostty}/bin/ghostty";
@@ -2277,7 +2272,7 @@ in
     };
   };
 
-  # T3 Code (v0.1.11) orchestration RPC → $XDG_RUNTIME_DIR/agent-run-status.json.
+  # T3 Code orchestration RPC → $XDG_RUNTIME_DIR/agent-run-status.json.
   systemd.user.services.agent-run-status = {
     Unit = {
       Description = "T3 Code agent run status for Colorshell";
