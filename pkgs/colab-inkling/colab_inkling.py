@@ -62,6 +62,7 @@ class ModelSpec:
     draft_gguf: str | None = None
     mmproj_gguf: str | None = None
     backend: str = "llama-server"
+    override_tensors: tuple[str, ...] = ()
 
 
 DEFAULT_MODEL_SPECS: dict[str, ModelSpec] = {
@@ -85,6 +86,21 @@ DEFAULT_MODEL_SPECS: dict[str, ModelSpec] = {
         gguf_file="",
         backend="puli",
     ),
+    "qwen3.5-9b": ModelSpec(
+        model_id="qwen3.5-9b",
+        hf_repo="unsloth/Qwen3.5-9B-GGUF",
+        gguf_file="Qwen3.5-9B-Q4_K_M.gguf",
+        draft_gguf=None,
+        mmproj_gguf=None,
+    ),
+    "qwen4-35b-a3b": ModelSpec(
+        model_id="qwen4-35b-a3b",
+        hf_repo="unsloth/Qwen4-35B-A3B-GGUF",
+        gguf_file="UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+        draft_gguf=None,
+        mmproj_gguf=None,
+        override_tensors=("per_layer_token_embd=CPU",),
+    ),
 }
 
 MODEL_ALIASES: dict[str, str] = {
@@ -95,12 +111,18 @@ MODEL_ALIASES: dict[str, str] = {
     "LoyalAI/Loyal-Puli-30B": "loyal-puli-30b",
     "loyalai/loyal-puli-30b": "loyal-puli-30b",
     "puli": "loyal-puli-30b",
+    "qwen3.5-9b": "qwen3.5-9b",
+    "unsloth/Qwen3.5-9B-GGUF": "qwen3.5-9b",
+    "qwen4-35b-a3b": "qwen4-35b-a3b",
+    "unsloth/Qwen4-35B-A3B-GGUF": "qwen4-35b-a3b",
 }
 
 EXPOSED_MODELS: tuple[str, ...] = (
     "inkling-2-mini",
     "huihui-qwen3.8-27b-abliterated",
     "loyal-puli-30b",
+    "qwen3.5-9b",
+    "qwen4-35b-a3b",
 )
 
 
@@ -131,6 +153,8 @@ class Config:
     model: str = "inkling-2-mini"
     context_length: int = 0  # 0 = auto based on Colab GPU VRAM (32K on L4, 64K on A100+)
     kv_cache_type: str = "q8_0"
+    parallel: int = 1
+    reasoning_budget: int = -1  # <0 = model default, 0 = disable thinking
     enable_draft: bool = True
     enable_vision: bool = True
     llama_tag: str = "latest"  # "latest" or pinned tag like "b13146-mix-b2e591c"
@@ -140,6 +164,7 @@ class Config:
     tunnel_probe_ttl: float = 30.0  # optimistic skip window for /health probe
     upstream_timeout: float = 600.0
     startup_timeout: float = 420.0
+    session_timeout: float = 600.0  # `colab new` runtime allocation can take minutes
     stop_on_exit: bool = True
     colab_bin: str = ""
     ssh_bin: str = "ssh"
@@ -185,6 +210,8 @@ class Config:
             model=os.environ.get("COLAB_INKLING_MODEL", "inkling-2-mini").strip() or "inkling-2-mini",
             context_length=env_int("COLAB_INKLING_CONTEXT_LENGTH", 0),
             kv_cache_type=os.environ.get("COLAB_INKLING_KV_CACHE_TYPE", "q8_0").strip() or "q8_0",
+            parallel=max(1, env_int("COLAB_INKLING_PARALLEL", 1)),
+            reasoning_budget=env_int("COLAB_INKLING_REASONING_BUDGET", -1),
             enable_draft=env_bool("COLAB_INKLING_ENABLE_DRAFT", True),
             enable_vision=env_bool("COLAB_INKLING_ENABLE_VISION", True),
             llama_tag=os.environ.get("COLAB_INKLING_LLAMA_TAG", "latest").strip() or "latest",
@@ -194,6 +221,7 @@ class Config:
             tunnel_probe_ttl=env_float("COLAB_INKLING_TUNNEL_PROBE_TTL", 30.0),
             upstream_timeout=env_float("COLAB_INKLING_UPSTREAM_TIMEOUT", 600.0),
             startup_timeout=env_float("COLAB_INKLING_STARTUP_TIMEOUT", 420.0),
+            session_timeout=env_float("COLAB_INKLING_SESSION_TIMEOUT", 600.0),
             stop_on_exit=env_bool("COLAB_INKLING_STOP_ON_EXIT", True),
             colab_bin=os.environ.get("COLAB_INKLING_COLAB_BIN", "").strip(),
             ssh_bin=os.environ.get("COLAB_INKLING_SSH_BIN", "ssh").strip() or "ssh",
@@ -1037,6 +1065,8 @@ def build_remote_bootstrap_script(
     context_length: int,
     *,
     kv_cache_type: str = "q8_0",
+    parallel: int = 1,
+    reasoning_budget: int = -1,
     enable_draft: bool = True,
     enable_vision: bool = True,
     llama_tag: str = "latest",
@@ -1063,9 +1093,12 @@ HF_REPO = {spec.hf_repo!r}
 GGUF_FILE = {spec.gguf_file!r}
 DRAFT_FILE = {draft_file!r}
 MMPROJ_FILE = {mmproj_file!r}
+OVERRIDE_TENSORS = {list(spec.override_tensors)!r}
 PORT = {remote_port!r}
 CTX_OVERRIDE = {context_length!r}
 KV_CACHE_TYPE = {kv_cache_type!r}
+PARALLEL_SLOTS = {parallel!r}
+REASONING_BUDGET = {reasoning_budget!r}
 LLAMA_TAG_REQ = {llama_tag!r}
 FALLBACK_TAG = {DEFAULT_LLAMA_FALLBACK_TAG!r}
 IDLE_TIMEOUT = {idle_timeout!r}
@@ -1271,13 +1304,24 @@ else:
 
 models_dir, is_tmpfs = choose_models_dir()
 
-keep_files = {{f for f in (GGUF_FILE, DRAFT_FILE, MMPROJ_FILE) if f}}
+def expand_gguf_shards(fname):
+    m = re.match(r"^(.+)-(\\d+)-of-(\\d+)(\\.gguf)$", fname)
+    if not m:
+        return [fname]
+    prefix, _idx, total_s, ext = m.groups()
+    width = len(total_s)
+    total = int(total_s)
+    return [f"{{prefix}}-{{i:0{{width}}d}}-of-{{total_s}}{{ext}}" for i in range(1, total + 1)]
+
+gguf_shards = expand_gguf_shards(GGUF_FILE)
+keep_files = {{f for f in (*gguf_shards, DRAFT_FILE, MMPROJ_FILE) if f}}
 prune_unused_models(models_dir, keep_files)
 
 # Download llama.cpp (GitHub) in parallel with sequential HF Xet downloads
 # (concurrent hf_hub_download calls can contend on hf_xet and fall back to slow HTTP).
 def download_all_hf():
-    main_p = download_hf_file(HF_REPO, GGUF_FILE, models_dir)
+    shard_paths = [download_hf_file(HF_REPO, sf, models_dir) for sf in gguf_shards]
+    main_p = shard_paths[0]
     draft_p = download_hf_file(HF_REPO, DRAFT_FILE, models_dir) if DRAFT_FILE else None
     mmproj_p = download_hf_file(HF_REPO, MMPROJ_FILE, models_dir) if MMPROJ_FILE else None
     return main_p, draft_p, mmproj_p
@@ -1301,10 +1345,14 @@ cmd = [
     "-ctk", KV_CACHE_TYPE,
     "-ctv", KV_CACHE_TYPE,
     "-c", str(ctx_len),
-    "-np", "1",
+    "-np", str(PARALLEL_SLOTS),
     "--cache-reuse", "256",
     "--jinja",
 ]
+if REASONING_BUDGET >= 0:
+    cmd.extend(["--reasoning-budget", str(REASONING_BUDGET)])
+for ot in OVERRIDE_TENSORS:
+    cmd.extend(["-ot", ot])
 if draft_path:
     cmd.extend(["--model-draft", draft_path])
 if mmproj_path:
@@ -1701,7 +1749,7 @@ class ColabBackend:
                     self._active_model = None
                     self._run_colab(
                         ["new", "-s", self.cfg.session_name, "--gpu", self.cfg.gpu],
-                        timeout=180.0,
+                        timeout=self.cfg.session_timeout,
                         check=True,
                     )
                 else:
@@ -1729,6 +1777,8 @@ class ColabBackend:
                     self.cfg.remote_server_port,
                     self.cfg.context_length,
                     kv_cache_type=self.cfg.kv_cache_type,
+                    parallel=self.cfg.parallel,
+                    reasoning_budget=self.cfg.reasoning_budget,
                     enable_draft=self.cfg.enable_draft,
                     enable_vision=self.cfg.enable_vision,
                     llama_tag=self.cfg.llama_tag,

@@ -13,7 +13,8 @@
 
 let
   openrouterBaseUrl = "https://openrouter.ai/api/v1";
-  cheapModel = "meta/muse-ember-1.1";
+  colabBaseUrl = "http://host.docker.internal:18924/v1";
+  colabModel = "qwen4-35b-a3b";
 
   honchoEnv = [
     "DB_CONNECTION_URI=postgresql+psycopg://postgres:postgres@database:5432/postgres"
@@ -29,47 +30,43 @@ let
     "EMBEDDING_MODEL_CONFIG__MAX_BATCH_SIZE=16"
     "EMBEDDING_MODEL_CONFIG__OVERRIDES__BASE_URL=${openrouterBaseUrl}"
     "DERIVER_ENABLED=true"
-    "DERIVER_WORKERS=10"
+    "DERIVER_WORKERS=3"
     "DERIVER_REPRESENTATION_BATCH_TARGET_INPUT_TOKENS=4096"
     "DERIVER_MODEL_CONFIG__TRANSPORT=openai"
-    "DERIVER_MODEL_CONFIG__MODEL=${cheapModel}"
-    "DERIVER_MODEL_CONFIG__THINKING_EFFORT=low"
+    "DERIVER_MODEL_CONFIG__MODEL=${colabModel}"
     "DERIVER_MODEL_CONFIG__MAX_OUTPUT_TOKENS=8192"
     "DERIVER_MODEL_CONFIG__STRUCTURED_OUTPUT_MODE=json_object"
-    "DERIVER_MODEL_CONFIG__OVERRIDES__BASE_URL=${openrouterBaseUrl}"
+    "DERIVER_MODEL_CONFIG__OVERRIDES__BASE_URL=${colabBaseUrl}"
     "SUMMARY_ENABLED=true"
     "SUMMARY_MAX_TOKENS_SHORT=4096"
     "SUMMARY_MODEL_CONFIG__TRANSPORT=openai"
-    "SUMMARY_MODEL_CONFIG__MODEL=${cheapModel}"
-    "SUMMARY_MODEL_CONFIG__THINKING_EFFORT=low"
+    "SUMMARY_MODEL_CONFIG__MODEL=${colabModel}"
     "SUMMARY_MODEL_CONFIG__MAX_OUTPUT_TOKENS=8192"
-    "SUMMARY_MODEL_CONFIG__OVERRIDES__BASE_URL=${openrouterBaseUrl}"
+    "SUMMARY_MODEL_CONFIG__OVERRIDES__BASE_URL=${colabBaseUrl}"
     "DREAM_ENABLED=true"
     "DREAM_DEDUCTION_MODEL_CONFIG__TRANSPORT=openai"
-    "DREAM_DEDUCTION_MODEL_CONFIG__MODEL=${cheapModel}"
-    "DREAM_DEDUCTION_MODEL_CONFIG__THINKING_EFFORT=low"
+    "DREAM_DEDUCTION_MODEL_CONFIG__MODEL=${colabModel}"
     "DREAM_DEDUCTION_MODEL_CONFIG__MAX_OUTPUT_TOKENS=8192"
-    "DREAM_DEDUCTION_MODEL_CONFIG__OVERRIDES__BASE_URL=${openrouterBaseUrl}"
+    "DREAM_DEDUCTION_MODEL_CONFIG__OVERRIDES__BASE_URL=${colabBaseUrl}"
     "DREAM_INDUCTION_MODEL_CONFIG__TRANSPORT=openai"
-    "DREAM_INDUCTION_MODEL_CONFIG__MODEL=${cheapModel}"
-    "DREAM_INDUCTION_MODEL_CONFIG__THINKING_EFFORT=low"
+    "DREAM_INDUCTION_MODEL_CONFIG__MODEL=${colabModel}"
     "DREAM_INDUCTION_MODEL_CONFIG__MAX_OUTPUT_TOKENS=8192"
-    "DREAM_INDUCTION_MODEL_CONFIG__OVERRIDES__BASE_URL=${openrouterBaseUrl}"
+    "DREAM_INDUCTION_MODEL_CONFIG__OVERRIDES__BASE_URL=${colabBaseUrl}"
     "DIALECTIC_LEVELS__minimal__MODEL_CONFIG__TRANSPORT=openai"
-    "DIALECTIC_LEVELS__minimal__MODEL_CONFIG__MODEL=${cheapModel}"
-    "DIALECTIC_LEVELS__minimal__MODEL_CONFIG__OVERRIDES__BASE_URL=${openrouterBaseUrl}"
+    "DIALECTIC_LEVELS__minimal__MODEL_CONFIG__MODEL=${colabModel}"
+    "DIALECTIC_LEVELS__minimal__MODEL_CONFIG__OVERRIDES__BASE_URL=${colabBaseUrl}"
     "DIALECTIC_LEVELS__low__MODEL_CONFIG__TRANSPORT=openai"
-    "DIALECTIC_LEVELS__low__MODEL_CONFIG__MODEL=${cheapModel}"
-    "DIALECTIC_LEVELS__low__MODEL_CONFIG__OVERRIDES__BASE_URL=${openrouterBaseUrl}"
+    "DIALECTIC_LEVELS__low__MODEL_CONFIG__MODEL=${colabModel}"
+    "DIALECTIC_LEVELS__low__MODEL_CONFIG__OVERRIDES__BASE_URL=${colabBaseUrl}"
     "DIALECTIC_LEVELS__medium__MODEL_CONFIG__TRANSPORT=openai"
-    "DIALECTIC_LEVELS__medium__MODEL_CONFIG__MODEL=${cheapModel}"
-    "DIALECTIC_LEVELS__medium__MODEL_CONFIG__OVERRIDES__BASE_URL=${openrouterBaseUrl}"
+    "DIALECTIC_LEVELS__medium__MODEL_CONFIG__MODEL=${colabModel}"
+    "DIALECTIC_LEVELS__medium__MODEL_CONFIG__OVERRIDES__BASE_URL=${colabBaseUrl}"
     "DIALECTIC_LEVELS__high__MODEL_CONFIG__TRANSPORT=openai"
-    "DIALECTIC_LEVELS__high__MODEL_CONFIG__MODEL=${cheapModel}"
-    "DIALECTIC_LEVELS__high__MODEL_CONFIG__OVERRIDES__BASE_URL=${openrouterBaseUrl}"
+    "DIALECTIC_LEVELS__high__MODEL_CONFIG__MODEL=${colabModel}"
+    "DIALECTIC_LEVELS__high__MODEL_CONFIG__OVERRIDES__BASE_URL=${colabBaseUrl}"
     "DIALECTIC_LEVELS__max__MODEL_CONFIG__TRANSPORT=openai"
-    "DIALECTIC_LEVELS__max__MODEL_CONFIG__MODEL=${cheapModel}"
-    "DIALECTIC_LEVELS__max__MODEL_CONFIG__OVERRIDES__BASE_URL=${openrouterBaseUrl}"
+    "DIALECTIC_LEVELS__max__MODEL_CONFIG__MODEL=${colabModel}"
+    "DIALECTIC_LEVELS__max__MODEL_CONFIG__OVERRIDES__BASE_URL=${colabBaseUrl}"
   ];
 
   composeSpec = {
@@ -131,6 +128,7 @@ let
           redis.condition = "service_healthy";
         };
         ports = [ "127.0.0.1:8010:8000" ];
+        extra_hosts = [ "host.docker.internal:host-gateway" ];
         environment = honchoEnv;
         env_file = [ "/home/mitac/honcho/.env" ];
         healthcheck = {
@@ -160,6 +158,7 @@ let
           database.condition = "service_healthy";
           redis.condition = "service_healthy";
         };
+        extra_hosts = [ "host.docker.internal:host-gateway" ];
         environment = honchoEnv;
         env_file = [ "/home/mitac/honcho/.env" ];
       };

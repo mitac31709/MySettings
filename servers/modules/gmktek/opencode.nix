@@ -118,10 +118,15 @@ in
     };
     environment = {
       PATH = lib.mkForce "/home/mitac/.local/bin:/etc/profiles/per-user/mitac/bin:/run/current-system/sw/bin:/nix/var/nix/profiles/default/bin";
-      COLAB_INKLING_HOST = "127.0.0.1";
+      COLAB_INKLING_HOST = "0.0.0.0";
       COLAB_INKLING_PORT = "18924";
       COLAB_INKLING_GPU = "L4";
       COLAB_INKLING_MODEL = "inkling-2-mini";
+      COLAB_INKLING_PARALLEL = "3";
+      COLAB_INKLING_CONTEXT_LENGTH = "32768";
+      COLAB_INKLING_REASONING_BUDGET = "0";
+      COLAB_INKLING_ENABLE_DRAFT = "0";
+      COLAB_INKLING_ENABLE_VISION = "0";
       COLAB_INKLING_IDLE_TIMEOUT = "900";
       COLAB_INKLING_DISCONNECT_TIMEOUT = "180";
     };
