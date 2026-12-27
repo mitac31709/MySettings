@@ -8,7 +8,7 @@ import (
 )
 
 const (
-	supportedT3Version    = "0.1.11"
+	supportedT3Version    = "0.1.x"
 	orchestrationProtocol = "2"
 	shellMethod           = "orchestration.subscribeShell"
 	threadMethod          = "orchestration.subscribeThread"
@@ -19,7 +19,7 @@ func versionSupported(version string) bool {
 	if version == "" {
 		return true
 	}
-	return version == supportedT3Version
+	return strings.HasPrefix(version, "0.1.")
 }
 
 func encodeRequest(id, tag string, payload any) string {

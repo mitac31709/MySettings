@@ -207,7 +207,7 @@ func TestRPCAndDiscoveryAndMocks(t *testing.T) {
 	if ap["type"] != "runtime-request.respond" || ap["decision"] != "decline" {
 		t.Fatalf("bad approval: %v", ap)
 	}
-	if !versionSupported("0.1.11") || !versionSupported("") || versionSupported("0.0.42") {
+	if !versionSupported("0.1.11") || !versionSupported("0.1.18") || !versionSupported("") || versionSupported("0.0.42") {
 		t.Fatalf("versionSupported mismatch")
 	}
 

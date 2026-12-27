@@ -64,6 +64,7 @@ let
               (.providerInstances.antigravity // {})
               | .driver = "antigravity"
               | (if has("enabled") then . else .enabled = true end)
+              | (if has("usageAccess") then . else .usageAccess = "allowed" end)
               | .config = ((.config // {}) | .binaryPath = "antigravity")
             )
         ' <<<"$existing"
