@@ -10,7 +10,7 @@
 #   - Activation sync for declarative generic skills under workspace-main/skills/custom
 #
 # Secrets (GEMINI_API_KEY / GOOGLE_API_KEY / GEMINI_FREE_API_KEY, OPENROUTER_API_KEY,
-# FIREWORKS_API_KEY, SAKURA_API_KEY, NVIDIA_API_KEY, COLAB_INKLING_API_KEY,
+# FIREWORKS_API_KEY, SAKURA_API_KEY, NVIDIA_API_KEY, COLAB_INKLING_API_KEY, EXPLABS_API_KEY,
 # DISCORD_BOT_TOKEN, OPENCLAW_GATEWAY_TOKEN) are read at runtime from
 # /home/mitac/.openclaw/.env via EnvironmentFile and SecretRef env lookups.
 # Mutable state and workspaces live under /home/mitac/.openclaw.
@@ -179,6 +179,63 @@ let
               id = "loyal-puli-30b";
               name = "Loyal Puli 30B (Colab)";
               contextWindow = 32768;
+            }
+          ];
+        };
+        experientiallabs = {
+          baseUrl = "https://api.experientiallabs.ai/v1";
+          apiKey = {
+            source = "env";
+            provider = "default";
+            id = "EXPLABS_API_KEY";
+          };
+          api = "openai-completions";
+          models = [
+            {
+              id = "muse-ember-1.1";
+              name = "Muse Ember 1.1 (Experiential Labs)";
+              reasoning = true;
+              contextWindow = 1048576;
+            }
+            {
+              id = "deepseek-v4.1-flash-1214";
+              name = "DeepSeek V4.1 Flash 1214 (Experiential Labs)";
+              reasoning = true;
+              input = [
+                "text"
+                "image"
+              ];
+              contextWindow = 1048576;
+            }
+            {
+              id = "gemini-4-hydrogen";
+              name = "Gemini 4 Hydrogen (Experiential Labs)";
+              reasoning = true;
+              input = [
+                "text"
+                "image"
+              ];
+              contextWindow = 1048576;
+            }
+            {
+              id = "glm-5.3-flash";
+              name = "GLM 5.3 Flash (Experiential Labs)";
+              reasoning = true;
+              input = [
+                "text"
+                "image"
+              ];
+              contextWindow = 1048576;
+            }
+            {
+              id = "kimi-k3";
+              name = "Kimi K3 (Experiential Labs)";
+              reasoning = true;
+              input = [
+                "text"
+                "image"
+              ];
+              contextWindow = 1048576;
             }
           ];
         };
