@@ -149,6 +149,36 @@ let
         environment = honchoEnv;
         env_file = [ "/home/mitac/honcho/.env" ];
       };
+
+      mcp = {
+        build = {
+          context = "https://github.com/plastic-labs/honcho.git#main:mcp";
+          dockerfile = "Dockerfile";
+        };
+        restart = "unless-stopped";
+        depends_on = {
+          api.condition = "service_healthy";
+        };
+        ports = [ "127.0.0.1:8011:3000" ];
+        environment = [
+          "HONCHO_API_URL=http://api:8000"
+          "HONCHO_BASE_URL=http://api:8000"
+          "HONCHO_WORKSPACE=openclaw"
+        ];
+        env_file = [ "/home/mitac/honcho/.env" ];
+        healthcheck = {
+          test = [
+            "CMD"
+            "bun"
+            "-e"
+            "fetch('http://127.0.0.1:3000/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+          ];
+          interval = "5s";
+          timeout = "5s";
+          retries = 10;
+          start_period = "10s";
+        };
+      };
     };
 
     volumes = {
@@ -183,7 +213,7 @@ in
     serviceConfig = {
       Type = "oneshot";
       RemainAfterExit = true;
-      ExecStart = "${pkgs.docker}/bin/docker compose --project-name honcho -f /etc/honcho/docker-compose.yml up -d --remove-orphans";
+      ExecStart = "${pkgs.docker}/bin/docker compose --project-name honcho -f /etc/honcho/docker-compose.yml up -d --build --remove-orphans";
       ExecStop = "${pkgs.docker}/bin/docker compose --project-name honcho -f /etc/honcho/docker-compose.yml down";
       TimeoutStartSec = "10min";
     };
