@@ -29,8 +29,8 @@ const (
 	modelURL         = "https://huggingface.co/unsloth/Qwen3.5-4B-GGUF/resolve/main/" + modelFilename
 	modelSize        = int64(2740937888)
 	modelSHA256      = "00fe7986ff5f6b463e62455821146049db6f9313603938a70800d1fb69ef11a4"
-	puliModelID      = "loyal-puli-30b"
-	puliModelDirName = "Loyal-Puli-30B"
+	puliModelID      = "loyal-puli-1.5-30b"
+	puliModelDirName = "Loyal-Puli-1.5-30B"
 	acpVersion       = "1.0.0"
 )
 
@@ -48,7 +48,7 @@ var (
 func normalizeModel(raw string) string {
 	s := strings.ToLower(strings.TrimSpace(raw))
 	switch s {
-	case "puli", "loyal-puli-30b", "loyal-puli-30b-thinking", "loyalai/loyal-puli-30b":
+	case "puli", "loyal-puli-1.5-30b", "loyal-puli-1.5-30b-thinking", "loyalai/loyal-puli-1.5-30b", "loyal-puli-30b", "loyal-puli-30b-thinking", "loyalai/loyal-puli-30b":
 		return puliModelID
 	default:
 		return defaultModelAlias

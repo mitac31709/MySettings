@@ -19,7 +19,7 @@ type serverConfig struct {
 	port         int
 	phonePort    int
 	backend      string // "auto", "phone", "local"
-	model        string // "qwen3.5:4b", "loyal-puli-30b"
+	model        string // "qwen3.5:4b", "loyal-puli-1.5-30b"
 	portExplicit bool
 	idleTimeout  int
 	ctxSize      int
@@ -68,11 +68,11 @@ func printUsage(w io.Writer) {
                  [--thinking | --no-thinking]
                  {ensure,web,ui,stop,status,daemon,ask,chat,logs,bench,acp} ...
 
-On-demand local LLM server + CLI (Qwen3.5-4B llama.cpp & Loyal Puli 30B Vulkan iGPU)
+On-demand local LLM server + CLI (Qwen3.5-4B llama.cpp & Loyal Puli 1.5 30B Vulkan iGPU)
 
 Models (-m / --model, or LOCAL_LLM_MODEL):
   qwen3.5:4b      Qwen3.5-4B Q4_K_M via llama-server (default)
-  loyal-puli-30b  Loyal Puli 30B ternary via Vulkan iGPU (alias: puli)
+  loyal-puli-1.5-30b  Loyal Puli 1.5 30B ternary via Vulkan iGPU (alias: puli)
 
 Commands:
   ensure          Download model if needed and start local server on demand
@@ -508,7 +508,7 @@ func cmdBench(opts cliOptions) int {
 		}
 		return 0
 	}
-	fmt.Fprintln(os.Stderr, "For Qwen3.5-4B, run `llama-bench -m ~/.cache/local-llm/Qwen3.5-4B-Q4_K_M.gguf`. For Loyal Puli 30B (Vulkan iGPU), run `local-llm -m puli bench`.")
+	fmt.Fprintln(os.Stderr, "For Qwen3.5-4B, run `llama-bench -m ~/.cache/local-llm/Qwen3.5-4B-Q4_K_M.gguf`. For Loyal Puli 1.5 30B (Vulkan iGPU), run `local-llm -m puli bench`.")
 	return 0
 }
 

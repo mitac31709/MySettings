@@ -159,14 +159,15 @@ func TestResolveActiveBackend(t *testing.T) {
 }
 
 func TestNormalizeModelAndPuliBackendRouting(t *testing.T) {
-	if got := normalizeModel("puli"); got != puliModelID {
-		t.Fatalf("normalizeModel(puli) = %q, want %q", got, puliModelID)
+	for _, raw := range []string{"puli", "loyal-puli-1.5-30b", "loyal-puli-1.5-30b-thinking", "LoyalAI/Loyal-Puli-1.5-30B", "loyal-puli-30b", "loyal-puli-30b-thinking", "LoyalAI/Loyal-Puli-30B"} {
+		if got := normalizeModel(raw); got != puliModelID {
+			t.Fatalf("normalizeModel(%q) = %q, want %q", raw, got, puliModelID)
+		}
 	}
-	if got := normalizeModel("LoyalAI/Loyal-Puli-30B"); got != puliModelID {
-		t.Fatalf("normalizeModel(LoyalAI/Loyal-Puli-30B) = %q, want %q", got, puliModelID)
-	}
-	if got := normalizeModel("loyal-puli-30b-thinking"); got != puliModelID {
-		t.Fatalf("normalizeModel(loyal-puli-30b-thinking) = %q, want %q", got, puliModelID)
+	for raw, want := range map[string]string{"loyal-puli-30b": puliModelID, "loyal-puli-30b-thinking": puliModelID + "-thinking"} {
+		if got, ok := normalizeACPModelID(raw); !ok || got != want {
+			t.Fatalf("normalizeACPModelID(%q) = (%q, %v), want (%q, true)", raw, got, ok, want)
+		}
 	}
 
 	opts, err := parseArgs([]string{"-m", "puli", "bench"}, true)

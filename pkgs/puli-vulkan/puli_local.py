@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Local Intel iGPU / Vulkan runner and OpenAI-compatible server for Loyal Puli 30B.
+"""Local Intel iGPU / Vulkan runner and OpenAI-compatible server for Loyal Puli 1.5 30B.
 
 Uses libpulivk.so (Vulkan Compute shaders) for all packed ternary / 4-bit / 8-bit
 matrix multiplications and 512-point Hadamard transforms, keeping weights at
-~2.25 bits/weight in unified memory so Loyal-Puli-30B fits on 11+ GiB Vulkan iGPUs.
+~2.25 bits/weight in unified memory so Loyal-Puli-1.5-30B fits on 11+ GiB Vulkan iGPUs.
 """
 
 from __future__ import annotations
@@ -28,9 +28,9 @@ from typing import Any
 
 import numpy as np
 
-HF_REPO = "LoyalAI/Loyal-Puli-30B"
+HF_REPO = "LoyalAI/Loyal-Puli-1.5-30B"
 HF_BASE_URL = f"https://huggingface.co/{HF_REPO}/resolve/main"
-MODEL_ID = "loyal-puli-30b"
+MODEL_ID = "loyal-puli-1.5-30b"
 DEFAULT_PORT = 18926
 DEFAULT_CTX_LEN = 4096
 CENTERED_NORMS = {
@@ -55,7 +55,7 @@ def default_model_dir() -> pathlib.Path:
         return pathlib.Path(env_dir).expanduser()
     cache = os.environ.get("LOCAL_LLM_CACHE_DIR", "").strip()
     base = pathlib.Path(cache).expanduser() if cache else (pathlib.Path.home() / ".cache" / "local-llm")
-    return base / "Loyal-Puli-30B"
+    return base / "Loyal-Puli-1.5-30B"
 
 
 def bf16_to_f32(raw_u16: np.ndarray) -> np.ndarray:
@@ -104,7 +104,9 @@ class SafetensorsFile:
         dt = self._NP_DTYPES[info["dtype"]]
         start, end = info["data_offsets"]
         buf = memoryview(self._mm)[self._data_offset + start : self._data_offset + end]
-        return np.frombuffer(buf, dtype=dt).reshape(info["shape"])
+        # Copy out of the mmap: a zero-copy view keeps the mmap's exported
+        # buffer alive and makes close() raise BufferError.
+        return np.frombuffer(buf, dtype=dt).reshape(info["shape"]).copy()
 
     def as_float32(self, name: str) -> np.ndarray:
         arr = self.raw_array(name)
@@ -130,8 +132,17 @@ class SafetensorsFile:
         return picked
 
     def close(self) -> None:
-        self._mm.close()
-        self._fh.close()
+        mm = getattr(self, "_mm", None)
+        if mm is not None:
+            self._mm = None  # type: ignore[assignment]
+            try:
+                mm.close()
+            except BufferError:
+                pass
+        fh = getattr(self, "_fh", None)
+        if fh is not None:
+            self._fh = None  # type: ignore[assignment]
+            fh.close()
 
     def __enter__(self) -> "SafetensorsFile":
         return self
@@ -404,7 +415,7 @@ def gqa_attention(q: np.ndarray, k: np.ndarray, v: np.ndarray, scale: float, sli
 
 
 class PuliVulkanModel:
-    """Full Loyal Puli 30B inference engine backed by Vulkan compute shaders."""
+    """Full Loyal Puli 1.5 30B inference engine backed by Vulkan compute shaders."""
 
     def __init__(self, model_dir: pathlib.Path, ctx_len: int = DEFAULT_CTX_LEN, prefer_gpu: bool = True) -> None:
         self.model_dir = model_dir
@@ -431,6 +442,9 @@ class PuliVulkanModel:
                     "local": self.cfg["layer_types"][i] == "sliding_attention",
                     "rope": float(self.cfg["layer_rope_theta"][i]),
                 }
+                for norm_name in CENTERED_NORMS:
+                    vec = sc_file.as_float32(f"{i}.{norm_name}.weight")
+                    layer_dict[norm_name] = vec + 1.0
                 with SafetensorsFile(model_dir / f"layer-{i:02d}.st") as lf:
                     prefixes = sorted({k.split(".weight")[0] for k in lf.keys()})
                     for pref in prefixes:
@@ -446,7 +460,7 @@ class PuliVulkanModel:
                             q = lf.raw_array(wkey + ".q")
                             g = lf.raw_array(wkey + ".g")
                             s = sc_file.raw_array(f"{i}.{wkey}.s")
-                            r = sc_file.as_float32(f"{i}.{wkey}.r")
+                            r = lf.as_float32(wkey + ".r")
                             d = sc_file.as_float32(f"{i}.{wkey}.d")
                             M, K = int(s.shape[0]), int(s.shape[1]) * 128
                             layer_dict[slot] = self.vk.upload_ternary(M, K, q, s, g, r, d)
@@ -735,6 +749,8 @@ def render_chat_prompt(
 
     tok_cfg = json.loads((model_dir / "tokenizer_config.json").read_text(encoding="utf-8"))
     tmpl_src = (model_dir / "chat_template.jinja").read_text(encoding="utf-8")
+    # Puli 1.5 ships HF-only {% generation %} markers; strip them for local Jinja.
+    tmpl_src = re.sub(r"\{%-?\s*(?:end)?generation\s*-?%\}", "", tmpl_src)
     env = Environment()
     env.filters["tojson"] = lambda v: json.dumps(v, ensure_ascii=False)
     tmpl = env.from_string(tmpl_src)
@@ -1087,7 +1103,7 @@ def cmd_serve(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="puli-local", description="Loyal Puli 30B local Intel iGPU / Vulkan runner")
+    ap = argparse.ArgumentParser(prog="puli-local", description="Loyal Puli 1.5 30B local Intel iGPU / Vulkan runner")
     ap.add_argument("--model-dir", default=str(default_model_dir()))
     ap.add_argument("--ctx-size", type=int, default=DEFAULT_CTX_LEN)
     ap.add_argument("--cpu-vk", action="store_true", help="Prefer Vulkan CPU device (llvmpipe) over iGPU")
@@ -1095,7 +1111,7 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("status", help="Show Vulkan device and model download status")
     sub.add_parser("bench", help="Benchmark packed ternary matvec on Vulkan iGPU")
-    sub.add_parser("download", help="Download LoyalAI/Loyal-Puli-30B (~6.9 GB) with SHA-256 verification")
+    sub.add_parser("download", help="Download LoyalAI/Loyal-Puli-1.5-30B (~6.9 GB) with SHA-256 verification")
 
     p_ask = sub.add_parser("ask", help="Run a one-shot prompt locally on Vulkan")
     p_ask.add_argument("--max-tokens", type=int, default=512)

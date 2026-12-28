@@ -3,8 +3,13 @@
 
 from __future__ import annotations
 
+import gc
+import json
 import os
+import struct
+import tempfile
 import unittest
+from pathlib import Path
 
 import numpy as np
 
@@ -41,6 +46,21 @@ def ref_unpack_quant8(q_i8: np.ndarray, s_f16: np.ndarray, d: np.ndarray) -> np.
     K = K64 * 64
     w = (q_i8.astype(np.float32).reshape(M, K64, 64) * s_f16.astype(np.float32)[:, :, None]).reshape(M, K)
     return puli_local.rot512_cpu(w) * d[None, :]
+
+
+class SafetensorsFileTest(unittest.TestCase):
+    def test_close_with_lingering_array_and_double_close(self) -> None:
+        header = json.dumps({"w": {"dtype": "U8", "shape": [4], "data_offsets": [0, 4]}}).encode()
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "tiny.st"
+            path.write_bytes(struct.pack("<Q", len(header)) + header + b"abcd")
+            with puli_local.SafetensorsFile(path) as sf:
+                arr = sf.raw_array("w")
+                self.assertEqual(arr.tolist(), [97, 98, 99, 100])
+                # arr remains alive here; close must not raise BufferError.
+                sf.close()
+                sf.close()
+            gc.collect()
 
 
 class PuliVulkanTest(unittest.TestCase):

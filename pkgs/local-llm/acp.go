@@ -46,13 +46,13 @@ var acpModels = []acpModelInfo{
 		Description: "Local CPU Q4_K_M, reasoning enabled",
 	},
 	{
-		ModelID:     "loyal-puli-30b",
-		Name:        "Loyal Puli 30B (Vulkan iGPU)",
+		ModelID:     "loyal-puli-1.5-30b",
+		Name:        "Loyal Puli 1.5 30B (Vulkan iGPU)",
 		Description: "Local Intel iGPU Vulkan ternary 30B, low reasoning",
 	},
 	{
-		ModelID:     "loyal-puli-30b-thinking",
-		Name:        "Loyal Puli 30B (Vulkan iGPU, Thinking)",
+		ModelID:     "loyal-puli-1.5-30b-thinking",
+		Name:        "Loyal Puli 1.5 30B (Vulkan iGPU, Thinking)",
 		Description: "Local Intel iGPU Vulkan ternary 30B, medium reasoning",
 	},
 }
@@ -342,13 +342,24 @@ func (s *acpSession) save(cacheDir string) {
 	_ = atomicWriteFile(path, b, 0o644)
 }
 
-func isValidACPModel(id string) bool {
+func normalizeACPModelID(id string) (string, bool) {
+	switch id {
+	case "loyal-puli-30b":
+		return puliModelID, true
+	case "loyal-puli-30b-thinking":
+		return puliModelID + "-thinking", true
+	}
 	for _, m := range acpModels {
 		if m.ModelID == id {
-			return true
+			return id, true
 		}
 	}
-	return false
+	return "", false
+}
+
+func isValidACPModel(id string) bool {
+	_, ok := normalizeACPModelID(id)
+	return ok
 }
 
 func isValidACPMode(id string) bool {
@@ -370,8 +381,8 @@ func loadACPSession(cacheDir, sessionID, cwd string) *acpSession {
 				if d.Cwd != "" {
 					s.cwd = d.Cwd
 				}
-				if isValidACPModel(d.ModelID) {
-					s.modelID = d.ModelID
+				if migrated, ok := normalizeACPModelID(d.ModelID); ok {
+					s.modelID = migrated
 				}
 				if isValidACPMode(d.ModeID) {
 					s.modeID = d.ModeID
@@ -730,10 +741,11 @@ func (a *acpServer) getSession(sessionID string) *acpSession {
 }
 
 func (a *acpServer) setModelOnSession(s *acpSession, modelID string) bool {
-	if !isValidACPModel(modelID) {
+	migrated, ok := normalizeACPModelID(modelID)
+	if !ok {
 		return false
 	}
-	s.modelID = modelID
+	s.modelID = migrated
 	s.save(a.cacheDir)
 	return true
 }

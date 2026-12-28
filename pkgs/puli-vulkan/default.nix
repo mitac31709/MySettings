@@ -61,7 +61,7 @@ stdenv.mkDerivation {
   '';
 
   meta = {
-    description = "Local Intel iGPU / Vulkan Compute runner for Loyal Puli 30B";
+    description = "Local Intel iGPU / Vulkan Compute runner for Loyal Puli 1.5 30B";
     platforms = lib.platforms.linux;
     mainProgram = "puli-local";
   };
