@@ -13,8 +13,7 @@
 
 let
   openrouterBaseUrl = "https://openrouter.ai/api/v1";
-  colabBaseUrl = "http://host.docker.internal:18924/v1";
-  colabModel = "qwen4-35b-a3b";
+  cheapModel = "meta/muse-ember-1.1";
 
   honchoEnv = [
     "DB_CONNECTION_URI=postgresql+psycopg://postgres:postgres@database:5432/postgres"
@@ -30,43 +29,46 @@ let
     "EMBEDDING_MODEL_CONFIG__MAX_BATCH_SIZE=16"
     "EMBEDDING_MODEL_CONFIG__OVERRIDES__BASE_URL=${openrouterBaseUrl}"
     "DERIVER_ENABLED=true"
-    "DERIVER_WORKERS=3"
-    "DERIVER_REPRESENTATION_BATCH_TARGET_INPUT_TOKENS=4096"
+    "DERIVER_WORKERS=6"
     "DERIVER_MODEL_CONFIG__TRANSPORT=openai"
-    "DERIVER_MODEL_CONFIG__MODEL=${colabModel}"
+    "DERIVER_MODEL_CONFIG__MODEL=${cheapModel}"
+    "DERIVER_MODEL_CONFIG__THINKING_EFFORT=low"
     "DERIVER_MODEL_CONFIG__MAX_OUTPUT_TOKENS=8192"
     "DERIVER_MODEL_CONFIG__STRUCTURED_OUTPUT_MODE=json_object"
-    "DERIVER_MODEL_CONFIG__OVERRIDES__BASE_URL=${colabBaseUrl}"
+    "DERIVER_MODEL_CONFIG__OVERRIDES__BASE_URL=${openrouterBaseUrl}"
     "SUMMARY_ENABLED=true"
     "SUMMARY_MAX_TOKENS_SHORT=4096"
     "SUMMARY_MODEL_CONFIG__TRANSPORT=openai"
-    "SUMMARY_MODEL_CONFIG__MODEL=${colabModel}"
+    "SUMMARY_MODEL_CONFIG__MODEL=${cheapModel}"
+    "SUMMARY_MODEL_CONFIG__THINKING_EFFORT=low"
     "SUMMARY_MODEL_CONFIG__MAX_OUTPUT_TOKENS=8192"
-    "SUMMARY_MODEL_CONFIG__OVERRIDES__BASE_URL=${colabBaseUrl}"
+    "SUMMARY_MODEL_CONFIG__OVERRIDES__BASE_URL=${openrouterBaseUrl}"
     "DREAM_ENABLED=true"
     "DREAM_DEDUCTION_MODEL_CONFIG__TRANSPORT=openai"
-    "DREAM_DEDUCTION_MODEL_CONFIG__MODEL=${colabModel}"
+    "DREAM_DEDUCTION_MODEL_CONFIG__MODEL=${cheapModel}"
+    "DREAM_DEDUCTION_MODEL_CONFIG__THINKING_EFFORT=low"
     "DREAM_DEDUCTION_MODEL_CONFIG__MAX_OUTPUT_TOKENS=8192"
-    "DREAM_DEDUCTION_MODEL_CONFIG__OVERRIDES__BASE_URL=${colabBaseUrl}"
+    "DREAM_DEDUCTION_MODEL_CONFIG__OVERRIDES__BASE_URL=${openrouterBaseUrl}"
     "DREAM_INDUCTION_MODEL_CONFIG__TRANSPORT=openai"
-    "DREAM_INDUCTION_MODEL_CONFIG__MODEL=${colabModel}"
+    "DREAM_INDUCTION_MODEL_CONFIG__MODEL=${cheapModel}"
+    "DREAM_INDUCTION_MODEL_CONFIG__THINKING_EFFORT=low"
     "DREAM_INDUCTION_MODEL_CONFIG__MAX_OUTPUT_TOKENS=8192"
-    "DREAM_INDUCTION_MODEL_CONFIG__OVERRIDES__BASE_URL=${colabBaseUrl}"
+    "DREAM_INDUCTION_MODEL_CONFIG__OVERRIDES__BASE_URL=${openrouterBaseUrl}"
     "DIALECTIC_LEVELS__minimal__MODEL_CONFIG__TRANSPORT=openai"
-    "DIALECTIC_LEVELS__minimal__MODEL_CONFIG__MODEL=${colabModel}"
-    "DIALECTIC_LEVELS__minimal__MODEL_CONFIG__OVERRIDES__BASE_URL=${colabBaseUrl}"
+    "DIALECTIC_LEVELS__minimal__MODEL_CONFIG__MODEL=${cheapModel}"
+    "DIALECTIC_LEVELS__minimal__MODEL_CONFIG__OVERRIDES__BASE_URL=${openrouterBaseUrl}"
     "DIALECTIC_LEVELS__low__MODEL_CONFIG__TRANSPORT=openai"
-    "DIALECTIC_LEVELS__low__MODEL_CONFIG__MODEL=${colabModel}"
-    "DIALECTIC_LEVELS__low__MODEL_CONFIG__OVERRIDES__BASE_URL=${colabBaseUrl}"
+    "DIALECTIC_LEVELS__low__MODEL_CONFIG__MODEL=${cheapModel}"
+    "DIALECTIC_LEVELS__low__MODEL_CONFIG__OVERRIDES__BASE_URL=${openrouterBaseUrl}"
     "DIALECTIC_LEVELS__medium__MODEL_CONFIG__TRANSPORT=openai"
-    "DIALECTIC_LEVELS__medium__MODEL_CONFIG__MODEL=${colabModel}"
-    "DIALECTIC_LEVELS__medium__MODEL_CONFIG__OVERRIDES__BASE_URL=${colabBaseUrl}"
+    "DIALECTIC_LEVELS__medium__MODEL_CONFIG__MODEL=${cheapModel}"
+    "DIALECTIC_LEVELS__medium__MODEL_CONFIG__OVERRIDES__BASE_URL=${openrouterBaseUrl}"
     "DIALECTIC_LEVELS__high__MODEL_CONFIG__TRANSPORT=openai"
-    "DIALECTIC_LEVELS__high__MODEL_CONFIG__MODEL=${colabModel}"
-    "DIALECTIC_LEVELS__high__MODEL_CONFIG__OVERRIDES__BASE_URL=${colabBaseUrl}"
+    "DIALECTIC_LEVELS__high__MODEL_CONFIG__MODEL=${cheapModel}"
+    "DIALECTIC_LEVELS__high__MODEL_CONFIG__OVERRIDES__BASE_URL=${openrouterBaseUrl}"
     "DIALECTIC_LEVELS__max__MODEL_CONFIG__TRANSPORT=openai"
-    "DIALECTIC_LEVELS__max__MODEL_CONFIG__MODEL=${colabModel}"
-    "DIALECTIC_LEVELS__max__MODEL_CONFIG__OVERRIDES__BASE_URL=${colabBaseUrl}"
+    "DIALECTIC_LEVELS__max__MODEL_CONFIG__MODEL=${cheapModel}"
+    "DIALECTIC_LEVELS__max__MODEL_CONFIG__OVERRIDES__BASE_URL=${openrouterBaseUrl}"
   ];
 
   composeSpec = {
@@ -128,7 +130,6 @@ let
           redis.condition = "service_healthy";
         };
         ports = [ "127.0.0.1:8010:8000" ];
-        extra_hosts = [ "host.docker.internal:host-gateway" ];
         environment = honchoEnv;
         env_file = [ "/home/mitac/honcho/.env" ];
         healthcheck = {
@@ -158,7 +159,6 @@ let
           database.condition = "service_healthy";
           redis.condition = "service_healthy";
         };
-        extra_hosts = [ "host.docker.internal:host-gateway" ];
         environment = honchoEnv;
         env_file = [ "/home/mitac/honcho/.env" ];
       };
@@ -199,6 +199,28 @@ let
       honcho-redis = { };
     };
   };
+
+  honchoLens = pkgs.python3Packages.buildPythonApplication {
+    pname = "honcho-lens";
+    version = "0.2.0-unstable-2026-09-12";
+    pyproject = true;
+
+    src = pkgs.fetchFromGitHub {
+      owner = "gweber";
+      repo = "honcho-lens";
+      rev = "1eb3ec8465130af0be5848fe07900083b16aafc5";
+      hash = "sha256-5Ccc8M2SD2TMz5syzSQRCotysYfSF0U+/e/cBjm+KWc=";
+    };
+
+    build-system = with pkgs.python3Packages; [ hatchling ];
+    dependencies = with pkgs.python3Packages; [
+      fastapi
+      uvicorn
+      httpx
+    ];
+
+    doCheck = false;
+  };
 in
 {
   environment.etc."honcho/init.sql".text = ''
@@ -229,6 +251,32 @@ in
       ExecStart = "${pkgs.docker}/bin/docker compose --project-name honcho -f /etc/honcho/docker-compose.yml up -d --build --remove-orphans";
       ExecStop = "${pkgs.docker}/bin/docker compose --project-name honcho -f /etc/honcho/docker-compose.yml down";
       TimeoutStartSec = "10min";
+    };
+  };
+
+  systemd.services.honcho-lens = {
+    description = "Honcho Lens web UI for inspecting and curating Honcho memory";
+    after = [
+      "network-online.target"
+      "honcho.service"
+    ];
+    wants = [ "network-online.target" ];
+    wantedBy = [ "multi-user.target" ];
+    serviceConfig = {
+      Type = "simple";
+      User = "mitac";
+      Group = "users";
+      WorkingDirectory = "/home/mitac/honcho";
+      Environment = [
+        "HONCHO_URL=http://127.0.0.1:8010"
+        "HONCHO_WORKSPACE=openclaw"
+        "LENS_HOST=127.0.0.1"
+        "LENS_PORT=8600"
+        "LENS_MEMORY_FILES=/home/mitac/.hermes/memories/MEMORY.md:/home/mitac/.hermes/memories/USER.md:/home/mitac/.openclaw/workspace-main/SOUL.md:/home/mitac/.openclaw/workspace-main/USER.md"
+      ];
+      ExecStart = "${honchoLens}/bin/honcho-lens";
+      Restart = "always";
+      RestartSec = 5;
     };
   };
 }
