@@ -38,6 +38,15 @@
           output = 8192;
         };
       };
+      "qwen4-35b-a3b" = {
+        name = "Qwen4 35B-A3B (Colab On-Demand)";
+        tool_call = true;
+        reasoning = true;
+        limit = {
+          context = 32768;
+          output = 8192;
+        };
+      };
     };
   };
 }

@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "x-likes-illustration-filter" ];
+  system.nixos.tags = [ "colab-qwen4" ];
 }
