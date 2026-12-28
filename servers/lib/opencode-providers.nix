@@ -40,8 +40,16 @@
       };
       "qwen4-35b-a3b" = {
         name = "Qwen4 35B-A3B (Colab On-Demand)";
+        attachment = true;
         tool_call = true;
         reasoning = true;
+        modalities = {
+          input = [
+            "text"
+            "image"
+          ];
+          output = [ "text" ];
+        };
         limit = {
           context = 131072;
           output = 16384;

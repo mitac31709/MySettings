@@ -98,7 +98,7 @@ DEFAULT_MODEL_SPECS: dict[str, ModelSpec] = {
         hf_repo="unsloth/Qwen4-35B-A3B-GGUF",
         gguf_file="UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
         draft_gguf=None,
-        mmproj_gguf=None,
+        mmproj_gguf="mmproj-BF16.gguf",
         override_tensors=("per_layer_token_embd=CPU",),
     ),
 }
