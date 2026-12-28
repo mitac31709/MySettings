@@ -46,6 +46,20 @@ let
               jq -r '.provider["colab-inkling"].options.baseURL // empty' "$cfg"
             }
 
+            sync_ctx() {
+              local url="$1"
+              local base="''${url%/v1}"
+              local n_ctx
+              n_ctx="$(curl -fsS --max-time 5 "''${base}/props" 2>/dev/null | jq -r '.default_generation_settings.n_ctx // empty' 2>/dev/null || true)"
+              if [[ "$n_ctx" =~ ^[0-9]+$ ]] && (( n_ctx >= 4096 )); then
+                local tmp
+                tmp="$(mktemp "''${cfg}.XXXXXX")"
+                jq --argjson ctx "$n_ctx" '.provider["colab-inkling"].models["qwen4-35b-a3b"].limit.context = $ctx' "$cfg" > "$tmp"
+                mv "$tmp" "$cfg"
+                echo "context: $n_ctx (synced from /props)"
+              fi
+            }
+
             set_url() {
               local url="$1"
               url="''${url%/}"
@@ -59,6 +73,7 @@ let
               echo "colab-inkling baseURL -> $url"
               if curl -fsS --max-time 5 "''${url}/models" >/dev/null 2>&1; then
                 echo "health: OK (models reachable)"
+                sync_ctx "$url"
               else
                 echo "health: unreachable right now (normal if on-demand proxy is idle)"
               fi
@@ -68,8 +83,8 @@ let
               -h|--help)
                 cat <<'USAGE'
       Usage:
-        colab-url                 Show current colab-inkling baseURL and health
-        colab-url <URL>           Point OpenCode/T3 colab-inkling to a Web Colab URL (auto-appends /v1)
+        colab-url                 Show current colab-inkling baseURL, health, and sync context limit
+        colab-url <URL>           Point OpenCode/T3 colab-inkling to a Web Colab URL (auto-appends /v1 & syncs context)
         colab-url reset           Restore default local proxy (http://127.0.0.1:18924/v1)
         colab-url web             Open the llama-server WebUI in the default browser
       USAGE
@@ -79,6 +94,7 @@ let
                 echo "baseURL: ''${cur:-<unset>}"
                 if [[ -n "$cur" ]] && curl -fsS --max-time 5 "''${cur}/models" >/dev/null 2>&1; then
                   echo "health: OK"
+                  sync_ctx "$cur"
                 else
                   echo "health: unreachable (or proxy idle)"
                 fi

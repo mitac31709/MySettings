@@ -43,8 +43,8 @@
         tool_call = true;
         reasoning = true;
         limit = {
-          context = 32768;
-          output = 8192;
+          context = 131072;
+          output = 16384;
         };
       };
     };
