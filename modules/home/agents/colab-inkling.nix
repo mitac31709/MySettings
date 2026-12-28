@@ -24,9 +24,92 @@ let
       exec ${lib.getExe pkgs.colab-inkling} "$@"
     '';
   };
+
+  colabUrl = pkgs.writeShellApplication {
+    name = "colab-url";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.curl
+      pkgs.jq
+      pkgs.xdg-utils
+    ];
+    text = ''
+            cfg="$HOME/.config/opencode/opencode.json"
+            default_url="http://127.0.0.1:18924/v1"
+
+            if [[ ! -f "$cfg" ]]; then
+              echo "colab-url: $cfg not found" >&2
+              exit 1
+            fi
+
+            current_url() {
+              jq -r '.provider["colab-inkling"].options.baseURL // empty' "$cfg"
+            }
+
+            set_url() {
+              local url="$1"
+              url="''${url%/}"
+              if [[ "$url" != */v1 ]]; then
+                url="''${url}/v1"
+              fi
+              local tmp
+              tmp="$(mktemp "''${cfg}.XXXXXX")"
+              jq --arg u "$url" '.provider["colab-inkling"].options.baseURL = $u' "$cfg" > "$tmp"
+              mv "$tmp" "$cfg"
+              echo "colab-inkling baseURL -> $url"
+              if curl -fsS --max-time 5 "''${url}/models" >/dev/null 2>&1; then
+                echo "health: OK (models reachable)"
+              else
+                echo "health: unreachable right now (normal if on-demand proxy is idle)"
+              fi
+            }
+
+            case "''${1:-status}" in
+              -h|--help)
+                cat <<'USAGE'
+      Usage:
+        colab-url                 Show current colab-inkling baseURL and health
+        colab-url <URL>           Point OpenCode/T3 colab-inkling to a Web Colab URL (auto-appends /v1)
+        colab-url reset           Restore default local proxy (http://127.0.0.1:18924/v1)
+        colab-url web             Open the llama-server WebUI in the default browser
+      USAGE
+                ;;
+              status)
+                cur="$(current_url)"
+                echo "baseURL: ''${cur:-<unset>}"
+                if [[ -n "$cur" ]] && curl -fsS --max-time 5 "''${cur}/models" >/dev/null 2>&1; then
+                  echo "health: OK"
+                else
+                  echo "health: unreachable (or proxy idle)"
+                fi
+                ;;
+              reset)
+                set_url "$default_url"
+                ;;
+              web)
+                cur="$(current_url)"
+                if [[ -z "$cur" ]]; then
+                  echo "colab-url: baseURL is unset" >&2
+                  exit 1
+                fi
+                exec xdg-open "''${cur%/v1}/"
+                ;;
+              http://*|https://*)
+                set_url "$1"
+                ;;
+              *)
+                echo "colab-url: unknown argument '$1' (try 'colab-url --help')" >&2
+                exit 1
+                ;;
+            esac
+    '';
+  };
 in
 {
-  home.packages = [ colabInkling ];
+  home.packages = [
+    colabInkling
+    colabUrl
+  ];
 
   systemd.user.services.colab-inkling-proxy = {
     Unit = {
