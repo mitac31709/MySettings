@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "t3code-self-managed" ];
+  system.nixos.tags = [ "x-likes-illustration-filter" ];
 }

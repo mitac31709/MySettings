@@ -391,7 +391,7 @@ X（Twitter）でいいねしたイラストを、Hyprland の壁紙に自動で
 ### しくみ
 
 1. **取得**: `gallery-dl` が `https://x.com/<ユーザー名>/likes` を、cookies.txt でログインした状態で読み、**画像だけ**（動画・GIF は除く）を `~/Pictures/x-likes/` へ保存します。取得済みの画像は `~/.local/state/x-likes-wallpaper/archive.sqlite3` に記録するので、次からは新しいいいねだけを取ります。1 回に見るのは新しい順に `perRun`（既定 200）件までで、取得済みが 20 件続いたら打ち切ります。
-2. **加工**: ImageMagick が、長辺が 1000px より小さい画像を除き、残りを画面の大きさ（Hyprland のモニタ解像度。取れないときは 1920x1080）の JPEG にします。画面とほぼ同じ形の画像は切り抜き（cover）、縦長など形が大きく違う画像は、**ぼかして暗くした同じ絵を背景に敷き、原寸の絵を中央に置きます**。出力は `~/.cache/x-likes-wallpaper/processed/`、元画像はそのまま残します。
+2. **加工**: まず長辺 1000px 未満の画像を除き、さらにローカルの軽量 ONNX モデル（`deepghs/anime_real_cls` + `deepghs/anime_classification` の MobileNetV3・CPU のみ）で実写写真・スクショ・漫画・告知画像等を除外して 2D イラストだけを残します（`mitac.xLikesWallpaper.illustrationFilter` で調整・無効化可能）。残りを ImageMagick で画面の大きさ（Hyprland のモニタ解像度。取れないときは 1920x1080）の JPEG にします。画面とほぼ同じ形の画像は切り抜き（cover）、縦長など形が大きく違う画像は、**ぼかして暗くした同じ絵を背景に敷き、原寸の絵を中央に置きます**。出力は `~/.cache/x-likes-wallpaper/processed/`、元画像はそのまま残します。
 3. **表示**: 加工済みからランダムに 1 枚選び、**hyprpaper** に `hyprctl hyprpaper wallpaper` で設定します。Colorshell（`Super+W`）も同じ hyprpaper と `~/.config/hypr/hyprpaper.conf` を使うので、別のデーモンと背景を取り合いません。設定した壁紙は `hyprpaper.conf` にも書くので、再ログイン後も同じ壁紙です。
 4. **タイマー**（systemd user）: `x-likes-wallpaper-sync.timer` が 1 時間ごと（`Persistent=true`。電源が切れていた分は起動後に実行）に取得＋加工、`x-likes-wallpaper-rotate.timer` が 15 分ごとに壁紙を入れ替えます。user のタイマーは system の `network-online.target` を待てないので、取得の前にスクリプトが x.com への接続を最大 1 分待ちます。
 5. **ON/OFF**: 入れ替えを止めると `~/.local/state/x-likes-wallpaper/disabled` を作り、rotate タイマーを止め、全画面の壁紙を `~/wallpapers/nocturne-slate.png` に戻します（`hyprctl hyprpaper wallpaper` と `~/.config/hypr/hyprpaper.conf` の両方。取得タイマーは止めません）。ON に戻すとそのファイルを消し、タイマーを起動し、すぐ `next` します。ログインや `rebuild` で `timers.target` が rotate タイマーをまた起動しても、`next` がこのファイルを見て何もしないので OFF のままです。
@@ -416,6 +416,8 @@ cookies は X 側でログアウトやパスワード変更をすると使えな
 ```bash
 x-likes-wallpaper sync        # 取得 → 加工 → （未設定なら）壁紙を設定
 x-likes-wallpaper sync --all  # 初回だけ。件数の上限なしで過去のいいねを全部さかのぼる
+x-likes-wallpaper reprocess   # 加工済み・除外キャッシュを消して全画像を再判定・再加工
+x-likes-wallpaper classify <画像> # ローカル ONNX モデルで判定スコアを確認
 x-likes-wallpaper next        # 今すぐ次のランダムな 1 枚へ（OFF のときは何もしない）
 x-likes-wallpaper on          # 自動入れ替えを再開し、すぐ next する
 x-likes-wallpaper off         # 自動入れ替えを止め、既定の壁紙に戻す（取得は続く）

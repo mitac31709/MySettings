@@ -55,6 +55,28 @@ let
     }
   );
 
+  filterCfg = cfg.illustrationFilter;
+
+  # 軽量な MobileNetV3 ONNX モデル（各 ~17 MB・CPU のみ）でイラスト以外を除外する。
+  # 1) anime_real_cls: 実写写真を弾く
+  # 2) anime_classification: 漫画・3D・アニメスクショ・告知/画面スクショ (not_painting) を弾き、illustration のみ残す
+  animeRealModel = pkgs.fetchurl {
+    url = "https://huggingface.co/deepghs/anime_real_cls/resolve/main/mobilenetv3_v1.4_dist/model.onnx";
+    hash = "sha256-wC1ozH9W28vNT0GhDfGQOFwflj8ixO77jRYoaYAO07A=";
+  };
+  animeClsModel = pkgs.fetchurl {
+    url = "https://huggingface.co/deepghs/anime_classification/resolve/main/mobilenetv3_v1.5_dist/model.onnx";
+    hash = "sha256-6o9El7Dj7ob0O2pv04iE4l+WCXmh3rtcTh7moi6A0RE=";
+  };
+  xLikesClassify = pkgs.writers.writePython3Bin "x-likes-classify" {
+    libraries = [
+      pkgs.python3Packages.onnxruntime
+      pkgs.python3Packages.pillow
+      pkgs.python3Packages.numpy
+    ];
+    doCheck = false;
+  } (builtins.readFile ./x-likes-classify.py);
+
   xLikesWallpaper = pkgs.writeShellApplication {
     name = "x-likes-wallpaper";
     runtimeInputs = [
@@ -68,7 +90,8 @@ let
       pkgs.coreutils
       pkgs.util-linux
       pkgs.libnotify
-    ];
+    ]
+    ++ lib.optional filterCfg.enable xLikesClassify;
     runtimeEnv = {
       X_LIKES_USER = cfg.user;
       X_LIKES_COOKIES = cookiesPath;
@@ -77,6 +100,13 @@ let
       X_LIKES_FALLBACK_SIZE = cfg.fallbackSize;
       X_LIKES_GALLERY_DL_CONFIG = toString galleryDlConfig;
       X_LIKES_DEFAULT_WALLPAPER = "${config.home.homeDirectory}/wallpapers/nocturne-slate.png";
+      X_LIKES_FILTER_ENABLE = if filterCfg.enable then "1" else "0";
+    }
+    // lib.optionalAttrs filterCfg.enable {
+      X_LIKES_ANIME_REAL_MODEL = toString animeRealModel;
+      X_LIKES_ANIME_CLS_MODEL = toString animeClsModel;
+      X_LIKES_MIN_ANIME_SCORE = toString filterCfg.minAnimeScore;
+      X_LIKES_MIN_ILLUSTRATION_SCORE = toString filterCfg.minIllustrationScore;
     };
     text = builtins.readFile ./x-likes-wallpaper.sh;
   };
@@ -120,6 +150,23 @@ in
       type = lib.types.str;
       default = "15min";
       description = "壁紙を入れ替える間隔（systemd 時間表記）。";
+    };
+    illustrationFilter = {
+      enable = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "ローカル ONNX モデル（MobileNetV3）で実写・スクショ・漫画等を除外し、2D イラストのみ壁紙にする。";
+      };
+      minAnimeScore = lib.mkOption {
+        type = lib.types.float;
+        default = 0.5;
+        description = "anime_real_cls の anime スコア下限（これ未満は実写等として除外）。";
+      };
+      minIllustrationScore = lib.mkOption {
+        type = lib.types.float;
+        default = 0.5;
+        description = "anime_classification の illustration スコア下限（トップクラスが illustration かつこれ以上のみ採用）。";
+      };
     };
     package = lib.mkOption {
       type = lib.types.package;

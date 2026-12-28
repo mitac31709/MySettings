@@ -1,17 +1,20 @@
 # x-likes-wallpaper: X (Twitter) でいいねしたイラストを壁紙にする。
-#   sync     … fetch → process → （まだ壁紙が未設定なら）next
-#   fetch    … gallery-dl で新しいいいねの画像だけ取得（--all で履歴を全部さかのぼる）
-#   process  … 画像を壁紙サイズに加工してキャッシュへ出力
-#   next     … 加工済みからランダムに 1 枚選んで hyprpaper に設定（disabled フラグがあると何もしない）
-#   on/off   … 自動入れ替えの開始と停止。off はフラグを残し、既定の壁紙に戻す
-#   toggle   … on と off を切り替え、通知を出す
-#   state    … バー向けに {"state":"on"|"off","enabled":true|false} を 1 行出す
-#   status   … 枚数と現在の壁紙を表示
+#   sync      … fetch → process → （まだ壁紙が未設定なら）next
+#   fetch     … gallery-dl で新しいいいねの画像だけ取得（--all で履歴を全部さかのぼる）
+#   process   … 画像をイラスト判定＋壁紙サイズに加工してキャッシュへ出力
+#   reprocess … 加工済み・除外キャッシュを消して全画像を再判定・再加工
+#   classify  … 指定した画像をローカル ONNX モデルで判定してスコアを表示
+#   next      … 加工済みからランダムに 1 枚選んで hyprpaper に設定（disabled フラグがあると何もしない）
+#   on/off    … 自動入れ替えの開始と停止。off はフラグを残し、既定の壁紙に戻す
+#   toggle    … on と off を切り替え、通知を出す
+#   state     … バー向けに {"state":"on"|"off","enabled":true|false} を 1 行出す
+#   status    … 枚数と現在の壁紙を表示
 #
 # 設定は環境変数（Nix 側が既定値を入れる）:
 #   X_LIKES_USER / X_LIKES_COOKIES / X_LIKES_PER_RUN / X_LIKES_MIN_LONG_SIDE /
 #   X_LIKES_COVER_MIN_RATIO / X_LIKES_FALLBACK_SIZE / X_LIKES_GALLERY_DL_CONFIG /
-#   X_LIKES_DEFAULT_WALLPAPER
+#   X_LIKES_DEFAULT_WALLPAPER / X_LIKES_FILTER_ENABLE / X_LIKES_ANIME_REAL_MODEL /
+#   X_LIKES_ANIME_CLS_MODEL / X_LIKES_MIN_ANIME_SCORE / X_LIKES_MIN_ILLUSTRATION_SCORE
 
 orig_dir="${X_LIKES_ORIG_DIR:-$HOME/Pictures/x-likes}"
 state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/x-likes-wallpaper"
@@ -27,6 +30,8 @@ default_wallpaper="${X_LIKES_DEFAULT_WALLPAPER:-$HOME/wallpapers/nocturne-slate.
 hyprctl_bin="${X_LIKES_HYPRCTL:-hyprctl}"
 systemctl_bin="${X_LIKES_SYSTEMCTL:-systemctl}"
 notify_bin="${X_LIKES_NOTIFY_SEND:-notify-send}"
+classify_bin="${X_LIKES_CLASSIFY:-x-likes-classify}"
+filter_enable="${X_LIKES_FILTER_ENABLE:-0}"
 
 user="${X_LIKES_USER:?X_LIKES_USER is not set}"
 cookies="${X_LIKES_COOKIES:-/run/agenix/x-likes-cookies.txt}"
@@ -154,7 +159,9 @@ cmd_process() {
   out_dir="$(processed_dir)"
   mkdir -p "$out_dir"
 
-  local made=0 skipped=0 f base out marker dims iw ih
+  local made=0 skipped=0 filtered=0 f base out marker dims iw ih
+  local -a size_ok=()
+  local -A img_dims=()
   shopt -s nullglob nocaseglob
   for f in "$orig_dir"/*.jpg "$orig_dir"/*.jpeg "$orig_dir"/*.png "$orig_dir"/*.webp; do
     base="$(basename "$f")"
@@ -166,16 +173,53 @@ cmd_process() {
 
     if ! dims="$(magick identify -format '%w %h' "${f}[0]" 2>/dev/null)"; then
       log "読めない画像をスキップ: $base"
-      : >"$marker"
+      printf 'unreadable\n' >"$marker"
       continue
     fi
     read -r iw ih <<<"$dims"
     local long=$((iw > ih ? iw : ih))
     if [ "$long" -lt "$min_long_side" ]; then
-      : >"$marker"
+      printf 'too_small: %sx%s\n' "$iw" "$ih" >"$marker"
       skipped=$((skipped + 1))
       continue
     fi
+
+    size_ok+=("$f")
+    img_dims["$f"]="$iw $ih"
+  done
+  shopt -u nullglob nocaseglob
+
+  local -a to_render=()
+  if [ "${#size_ok[@]}" -gt 0 ]; then
+    if [ "$filter_enable" = "1" ] && command -v "$classify_bin" >/dev/null 2>&1; then
+      local verdict reason path
+      while IFS=$'\t' read -r verdict reason path; do
+        [ -n "$path" ] || continue
+        base="$(basename "$path")"
+        marker="$out_dir/${base%.*}.skip"
+        case "$verdict" in
+          keep)
+            to_render+=("$path")
+            ;;
+          reject)
+            printf 'filtered: %s\n' "$reason" >"$marker"
+            filtered=$((filtered + 1))
+            ;;
+          *)
+            log "判定できない画像をスキップ: $base ($reason)"
+            printf 'error: %s\n' "$reason" >"$marker"
+            ;;
+        esac
+      done < <(printf '%s\n' "${size_ok[@]}" | "$classify_bin")
+    else
+      to_render=("${size_ok[@]}")
+    fi
+  fi
+
+  for f in "${to_render[@]}"; do
+    base="$(basename "$f")"
+    out="$out_dir/${base%.*}.jpg"
+    read -r iw ih <<<"${img_dims[$f]}"
 
     # 画像の縦横比 ÷ 画面の縦横比。cover_min_ratio 以上なら「ほぼ同じ形」とみて切り抜き、
     # それより縦長なら、ぼかして暗くした同じ絵を敷いて中央に原寸（全体表示）で置く。
@@ -202,8 +246,36 @@ cmd_process() {
     mv -f -- "$tmp" "$out"
     made=$((made + 1))
   done
-  shopt -u nullglob nocaseglob
-  log "加工: 新規 ${made} 枚 / 小さすぎて除外 ${skipped} 枚（出力 ${size}）"
+  log "加工: 新規 ${made} 枚 / イラスト以外で除外 ${filtered} 枚 / 小さすぎて除外 ${skipped} 枚（出力 ${size}）"
+}
+
+cmd_reprocess() {
+  local dir
+  dir="$(processed_dir)"
+  if [ -d "$dir" ]; then
+    find "$dir" -maxdepth 1 -type f \( -name '*.jpg' -o -name '*.skip' \) -delete
+  fi
+  cmd_process
+  # 現在の壁紙が再判定で除外された場合、ON ならすぐ次の壁紙に切り替える。
+  if [ ! -e "$disabled_file" ] && [ -r "$current_file" ]; then
+    local cur
+    cur="$(cat "$current_file")"
+    if [ -n "$cur" ] && [ ! -e "$cur" ]; then
+      cmd_next
+    fi
+  fi
+}
+
+cmd_classify() {
+  if [ "$#" -eq 0 ]; then
+    log "使い方: x-likes-wallpaper classify <画像ファイル...>"
+    return 2
+  fi
+  if ! command -v "$classify_bin" >/dev/null 2>&1; then
+    log "イラスト判定フィルタが無効です（mitac.xLikesWallpaper.illustrationFilter.enable = true が必要）"
+    return 1
+  fi
+  "$classify_bin" "$@"
 }
 
 # --- wallpaper -------------------------------------------------------------
@@ -383,15 +455,17 @@ cmd_sync() {
 }
 
 cmd_status() {
-  local dir n_orig n_proc n_skip
+  local dir n_orig n_proc n_skip n_filt
   dir="$(processed_dir)"
   n_orig="$(find "$orig_dir" -maxdepth 1 -type f 2>/dev/null | wc -l)"
   n_proc="$(find "$dir" -maxdepth 1 -type f -name '*.jpg' 2>/dev/null | wc -l)"
   n_skip="$(find "$dir" -maxdepth 1 -type f -name '*.skip' 2>/dev/null | wc -l)"
+  n_filt="$(find "$dir" -maxdepth 1 -type f -name '*.skip' -exec awk 'FNR == 1 && /^filtered:/ { c++ } END { print c + 0 }' {} + 2>/dev/null | awk '{ s += $1 } END { print s + 0 }')"
   echo "X ユーザー      : @${user}"
   echo "cookies         : $([ -r "$cookies" ] && echo "あり ($cookies)" || echo "なし ($cookies)")"
+  echo "イラスト判定    : $([ "$filter_enable" = "1" ] && echo "ON (ONNX MobileNetV3)" || echo "OFF")"
   echo "元画像          : ${n_orig} 枚 ($orig_dir)"
-  echo "加工済み        : ${n_proc} 枚 / 除外 ${n_skip} 枚 ($dir)"
+  echo "加工済み        : ${n_proc} 枚 / 除外 ${n_skip} 枚（うちイラスト以外 ${n_filt} 枚）($dir)"
   echo "現在の壁紙      : $([ -r "$current_file" ] && cat "$current_file" || echo "未設定")"
   if [ -e "$disabled_file" ]; then
     echo "自動入れ替え    : OFF（$disabled_file）"
@@ -402,10 +476,12 @@ cmd_status() {
 
 usage() {
   cat <<USAGE
-使い方: x-likes-wallpaper <sync|fetch|process|next|on|off|toggle|state|status>
+使い方: x-likes-wallpaper <sync|fetch|process|reprocess|classify|next|on|off|toggle|state|status>
   sync [--all]   取得 → 加工 → （未設定なら）壁紙を設定
   fetch [--all]  いいねの新しい画像を取得（--all は履歴を全部さかのぼる）
-  process        取得済みの画像を壁紙サイズに加工
+  process        未処理の画像をイラスト判定・壁紙サイズに加工
+  reprocess      加工済み・除外キャッシュを消して全画像を再判定・再加工
+  classify <画像> ローカル ONNX モデルで判定スコアを表示
   next           ランダムに 1 枚選んで壁紙にする（OFF のときは何もしない）
   on             自動入れ替えを再開し、すぐ next する
   off            自動入れ替えを止め、既定の壁紙に戻す（取得は続く）
@@ -419,6 +495,8 @@ case "${1:-}" in
   sync) shift; cmd_sync "$@" ;;
   fetch) shift; cmd_fetch "$@" ;;
   process) cmd_process ;;
+  reprocess) cmd_reprocess ;;
+  classify) shift; cmd_classify "$@" ;;
   next) cmd_next ;;
   on) cmd_on ;;
   off) cmd_off ;;
