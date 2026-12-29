@@ -287,6 +287,11 @@ in
     vivaldi-history-sync = {
       description = "Vivaldi history sync from galleria (light snapshot)";
       unitConfig.ConditionPathExists = "${homeDir}/vivaldi-history/sync.sh";
+      path = [
+        pkgs.bash
+        pkgs.python3
+        pkgs.coreutils
+      ];
       serviceConfig = {
         Type = "oneshot";
         User = user;

@@ -326,10 +326,10 @@ in
     rsync
     e2fsprogs # chattr/lsattr (nodatacow check for ~/immich-app/postgres on btrfs)
     ffmpeg # lecture-rec / lecture-clip-denoised / denoise_lecture / siesta-bot
-    chromium # OpenClaw managed browser fallback
+    chromium # Hermes browser_exec fallback
     vivaldi # Vivaldi Sync receiver on Bot Desktop :99 (browsing-history sync)
     nodejs # twitter-likejs-download viewer (node src/viewer/server.js, :3847)
-    tilionFortress # OpenClaw managed stealth Chromium engine (`fortress-browser` / `tilion`)
+    tilionFortress # Hermes browser_exec stealth Chromium engine (`fortress-browser` / `tilion`)
     bitwarden-cli # Bitwarden EU CLI (`bw`)
     lectureAsr
 
