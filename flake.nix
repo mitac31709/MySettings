@@ -40,6 +40,8 @@
       url = "github:jakubkrehel/skills";
       flake = false;
     };
+    # Hermes Agent (CLI + ACP). Do not follow nixpkgs — uv2nix lock pins upstream.
+    hermes-agent.url = "github:NousResearch/hermes-agent";
     # Colorshell (GTK4 + Astal Hyprland desktop shell). Do not follow nixpkgs —
     # our 26.11 nixpkgs removed pkgs.astal, while colorshell pins a compatible nixpkgs + pywal16.
     colorshell = {
@@ -128,7 +130,6 @@
               };
 
               nixpkgs.config.allowUnfree = true;
-              nixpkgs.config.permittedInsecurePackages = [ "openclaw-2026.10.5" ];
               nixpkgs.overlays = [ overlay ];
               home-manager = {
                 useGlobalPkgs = true;

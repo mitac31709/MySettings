@@ -121,6 +121,7 @@ var flakeMetaTable = map[string]flakeMeta{
 	"bootvine":           {"\uf1bb", "vine", "bootvine"},
 	"agenix":             {"\uf084", "age", "agenix"},
 	"colorshell":         {"\uf53f", "csh", "colorshell"},
+	"hermes-agent":       {"\uf0e0", "hrms", "hermes-agent"},
 }
 
 var oauthTokenRe = regexp.MustCompile(`^\s*oauth_token:\s*(\S+)`)

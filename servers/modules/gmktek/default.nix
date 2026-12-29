@@ -48,7 +48,7 @@ in
     ./base.nix
     ./network.nix
     ./containers.nix
-    ./openclaw.nix
+    ./hermes.nix
     ./honcho.nix
     ./opencode.nix
     ./services.nix

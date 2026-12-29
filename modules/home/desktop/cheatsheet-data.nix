@@ -729,15 +729,9 @@
   }
   {
     section = "開発";
-    label = "OpenClaw Desktop (GMKTek)";
-    run = "openclaw-desktop";
+    label = "Hermes Desktop (GMKTek)";
+    run = "hermes-desktop";
     mode = "exec";
-  }
-  {
-    section = "開発";
-    label = "OpenClaw TUI (GMKTek)";
-    run = "openclaw tui";
-    mode = "term";
   }
   {
     section = "開発";

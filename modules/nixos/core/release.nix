@@ -9,5 +9,5 @@
 _:
 
 {
-  system.nixos.tags = [ "colab-qwen4" ];
+  system.nixos.tags = [ "hermes-honcho" ];
 }

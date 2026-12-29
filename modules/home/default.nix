@@ -4,7 +4,7 @@
 #   core/    shell, CLI programs, Neovim, secrets, flake tools
 #   desktop/ Hyprland session, wallpaper, sounds, clipboard, device sharing
 #   apps/    individual apps (Meltype, JQuake, Vivaldi helpers, activity trackers, phone offload, povo)
-#   agents/  AI agent tools (Cursor, Grok Bot, T3 Code, OpenClaw, local LLM, skills)
+#   agents/  AI agent tools (Cursor, Grok Bot, T3 Code, Hermes, local LLM, skills)
 # The list below keeps the historical import order on purpose: list-valued
 # options (home.packages, etc.) merge in import order, so reordering would
 # change the generated profile.
@@ -21,7 +21,7 @@ _:
     ./apps/povo-oasis.nix
     ./desktop/hotspot.nix
     ./desktop/icloud-calendar.nix
-    ./agents/openclaw.nix
+    ./agents/hermes.nix
     ./core/secrets.nix
     ./core/shell.nix
     ./core/programs.nix

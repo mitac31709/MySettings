@@ -94,8 +94,6 @@ final: prev: {
   helium = final.callPackage ../pkgs/helium { };
   # Rusty Teams: native Microsoft Teams client (danieldaeschle/rusty-teams).
   rusty-teams = final.callPackage ../pkgs/rusty-teams { };
-  # OpenClaw Linux Desktop Companion (Tauri app for local/remote Gateways).
-  openclaw-desktop = final.callPackage ../pkgs/openclaw-desktop { };
   # Hyprshell v4.11.0-alpha.2 for live window previews (nixpkgs ships 4.10.9).
   hyprshell = inputs.hyprshell.packages.${prev.stdenv.hostPlatform.system}.hyprshell;
 }

@@ -272,7 +272,7 @@ in
         "HONCHO_WORKSPACE=openclaw"
         "LENS_HOST=127.0.0.1"
         "LENS_PORT=8600"
-        "LENS_MEMORY_FILES=/home/mitac/.hermes/memories/MEMORY.md:/home/mitac/.hermes/memories/USER.md:/home/mitac/.openclaw/workspace-main/SOUL.md:/home/mitac/.openclaw/workspace-main/USER.md"
+        "LENS_MEMORY_FILES=/home/mitac/.hermes/memories/MEMORY.md:/home/mitac/.hermes/memories/USER.md:/home/mitac/.hermes/SOUL.md"
       ];
       ExecStart = "${honchoLens}/bin/honcho-lens";
       Restart = "always";
